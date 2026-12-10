@@ -113,6 +113,14 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<PlayerProfileDto>> GrantDevTestKitAsync(DevTestKitType kit, CancellationToken ct = default) =>
+            SendAsync<DevTestKitRequest, PlayerProfileDto>(
+                "POST",
+                "/api/players/me/dev/grant-kit",
+                new DevTestKitRequest { Kit = kit },
+                includeAuth: true,
+                ct);
+
         // Lobby
         public Task<BackendApiResult<LobbyDto>> CreateLobbyAsync(CreateLobbyRequest request, CancellationToken ct = default) =>
             SendAsync<CreateLobbyRequest, LobbyDto>("POST", "/api/lobbies", request, includeAuth: true, ct);

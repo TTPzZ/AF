@@ -44,6 +44,13 @@ namespace AF.Shared.Enums
         Armor = 3
     }
 
+    public enum DevTestKitType
+    {
+        AllWeapons = 0,
+        EndgameMasterwork = 1,
+        ResetLevelOne = 2
+    }
+
     public enum QualityTier
     {
         Common,

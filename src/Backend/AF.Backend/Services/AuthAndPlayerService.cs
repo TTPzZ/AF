@@ -599,6 +599,149 @@ namespace AF.Backend.Services
             });
         }
 
+        public async Task<ServiceResult<PlayerProfileDto>> GrantDevTestKitAsync(Guid playerId, DevTestKitType kit, CancellationToken ct)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+
+            foreach (var eq in player.EquipmentInstances)
+            {
+                eq.IsEquipped = false;
+                eq.EquippedSlot = EquippedSlotKind.None;
+            }
+
+            if (kit == DevTestKitType.ResetLevelOne)
+            {
+                player.ActiveBuffJson = null;
+            }
+            else if (kit == DevTestKitType.AllWeapons)
+            {
+                player.Gold = Math.Max(player.Gold, 5_000);
+                GrantOrUpdateDevEquipment(player, "equip_iron_blade", 4, EquippedSlotKind.PrimaryWeapon, now);
+                GrantOrUpdateDevEquipment(player, "equip_arcane_staff", 4, EquippedSlotKind.SecondaryWeapon, now);
+                GrantOrUpdateDevEquipment(player, "equip_sentinel_greatsword", 4, EquippedSlotKind.None, now);
+                GrantOrUpdateDevEquipment(player, "equip_hunter_bow", 4, EquippedSlotKind.None, now);
+                GrantOrUpdateDevEquipment(player, "equip_guardian_mail", 4, EquippedSlotKind.Armor, now);
+
+                EnsureMinimumInventory(player, "mat_wood", 20);
+                EnsureMinimumInventory(player, "mat_stone", 20);
+                EnsureMinimumInventory(player, "ore_iron", 20);
+                EnsureMinimumInventory(player, "ore_coal", 15);
+                EnsureMinimumInventory(player, "crop_fiber", 15);
+            }
+            else if (kit == DevTestKitType.EndgameMasterwork)
+            {
+                player.Gold = Math.Max(player.Gold, 50_000);
+                int lv15Xp = ProfessionMath.GetXpRequiredForLevel(15);
+                foreach (ProfessionType profType in Enum.GetValues(typeof(ProfessionType)))
+                {
+                    var prof = player.Professions.FirstOrDefault(p => p.ProfessionType == profType);
+                    if (prof == null)
+                    {
+                        prof = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = profType, Xp = lv15Xp, Level = 15 };
+                        player.Professions.Add(prof);
+                        _db.PlayerProfessions.Add(prof);
+                    }
+                    else if (prof.Level < 15)
+                    {
+                        prof.Xp = Math.Max(prof.Xp, lv15Xp);
+                        prof.Level = 15;
+                    }
+                }
+
+                GrantOrUpdateDevEquipment(player, "equip_sentinel_greatsword", 15, EquippedSlotKind.PrimaryWeapon, now);
+                GrantOrUpdateDevEquipment(player, "equip_arcane_staff", 15, EquippedSlotKind.SecondaryWeapon, now);
+                GrantOrUpdateDevEquipment(player, "equip_golden_blade", 15, EquippedSlotKind.None, now);
+                GrantOrUpdateDevEquipment(player, "equip_hunter_bow", 15, EquippedSlotKind.None, now);
+                GrantOrUpdateDevEquipment(player, "equip_mythril_aegis", 15, EquippedSlotKind.Armor, now);
+
+                foreach (var itemId in new[] { "mat_wood", "mat_stone", "ore_iron", "ore_coal", "ore_gold", "ore_mythril", "crop_wheat", "crop_herb", "crop_fiber", "fish_river", "fish_abyssal", "fish_golden_koi", "drop_beast_fang", "drop_boss_core" })
+                {
+                    EnsureMinimumInventory(player, itemId, 50);
+                }
+
+                if (GameCatalog.Items.TryGetValue("food_golden_feast", out var feast))
+                {
+                    var buff = new ActiveBuffDto
+                    {
+                        SourceItemId = feast.Id,
+                        MaxHpBonus = feast.BuffMaxHpBonus,
+                        MaxStaminaBonus = feast.BuffMaxStaminaBonus,
+                        AttackDamageMultiplier = feast.BuffAttackDamageMultiplier,
+                        StaminaRegenMultiplier = feast.BuffStaminaRegenMultiplier,
+                        ExpiresAtUtc = now.AddMinutes(30)
+                    };
+                    player.ActiveBuffJson = JsonSerializer.Serialize(buff, BackendJsonOptions.Default);
+                }
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, now));
+        }
+
+        private void GrantOrUpdateDevEquipment(
+            PlayerEntity player,
+            string itemId,
+            int blacksmithLevel,
+            EquippedSlotKind slot,
+            DateTime now)
+        {
+            if (!GameCatalog.Items.TryGetValue(itemId, out var def)) return;
+            var stats = CraftingMath.ComputeCraftedStats(def, blacksmithLevel);
+
+            var existing = player.EquipmentInstances.FirstOrDefault(e => e.ItemId == itemId && e.QualityTier == stats.Tier);
+            if (existing == null)
+            {
+                existing = new EquipmentInstanceEntity
+                {
+                    Id = Guid.NewGuid(),
+                    OwnerPlayerId = player.Id,
+                    ItemId = itemId,
+                    QualityTier = stats.Tier,
+                    AttackBonus = stats.AttackBonus,
+                    DefenseBonus = stats.DefenseBonus,
+                    Durability = stats.MaxDurability,
+                    MaxDurability = stats.MaxDurability,
+                    IsEquipped = slot != EquippedSlotKind.None,
+                    EquippedSlot = slot,
+                    CrafterPlayerId = player.Id,
+                    CrafterName = "Admin",
+                    CraftedAtUtc = now
+                };
+                player.EquipmentInstances.Add(existing);
+                _db.EquipmentInstances.Add(existing);
+            }
+            else
+            {
+                existing.Durability = existing.MaxDurability;
+                existing.IsEquipped = slot != EquippedSlotKind.None;
+                existing.EquippedSlot = slot;
+            }
+        }
+
+        private void EnsureMinimumInventory(PlayerEntity player, string itemId, int minQty)
+        {
+            var stack = player.InventoryStacks.FirstOrDefault(s => s.ItemId == itemId);
+            int current = stack?.Quantity ?? 0;
+            if (current < minQty)
+            {
+                DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, itemId, minQty - current);
+            }
+        }
+
         private async Task<PlayerEntity> LoadFullPlayerAsync(System.Linq.Expressions.Expression<Func<PlayerEntity, bool>> predicate, CancellationToken ct)
         {
             return await _db.Players

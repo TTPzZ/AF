@@ -123,5 +123,46 @@ namespace AF.Backend.Tests
             Assert.Equal("INVALID_EQUIP_SLOT", badWeaponErr.Code);
             Assert.Equal(LocalizationTable.GetErrorMessage("INVALID_EQUIP_SLOT", GameLanguage.English), badWeaponErr.Message);
         }
+
+        [Fact]
+        public async Task DevAdminTestKit_GrantsAllWeapons_MasterworkEndgame_AndResetsSL1()
+        {
+            using var client = _fixture.CreateClient();
+            var reg = await client.PostAsJsonAsync("/api/auth/register", new AuthRegisterRequest
+            {
+                Username = "admin_kit_tester",
+                Password = "Password123!",
+                DisplayName = "KitTester"
+            }, BackendTestFixture.SystemTextJsonOptions);
+            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+            var auth = await reg.Content.ReadFromJsonAsync<AuthResponseDto>(BackendTestFixture.SystemTextJsonOptions);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+
+            // 1. AllWeapons kit
+            var weaponsResp = await client.PostAsJsonAsync("/api/players/me/dev/grant-kit", new DevTestKitRequest { Kit = DevTestKitType.AllWeapons }, BackendTestFixture.SystemTextJsonOptions);
+            Assert.Equal(HttpStatusCode.OK, weaponsResp.StatusCode);
+            var p1 = await weaponsResp.Content.ReadFromJsonAsync<PlayerProfileDto>(BackendTestFixture.SystemTextJsonOptions);
+            Assert.True(p1.Gold >= 5000);
+            Assert.Contains(p1.Equipment, e => e.ItemId == "equip_iron_blade" && e.EquippedSlot == EquippedSlotKind.PrimaryWeapon);
+            Assert.Contains(p1.Equipment, e => e.ItemId == "equip_arcane_staff" && e.EquippedSlot == EquippedSlotKind.SecondaryWeapon);
+            Assert.Contains(p1.Equipment, e => e.ItemId == "equip_guardian_mail" && e.EquippedSlot == EquippedSlotKind.Armor);
+
+            // 2. EndgameMasterwork kit
+            var mwResp = await client.PostAsJsonAsync("/api/players/me/dev/grant-kit", new DevTestKitRequest { Kit = DevTestKitType.EndgameMasterwork }, BackendTestFixture.SystemTextJsonOptions);
+            Assert.Equal(HttpStatusCode.OK, mwResp.StatusCode);
+            var p2 = await mwResp.Content.ReadFromJsonAsync<PlayerProfileDto>(BackendTestFixture.SystemTextJsonOptions);
+            Assert.True(p2.Gold >= 50000);
+            Assert.NotNull(p2.ActiveBuff);
+            Assert.Equal("food_golden_feast", p2.ActiveBuff.SourceItemId);
+            Assert.Contains(p2.Equipment, e => e.ItemId == "equip_sentinel_greatsword" && e.QualityTier == QualityTier.Masterwork && e.EquippedSlot == EquippedSlotKind.PrimaryWeapon);
+            Assert.Contains(p2.Equipment, e => e.ItemId == "equip_mythril_aegis" && e.QualityTier == QualityTier.Masterwork && e.EquippedSlot == EquippedSlotKind.Armor);
+
+            // 3. ResetLevelOne kit
+            var sl1Resp = await client.PostAsJsonAsync("/api/players/me/dev/grant-kit", new DevTestKitRequest { Kit = DevTestKitType.ResetLevelOne }, BackendTestFixture.SystemTextJsonOptions);
+            Assert.Equal(HttpStatusCode.OK, sl1Resp.StatusCode);
+            var p3 = await sl1Resp.Content.ReadFromJsonAsync<PlayerProfileDto>(BackendTestFixture.SystemTextJsonOptions);
+            Assert.Null(p3.ActiveBuff);
+            Assert.DoesNotContain(p3.Equipment, e => e.IsEquipped);
+        }
     }
 }

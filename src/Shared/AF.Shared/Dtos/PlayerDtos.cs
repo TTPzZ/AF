@@ -123,6 +123,11 @@ namespace AF.Shared.Dtos
         public EquippedSlotKind? TargetSlot { get; set; }
     }
 
+    public class DevTestKitRequest
+    {
+        public DevTestKitType Kit { get; set; }
+    }
+
     public class ForgeResponseDto
     {
         public EquipmentInstanceDto CraftedEquipment { get; set; } = new EquipmentInstanceDto();

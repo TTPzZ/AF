@@ -218,6 +218,12 @@ namespace AF.Shared.Localization
             Add("ui.lang_en", "English", "English");
             Add("ui.master_volume", "Âm lượng tổng", "Master Volume");
             Add("ui.sfx_volume", "Âm lượng hiệu ứng", "SFX Volume");
+            Add("ui.dev_admin_title", "Bảng Admin / Dev Test Kit [F9]", "Admin / Dev Test Kit [F9]");
+            Add("ui.dev_admin_hint", "Dùng thử nhanh 3 dòng vũ khí, đồ Masterwork hành Boss hoặc Reset Cấp 1 (hoạt động cả Offline & Online Dev).", "Instantly test all 3 weapon archetypes, Masterwork endgame gear, or SL1 reset (works Offline & Online Dev).");
+            Add("ui.dev_kit_weapons", "Gói Đủ 3 Vũ Khí", "All 3 Weapon Kit");
+            Add("ui.dev_kit_masterwork", "Gói Masterwork (Hành Boss)", "Masterwork Endgame Kit");
+            Add("ui.dev_kit_sl1", "Reset Cấp 1 (SL1)", "Reset Level 1 (SL1)");
+            Add("ui.dev_refill_vitals", "Hồi Đầy Máu & Bình [F]", "Refill HP & Flasks [F]");
             Add("ui.refresh", "Làm mới", "Refresh");
             Add("ui.create_lobby", "Tạo phòng", "Create Lobby");
             Add("ui.join_lobby", "Vào phòng", "Join");
@@ -411,6 +417,10 @@ namespace AF.Shared.Localization
             Add("status.FLASK_USED", "Đã uống Bình Máu (+{0} HP, còn {1} bình).", "Drank Healing Flask (+{0} HP, {1} left).");
             Add("status.FLASK_EMPTY", "Đã hết Bình Máu! Về Căn Cứ để hồi đầy.", "Out of Healing Flasks! Return to Homestead to refill.");
             Add("status.FLASK_INTERRUPTED", "Bị đánh ngắt nhịp uống Bình Máu!", "Flask drinking interrupted by hit!");
+            Add("status.DEV_KIT_WEAPONS", "[Admin] Đã cấp đủ 3 dòng vũ khí + Giáp (bấm Q để đổi vũ khí).", "[Admin] Granted all 3 weapon archetypes + Armor (press Q to swap).");
+            Add("status.DEV_KIT_MASTERWORK", "[Admin] Đã cấp full đồ Tuyệt tác (Masterwork) + Đại Tiệc Hoàng Kim + 50,000 Vàng!", "[Admin] Granted full Masterwork endgame gear + Golden Feast buff + 50,000 Gold!");
+            Add("status.DEV_KIT_SL1", "[Admin] Đã gỡ toàn bộ trang bị & buff — sẵn sàng test Cấp 1 (SL1)!", "[Admin] Unequipped all gear & cleared buff — ready for Level 1 (SL1) test!");
+            Add("status.DEV_VITALS_REFILLED", "[Admin] Đã hồi đầy Máu, Thể lực và 3/3 Bình Máu [F].", "[Admin] Restored full HP, Stamina, and 3/3 Healing Flasks [F].");
             Add("status.PLANTED", "Đã gieo hạt trên ô đất #{0}.", "Planted seed on plot #{0}.");
             Add("status.WATERED", "Đã tưới nước ô đất #{0}.", "Watered plot #{0}.");
             Add("status.HARVESTED", "Đã thu hoạch ô đất #{0}!", "Harvested plot #{0}!");
@@ -457,6 +467,7 @@ namespace AF.Shared.Localization
             Add("err.NOT_EQUIPMENT_OWNER", "Bạn không sở hữu trang bị này.", "You do not own this equipment.");
             Add("err.NOT_EQUIPPABLE", "Vật phẩm này không thể trang bị.", "Item cannot be equipped.");
             Add("err.INVALID_EQUIP_SLOT", "Ô trang bị không phù hợp với loại vật phẩm này.", "Invalid equipment slot for this item.");
+            Add("err.DEV_ONLY_FORBIDDEN", "Tính năng Admin/Dev Test chỉ khả dụng trong môi trường Development.", "Admin/Dev test kit is only available in Development environment.");
 
             // Escrow
             Add("err.INVALID_ESCROW_RECIPE", "Công thức Thợ rèn hoặc phí vàng không hợp lệ.", "Valid Blacksmithing recipeId and non-negative goldFee are required.");

@@ -452,5 +452,163 @@ namespace AF.Client.Core
 
             return ProfessionType.Warrior;
         }
+
+        public bool EquipOffline(Guid equipmentInstanceId, EquippedSlotKind targetSlot)
+        {
+            if (Profile == null || Profile.Equipment == null) return false;
+            EquipmentInstanceDto target = null;
+            for (int i = 0; i < Profile.Equipment.Count; i++)
+            {
+                if (Profile.Equipment[i] != null && Profile.Equipment[i].Id == equipmentInstanceId)
+                {
+                    target = Profile.Equipment[i];
+                    break;
+                }
+            }
+            if (target == null || !GameCatalog.Items.TryGetValue(target.ItemId, out var def)) return false;
+
+            if (def.Slot == EquipmentSlot.Armor) targetSlot = EquippedSlotKind.Armor;
+            else if (def.Slot == EquipmentSlot.Weapon && targetSlot != EquippedSlotKind.PrimaryWeapon && targetSlot != EquippedSlotKind.SecondaryWeapon)
+                targetSlot = EquippedSlotKind.PrimaryWeapon;
+
+            for (int i = 0; i < Profile.Equipment.Count; i++)
+            {
+                var eq = Profile.Equipment[i];
+                if (eq == null) continue;
+                if (eq.Id == target.Id)
+                {
+                    eq.IsEquipped = true;
+                    eq.EquippedSlot = targetSlot;
+                }
+                else if (ResolveEffectiveSlot(eq) == targetSlot)
+                {
+                    eq.IsEquipped = false;
+                    eq.EquippedSlot = EquippedSlotKind.None;
+                }
+            }
+
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+            return true;
+        }
+
+        public void ApplyOfflineDevTestKit(DevTestKitType kit)
+        {
+            if (Profile == null) Profile = new PlayerProfileDto();
+            if (string.IsNullOrWhiteSpace(Profile.DisplayName)) Profile.DisplayName = "DevTester";
+            if (Profile.Equipment == null) Profile.Equipment = new List<EquipmentInstanceDto>();
+            if (Profile.Professions == null) Profile.Professions = new List<ProfessionProgressDto>();
+
+            DateTime now = DateTime.UtcNow;
+            for (int i = 0; i < Profile.Equipment.Count; i++)
+            {
+                var eq = Profile.Equipment[i];
+                if (eq == null) continue;
+                eq.IsEquipped = false;
+                eq.EquippedSlot = EquippedSlotKind.None;
+            }
+
+            if (kit == DevTestKitType.ResetLevelOne)
+            {
+                Profile.ActiveBuff = null;
+            }
+            else if (kit == DevTestKitType.AllWeapons)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 5000);
+                GrantOrUpdateOfflineEquipment("equip_iron_blade", 4, EquippedSlotKind.PrimaryWeapon, now);
+                GrantOrUpdateOfflineEquipment("equip_arcane_staff", 4, EquippedSlotKind.SecondaryWeapon, now);
+                GrantOrUpdateOfflineEquipment("equip_sentinel_greatsword", 4, EquippedSlotKind.None, now);
+                GrantOrUpdateOfflineEquipment("equip_hunter_bow", 4, EquippedSlotKind.None, now);
+                GrantOrUpdateOfflineEquipment("equip_guardian_mail", 4, EquippedSlotKind.Armor, now);
+            }
+            else if (kit == DevTestKitType.EndgameMasterwork)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 50000);
+                int lv15Xp = ProfessionMath.GetXpRequiredForLevel(15);
+                foreach (ProfessionType profType in Enum.GetValues(typeof(ProfessionType)))
+                {
+                    ProfessionProgressDto found = null;
+                    for (int i = 0; i < Profile.Professions.Count; i++)
+                    {
+                        if (Profile.Professions[i].Profession == profType) { found = Profile.Professions[i]; break; }
+                    }
+                    if (found == null)
+                    {
+                        Profile.Professions.Add(new ProfessionProgressDto { Profession = profType, Level = 15, Xp = lv15Xp, ProgressToNextLevel = 0f });
+                    }
+                    else if (found.Level < 15)
+                    {
+                        found.Level = 15;
+                        found.Xp = System.Math.Max(found.Xp, lv15Xp);
+                    }
+                }
+
+                GrantOrUpdateOfflineEquipment("equip_sentinel_greatsword", 15, EquippedSlotKind.PrimaryWeapon, now);
+                GrantOrUpdateOfflineEquipment("equip_arcane_staff", 15, EquippedSlotKind.SecondaryWeapon, now);
+                GrantOrUpdateOfflineEquipment("equip_golden_blade", 15, EquippedSlotKind.None, now);
+                GrantOrUpdateOfflineEquipment("equip_hunter_bow", 15, EquippedSlotKind.None, now);
+                GrantOrUpdateOfflineEquipment("equip_mythril_aegis", 15, EquippedSlotKind.Armor, now);
+
+                if (GameCatalog.Items.TryGetValue("food_golden_feast", out var feast))
+                {
+                    Profile.ActiveBuff = new ActiveBuffDto
+                    {
+                        SourceItemId = feast.Id,
+                        MaxHpBonus = feast.BuffMaxHpBonus,
+                        MaxStaminaBonus = feast.BuffMaxStaminaBonus,
+                        AttackDamageMultiplier = feast.BuffAttackDamageMultiplier,
+                        StaminaRegenMultiplier = feast.BuffStaminaRegenMultiplier,
+                        ExpiresAtUtc = now.AddMinutes(30)
+                    };
+                }
+            }
+
+            ActiveWeaponSlot = EquippedSlotKind.PrimaryWeapon;
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+        }
+
+        private void GrantOrUpdateOfflineEquipment(string itemId, int blacksmithLevel, EquippedSlotKind slot, DateTime now)
+        {
+            if (!GameCatalog.Items.TryGetValue(itemId, out var def)) return;
+            var stats = CraftingMath.ComputeCraftedStats(def, blacksmithLevel);
+
+            EquipmentInstanceDto existing = null;
+            for (int i = 0; i < Profile.Equipment.Count; i++)
+            {
+                var eq = Profile.Equipment[i];
+                if (eq != null && eq.ItemId == itemId && eq.QualityTier == stats.Tier)
+                {
+                    existing = eq;
+                    break;
+                }
+            }
+
+            if (existing == null)
+            {
+                existing = new EquipmentInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    ItemId = itemId,
+                    QualityTier = stats.Tier,
+                    AttackBonus = stats.AttackBonus,
+                    DefenseBonus = stats.DefenseBonus,
+                    Durability = stats.MaxDurability,
+                    MaxDurability = stats.MaxDurability,
+                    IsEquipped = slot != EquippedSlotKind.None,
+                    EquippedSlot = slot,
+                    CrafterPlayerId = Profile.Id,
+                    CrafterName = "Admin",
+                    CraftedAtUtc = now
+                };
+                Profile.Equipment.Add(existing);
+            }
+            else
+            {
+                existing.Durability = existing.MaxDurability;
+                existing.IsEquipped = slot != EquippedSlotKind.None;
+                existing.EquippedSlot = slot;
+            }
+        }
     }
 }

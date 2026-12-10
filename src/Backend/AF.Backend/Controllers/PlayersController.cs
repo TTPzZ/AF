@@ -3,8 +3,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using AF.Backend.Services;
 using AF.Shared.Dtos;
+using AF.Shared.Enums;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace AF.Backend.Controllers
 {
@@ -14,10 +18,14 @@ namespace AF.Backend.Controllers
     public class PlayersController : ControllerBase
     {
         private readonly AuthAndPlayerService _service;
+        private readonly IHostEnvironment _env;
+        private readonly IConfiguration _config;
 
-        public PlayersController(AuthAndPlayerService service)
+        public PlayersController(AuthAndPlayerService service, IHostEnvironment env, IConfiguration config)
         {
             _service = service;
+            _env = env;
+            _config = config;
         }
 
         [HttpGet("me")]
@@ -69,6 +77,31 @@ namespace AF.Backend.Controllers
         public async Task<IActionResult> DeathPenalty([FromBody] DeathPenaltyRequest req, CancellationToken ct)
         {
             var result = await _service.ApplyDeathPenaltyAsync(User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/dev/grant-kit")]
+        public async Task<IActionResult> GrantDevTestKit([FromBody] DevTestKitRequest req, CancellationToken ct)
+        {
+            bool devEnabled = _env.IsDevelopment() ||
+                              string.Equals(_config["AF_ENABLE_DEV_ADMIN"], "true", StringComparison.OrdinalIgnoreCase);
+            if (!devEnabled)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(
+                    StatusCodes.Status403Forbidden,
+                    "DEV_ONLY_FORBIDDEN",
+                    "Admin test kit is disabled in Production.").ToActionResult(Request);
+            }
+
+            if (req == null || !Enum.IsDefined(typeof(DevTestKitType), req.Kit))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_REQUEST",
+                    "Valid DevTestKitType is required.").ToActionResult(Request);
+            }
+
+            var result = await _service.GrantDevTestKitAsync(User.GetPlayerId(), req.Kit, ct);
             return result.ToActionResult(Request);
         }
     }

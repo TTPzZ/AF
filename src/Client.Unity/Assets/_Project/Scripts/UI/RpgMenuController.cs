@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.Network;
 using AF.Shared.Catalog;
@@ -148,6 +149,12 @@ namespace AF.Client.UI
         private TextMeshProUGUI _sfxVolLabel;
         private Slider _sfxVolSlider;
         private TextMeshProUGUI _sfxVolPct;
+        private TextMeshProUGUI _devAdminTitle;
+        private TextMeshProUGUI _devAdminHint;
+        private TextMeshProUGUI _devKitWeaponsLabel;
+        private TextMeshProUGUI _devKitMasterworkLabel;
+        private TextMeshProUGUI _devKitSl1Label;
+        private TextMeshProUGUI _devRefillVitalsLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -302,6 +309,19 @@ namespace AF.Client.UI
             if (Keyboard.current.tabKey.wasPressedThisFrame && !IsAnyInputFocused())
             {
                 Toggle();
+                return;
+            }
+
+            if (Keyboard.current.f9Key.wasPressedThisFrame && !IsAnyInputFocused())
+            {
+                if (IsOpen && ActiveTab == RpgTab.Settings)
+                {
+                    SetOpen(false);
+                }
+                else
+                {
+                    OpenTab(RpgTab.Settings);
+                }
                 return;
             }
 
@@ -757,6 +777,28 @@ namespace AF.Client.UI
             _sfxVolSlider.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
             _sfxVolPct = AFUiTheme.CreateText(sfxRow, "SfxPct", $"{Mathf.RoundToInt(AudioSettingsManager.SfxVolume * 100f)}%", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
             _sfxVolPct.gameObject.AddComponent<LayoutElement>().minWidth = 60f;
+
+            var devCard = AFUiTheme.CreatePanel(root, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
+            var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
+            devVlg.padding = new RectOffset(14, 14, 12, 12);
+            devVlg.spacing = 8f;
+            devVlg.childControlWidth = true;
+            devVlg.childControlHeight = true;
+            devVlg.childForceExpandWidth = true;
+
+            _devAdminTitle = AFUiTheme.CreateText(devCard, "DevAdminTitle", "Admin / Dev Test Kit [F9]", 16f, true, AFUiTheme.TextGold);
+            _devAdminTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+
+            _devAdminHint = AFUiTheme.CreateText(devCard, "DevAdminHint", string.Empty, 13f, false, AFUiTheme.TextSecondary);
+            _devAdminHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+
+            var devRow = CreateHorizontalRow(devCard, "DevKitRow1", 38f);
+            (_, _devKitWeaponsLabel, _) = AFUiTheme.CreateButton(devRow, "DevKitWeaponsBtn", "All Weapons", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.AllWeapons), height: 36f);
+            (_, _devKitMasterworkLabel, _) = AFUiTheme.CreateButton(devRow, "DevKitMasterworkBtn", "Masterwork", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.EndgameMasterwork), height: 36f);
+
+            var devRow2 = CreateHorizontalRow(devCard, "DevKitRow2", 38f);
+            (_, _devKitSl1Label, _) = AFUiTheme.CreateButton(devRow2, "DevKitSl1Btn", "Reset SL1", AFUiTheme.ButtonDanger, () => _ = GrantDevKitAsync(DevTestKitType.ResetLevelOne), height: 36f);
+            (_, _devRefillVitalsLabel, _) = AFUiTheme.CreateButton(devRow2, "DevRefillBtn", "Refill HP/Flask", AFUiTheme.ButtonDefault, RefillLocalVitals, height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -893,6 +935,12 @@ namespace AF.Client.UI
             if (_langEnBg != null) _langEnBg.color = LocalizationManager.CurrentLanguage == GameLanguage.English ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
             if (_masterVolLabel != null) _masterVolLabel.text = LocalizationManager.Get("ui.master_volume");
             if (_sfxVolLabel != null) _sfxVolLabel.text = LocalizationManager.Get("ui.sfx_volume");
+            if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
+            if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
+            if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");
+            if (_devKitMasterworkLabel != null) _devKitMasterworkLabel.text = LocalizationManager.Get("ui.dev_kit_masterwork");
+            if (_devKitSl1Label != null) _devKitSl1Label.text = LocalizationManager.Get("ui.dev_kit_sl1");
+            if (_devRefillVitalsLabel != null) _devRefillVitalsLabel.text = LocalizationManager.Get("ui.dev_refill_vitals");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1037,7 +1085,6 @@ namespace AF.Client.UI
 
                     Guid capturedId = eq.Id;
                     var resolvedSlot = GameSessionState.ResolveEffectiveSlot(eq);
-                    bool canAuth = session?.IsAuthenticated ?? false;
 
                     if (isWeapon)
                     {
@@ -1052,7 +1099,7 @@ namespace AF.Client.UI
                             () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.PrimaryWeapon),
                             width: 105f,
                             height: 36f);
-                        pBtn.interactable = !inPrimary && canAuth;
+                        pBtn.interactable = !inPrimary;
 
                         var (sBtn, _, _) = AFUiTheme.CreateButton(
                             card,
@@ -1062,14 +1109,14 @@ namespace AF.Client.UI
                             () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.SecondaryWeapon),
                             width: 105f,
                             height: 36f);
-                        sBtn.interactable = !inSecondary && canAuth;
+                        sBtn.interactable = !inSecondary;
                     }
                     else
                     {
                         string btnLabel = LocalizationManager.Get(eq.IsEquipped ? "ui.equipped" : "ui.equip");
                         Color btnColor = eq.IsEquipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive;
                         var (btn, _, _) = AFUiTheme.CreateButton(card, "EquipBtn", btnLabel, btnColor, () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.Armor), width: 130f, height: 38f);
-                        btn.interactable = !eq.IsEquipped && canAuth;
+                        btn.interactable = !eq.IsEquipped;
                     }
                 }
             }
@@ -1653,6 +1700,16 @@ namespace AF.Client.UI
 
         private async Task EquipEquipmentAsync(Guid equipmentId, EquippedSlotKind? targetSlot = null)
         {
+            if (!GameSessionState.Instance.IsAuthenticated)
+            {
+                if (GameSessionState.Instance.EquipOffline(equipmentId, targetSlot ?? EquippedSlotKind.PrimaryWeapon))
+                {
+                    AudioSettingsManager.PlayClick();
+                    RefreshActiveTab();
+                }
+                return;
+            }
+
             var res = await CreateClient().EquipAsync(equipmentId, targetSlot);
             if (res.Success && res.Data != null)
             {
@@ -1662,6 +1719,64 @@ namespace AF.Client.UI
             else
             {
                 GameSessionState.Instance.SetStatus(res.Error?.Message ?? "Equip failed");
+            }
+        }
+
+        private async Task GrantDevKitAsync(DevTestKitType kit)
+        {
+            bool applied = false;
+            if (GameSessionState.Instance.IsAuthenticated)
+            {
+                var res = await CreateClient().GrantDevTestKitAsync(kit);
+                if (res.Success && res.Data != null)
+                {
+                    GameSessionState.Instance.SetProfile(res.Data);
+                    applied = true;
+                }
+                else
+                {
+                    GameSessionState.Instance.SetStatus(res.Error?.Message ?? "Admin kit failed");
+                }
+            }
+            else
+            {
+                GameSessionState.Instance.ApplyOfflineDevTestKit(kit);
+                applied = true;
+            }
+
+            if (!applied) return;
+
+            RefillLocalPlayerCombat();
+            string statusKey = kit == DevTestKitType.AllWeapons
+                ? "status.DEV_KIT_WEAPONS"
+                : (kit == DevTestKitType.EndgameMasterwork ? "status.DEV_KIT_MASTERWORK" : "status.DEV_KIT_SL1");
+            string msg = LocalizationManager.Get(statusKey);
+            GameSessionState.Instance.SetStatus(msg);
+            GameSessionState.Instance.PushToast(msg);
+            AudioSettingsManager.PlayCraftSuccess();
+            RefreshActiveTab();
+        }
+
+        private void RefillLocalVitals()
+        {
+            RefillLocalPlayerCombat();
+            string msg = LocalizationManager.Get("status.DEV_VITALS_REFILLED");
+            GameSessionState.Instance.SetStatus(msg);
+            GameSessionState.Instance.PushToast(msg);
+            AudioSettingsManager.PlayFlaskDrink();
+        }
+
+        private static void RefillLocalPlayerCombat()
+        {
+            var players = FindObjectsByType<PlayerCombatController>(FindObjectsSortMode.None);
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (players[i] != null && players[i].IsLocalControlActive)
+                {
+                    players[i].CombatModel.ReviveFull();
+                    players[i].RefreshStatsFromSession(resetVitals: true);
+                    break;
+                }
             }
         }
 

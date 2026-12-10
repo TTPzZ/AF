@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using AF.Client.Combat;
 using AF.Client.Core;
+using AF.Client.Homestead;
 using AF.Client.Network;
 using AF.Shared.Catalog;
 using AF.Shared.Dtos;
@@ -149,6 +150,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _sfxVolLabel;
         private Slider _sfxVolSlider;
         private TextMeshProUGUI _sfxVolPct;
+        private TextMeshProUGUI _musicToggleLabel;
+        private Image _musicToggleBg;
+        private TextMeshProUGUI _musicToggleBtnLabel;
         private TextMeshProUGUI _devAdminTitle;
         private TextMeshProUGUI _devAdminHint;
         private TextMeshProUGUI _devKitWeaponsLabel;
@@ -159,6 +163,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devFarmRichLabel;
         private TextMeshProUGUI _devFarmRipenLabel;
         private TextMeshProUGUI _devFarmMilestonesLabel;
+        private TextMeshProUGUI _devFarmMutationsLabel;
+        private TextMeshProUGUI _devFarmPouchLabel;
+        private TextMeshProUGUI _devToggleWeatherLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -782,6 +789,17 @@ namespace AF.Client.UI
             _sfxVolPct = AFUiTheme.CreateText(sfxRow, "SfxPct", $"{Mathf.RoundToInt(AudioSettingsManager.SfxVolume * 100f)}%", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
             _sfxVolPct.gameObject.AddComponent<LayoutElement>().minWidth = 60f;
 
+            var musicRow = CreateHorizontalRow(audioCard, "MusicRow", 36f);
+            _musicToggleLabel = AFUiTheme.CreateText(musicRow, "MusicLabel", "Cozy Farm BGM", 15f, true, AFUiTheme.TextPrimary);
+            _musicToggleLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            (_, _musicToggleBtnLabel, _musicToggleBg) = AFUiTheme.CreateButton(musicRow, "MusicToggleBtn", "ON", AFUiTheme.ButtonSuccess, () =>
+            {
+                AudioSettingsManager.MusicEnabled = !AudioSettingsManager.MusicEnabled;
+                AudioSettingsManager.PlayClick();
+                RefreshMusicToggleVisual();
+            }, width: 160f, height: 34f, fontSize: 14f);
+            RefreshMusicToggleVisual();
+
             var devCard = AFUiTheme.CreatePanel(root, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
@@ -813,6 +831,13 @@ namespace AF.Client.UI
 
             var devRow5 = CreateHorizontalRow(devCard, "DevKitRow5", 38f);
             (_, _devFarmMilestonesLabel, _) = AFUiTheme.CreateButton(devRow5, "DevFarmMilestonesBtn", "Unlock Farm Milestones", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmUnlockMilestones), height: 36f);
+
+            var devRow6 = CreateHorizontalRow(devCard, "DevKitRow6", 38f);
+            (_, _devFarmMutationsLabel, _) = AFUiTheme.CreateButton(devRow6, "DevFarmMutationsBtn", "Force Farm Mutations", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.FarmForceMutations), height: 36f);
+            (_, _devFarmPouchLabel, _) = AFUiTheme.CreateButton(devRow6, "DevFarmPouchBtn", "Grant Mystery Pouches", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmGrantMysteryPouch), height: 36f);
+
+            var devRow7 = CreateHorizontalRow(devCard, "DevKitRow7", 38f);
+            (_, _devToggleWeatherLabel, _) = AFUiTheme.CreateButton(devRow7, "DevToggleWeatherBtn", "Toggle Farm Weather", AFUiTheme.ButtonDefault, () => _ = ToggleWeatherFromDevAsync(), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -949,6 +974,8 @@ namespace AF.Client.UI
             if (_langEnBg != null) _langEnBg.color = LocalizationManager.CurrentLanguage == GameLanguage.English ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
             if (_masterVolLabel != null) _masterVolLabel.text = LocalizationManager.Get("ui.master_volume");
             if (_sfxVolLabel != null) _sfxVolLabel.text = LocalizationManager.Get("ui.sfx_volume");
+            if (_musicToggleLabel != null) _musicToggleLabel.text = LocalizationManager.Get("ui.chill_music_toggle");
+            RefreshMusicToggleVisual();
             if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
             if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
             if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");
@@ -959,6 +986,9 @@ namespace AF.Client.UI
             if (_devFarmRichLabel != null) _devFarmRichLabel.text = LocalizationManager.Get("ui.dev_kit_farm_rich");
             if (_devFarmRipenLabel != null) _devFarmRipenLabel.text = LocalizationManager.Get("ui.dev_kit_farm_ripen");
             if (_devFarmMilestonesLabel != null) _devFarmMilestonesLabel.text = LocalizationManager.Get("ui.dev_kit_farm_milestones");
+            if (_devFarmMutationsLabel != null) _devFarmMutationsLabel.text = LocalizationManager.Get("ui.dev_kit_farm_mutations");
+            if (_devFarmPouchLabel != null) _devFarmPouchLabel.text = LocalizationManager.Get("ui.dev_kit_farm_pouch");
+            if (_devToggleWeatherLabel != null) _devToggleWeatherLabel.text = LocalizationManager.Get("ui.dev_toggle_weather");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1740,12 +1770,56 @@ namespace AF.Client.UI
             }
         }
 
+        private void RefreshMusicToggleVisual()
+        {
+            bool enabled = AudioSettingsManager.MusicEnabled;
+            if (_musicToggleBtnLabel != null)
+            {
+                bool vi = LocalizationManager.CurrentLanguage == GameLanguage.Vietnamese;
+                _musicToggleBtnLabel.text = vi ? (enabled ? "Đang Bật ✓" : "Đang Tắt") : (enabled ? "ON ✓" : "OFF");
+            }
+            if (_musicToggleBg != null)
+            {
+                _musicToggleBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
+            }
+        }
+
+        private async Task ToggleWeatherFromDevAsync()
+        {
+            if (HomesteadWeatherController.Instance != null)
+            {
+                await HomesteadWeatherController.Instance.ToggleWeatherAsync();
+            }
+            else
+            {
+                var session = GameSessionState.Instance;
+                var current = session.MyHomestead != null ? session.MyHomestead.Weather : HomesteadWeather.Sunny;
+                var next = current == HomesteadWeather.Sunny ? HomesteadWeather.Rainy : HomesteadWeather.Sunny;
+                if (session.IsAuthenticated)
+                {
+                    var res = await CreateClient().SetWeatherAsync(next);
+                    if (res.Success && res.Data != null) session.SetMyHomestead(res.Data);
+                }
+                else
+                {
+                    session.SetWeatherOffline(next);
+                }
+                string weatherName = LocalizationManager.Get(next == HomesteadWeather.Rainy ? "weather.Rainy" : "weather.Sunny");
+                string msg = LocalizationManager.Format("status.WEATHER_CHANGED", weatherName);
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            RefreshActiveTab();
+        }
+
         private async Task GrantDevKitAsync(DevTestKitType kit)
         {
             bool applied = false;
             bool isFarmKit = kit == DevTestKitType.FarmStarterRich
                 || kit == DevTestKitType.FarmRipenAllCrops
-                || kit == DevTestKitType.FarmUnlockMilestones;
+                || kit == DevTestKitType.FarmUnlockMilestones
+                || kit == DevTestKitType.FarmForceMutations
+                || kit == DevTestKitType.FarmGrantMysteryPouch;
 
             if (GameSessionState.Instance.IsAuthenticated)
             {
@@ -1786,6 +1860,8 @@ namespace AF.Client.UI
                 DevTestKitType.FarmStarterRich => "status.DEV_KIT_FARM_RICH",
                 DevTestKitType.FarmRipenAllCrops => "status.DEV_KIT_FARM_RIPEN",
                 DevTestKitType.FarmUnlockMilestones => "status.DEV_KIT_FARM_MILESTONES",
+                DevTestKitType.FarmForceMutations => "status.DEV_KIT_FARM_MUTATIONS",
+                DevTestKitType.FarmGrantMysteryPouch => "status.DEV_KIT_FARM_POUCH",
                 _ => "status.DEV_KIT_WEAPONS"
             };
             string msg = LocalizationManager.Get(statusKey);

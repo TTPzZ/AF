@@ -59,7 +59,39 @@ namespace AF.Shared.Enums
         ResetLevelOne = 2,
         FarmStarterRich = 3,
         FarmRipenAllCrops = 4,
-        FarmUnlockMilestones = 5
+        FarmUnlockMilestones = 5,
+        FarmForceMutations = 6,
+        FarmGrantMysteryPouch = 7
+    }
+
+    [System.Flags]
+    public enum CropMutationFlags
+    {
+        None = 0,
+        Giant = 1,
+        Crystal = 2,
+        Golden = 4,
+        Moonlit = 8
+    }
+
+    public enum SoilTier
+    {
+        Normal = 0,
+        Fertile = 1,
+        CrystalGold = 2
+    }
+
+    public enum FarmToolTier
+    {
+        BasicSingle = 1,
+        WideRow3 = 2,
+        MasterArea3x3 = 3
+    }
+
+    public enum HomesteadWeather
+    {
+        Sunny = 0,
+        Rainy = 1
     }
 
     public enum QualityTier

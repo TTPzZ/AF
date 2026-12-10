@@ -25,6 +25,7 @@ namespace AF.Backend.Data
                     await ApplyMilestone2SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone3SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone6SchemaAndBackfillAsync(db, cancellationToken);
+                    await ApplyMilestone6V2SchemaAndBackfillAsync(db, cancellationToken);
                     logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6 schema migrations.");
                     return;
                 }
@@ -107,6 +108,18 @@ namespace AF.Backend.Data
                 ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""FarmProgressJson"" text NOT NULL DEFAULT '{{}}';
 
                 ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""FertilizerId"" varchar(64) NULL;";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
+        }
+
+        private static async Task ApplyMilestone6V2SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""Weather"" text NOT NULL DEFAULT 'Sunny';
+                ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""MutatedCropsJson"" text NOT NULL DEFAULT '[]';
+
+                ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""SoilTier"" text NOT NULL DEFAULT 'Normal';
+                ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""Mutations"" integer NOT NULL DEFAULT 0;";
 
             await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }

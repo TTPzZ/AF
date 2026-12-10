@@ -117,6 +117,11 @@ namespace AF.Client.Core
             return LocalizationTable.GetSkinDescription(skinId, CurrentLanguage);
         }
 
+        public static string FormatMutationLabel(CropMutationFlags flags)
+        {
+            return LocalizationTable.FormatMutationLabel(flags, CurrentLanguage);
+        }
+
         public static string GetWeaponArchetypeName(WeaponArchetype archetype)
         {
             return LocalizationTable.GetWeaponArchetypeName(archetype, CurrentLanguage);

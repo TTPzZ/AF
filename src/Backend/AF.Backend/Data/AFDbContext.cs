@@ -99,8 +99,10 @@ namespace AF.Backend.Data
                 b.HasKey(e => e.OwnerPlayerId);
                 b.Property(e => e.AllowVisitorVisit).HasDefaultValue(true);
                 b.Property(e => e.FarmDay).HasDefaultValue(1);
+                b.Property(e => e.Weather).HasConversion<string>().HasDefaultValue(AF.Shared.Enums.HomesteadWeather.Sunny);
                 b.Property(e => e.PendingShipmentJson).HasDefaultValue("[]");
                 b.Property(e => e.FarmProgressJson).HasDefaultValue("{}");
+                b.Property(e => e.MutatedCropsJson).HasDefaultValue("[]");
                 b.HasOne(e => e.OwnerPlayer)
                     .WithOne(p => p.Homestead)
                     .HasForeignKey<HomesteadEntity>(e => e.OwnerPlayerId)
@@ -114,6 +116,7 @@ namespace AF.Backend.Data
                 b.HasIndex(e => new { e.OwnerPlayerId, e.PlotIndex }).IsUnique();
                 b.Property(e => e.CropId).HasMaxLength(64);
                 b.Property(e => e.FertilizerId).HasMaxLength(64);
+                b.Property(e => e.SoilTier).HasConversion<string>().HasDefaultValue(AF.Shared.Enums.SoilTier.Normal);
                 b.HasOne(e => e.Homestead)
                     .WithMany(h => h.Plots)
                     .HasForeignKey(e => e.OwnerPlayerId)

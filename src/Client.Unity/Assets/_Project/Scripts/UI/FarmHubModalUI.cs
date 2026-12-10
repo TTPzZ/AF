@@ -22,7 +22,8 @@ namespace AF.Client.UI
         ShippingBin = 0,
         Shop = 1,
         Orders = 2,
-        MilestonesAndSkins = 3
+        MilestonesAndSkins = 3,
+        AlmanacAndPouch = 4
     }
 
     public class FarmHubModalUI : MonoBehaviour
@@ -112,17 +113,34 @@ namespace AF.Client.UI
                 _modalRoot = existing;
                 _endingOverlayRoot = existingEnding;
                 BindExistingWidgets();
-                if (_contentRoot != null && _endingTitleText != null)
+                int expectedTabs = Enum.GetValues(typeof(FarmHubTab)).Length;
+                if (_contentRoot != null && _endingTitleText != null && _tabLabels.Count == expectedTabs)
                 {
                     return;
                 }
-                Destroy(_modalRoot);
-                Destroy(_endingOverlayRoot);
+                if (Application.isPlaying)
+                {
+                    Destroy(_modalRoot);
+                    Destroy(_endingOverlayRoot);
+                }
+                else
+                {
+                    DestroyImmediate(_modalRoot);
+                    DestroyImmediate(_endingOverlayRoot);
+                }
             }
             else
             {
-                if (existing != null) Destroy(existing);
-                if (existingEnding != null) Destroy(existingEnding);
+                if (existing != null)
+                {
+                    if (Application.isPlaying) Destroy(existing);
+                    else DestroyImmediate(existing);
+                }
+                if (existingEnding != null)
+                {
+                    if (Application.isPlaying) Destroy(existingEnding);
+                    else DestroyImmediate(existingEnding);
+                }
             }
 
             BuildModalLayout();
@@ -353,6 +371,7 @@ namespace AF.Client.UI
             SetTabLabel(FarmHubTab.Shop, "ui.farm_tab_shop");
             SetTabLabel(FarmHubTab.Orders, "ui.farm_tab_orders");
             SetTabLabel(FarmHubTab.MilestonesAndSkins, "ui.farm_tab_progress");
+            SetTabLabel(FarmHubTab.AlmanacAndPouch, "ui.farm_tab_almanac");
 
             foreach (var kvp in _tabBgs)
             {
@@ -363,9 +382,10 @@ namespace AF.Client.UI
             switch (ActiveTab)
             {
                 case FarmHubTab.ShippingBin: BuildShippingBinTab(session, homestead); break;
-                case FarmHubTab.Shop: BuildShopTab(session); break;
+                case FarmHubTab.Shop: BuildShopTab(session, homestead); break;
                 case FarmHubTab.Orders: BuildOrdersTab(session, homestead); break;
                 case FarmHubTab.MilestonesAndSkins: BuildMilestonesAndSkinsTab(session, homestead); break;
+                case FarmHubTab.AlmanacAndPouch: BuildAlmanacAndPouchTab(session, homestead); break;
             }
         }
 
@@ -392,6 +412,41 @@ namespace AF.Client.UI
             AFUiTheme.Stretch(summaryTxt.rectTransform, 12f, 12f, 4f, 4f);
 
             int rendered = 0;
+            if (hs.MutatedCrops != null && hs.MutatedCrops.Count > 0)
+            {
+                var mutHeader = AFUiTheme.CreateText(_contentRoot, "MutHeader", LocalizationManager.Get("ui.mutated_crops_header"), 15f, true, AFUiTheme.TextGold);
+                mutHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+
+                for (int i = 0; i < hs.MutatedCrops.Count; i++)
+                {
+                    var mc = hs.MutatedCrops[i];
+                    if (mc == null || mc.Quantity <= 0) continue;
+                    rendered++;
+
+                    string cropLookupId = FarmMath.GetCropItemIdForQuality(mc.BaseCropItemId, mc.Quality);
+                    string cropName = LocalizationManager.GetItemName(cropLookupId);
+                    string mutLabel = LocalizationManager.FormatMutationLabel(mc.Mutations);
+                    string desc = string.IsNullOrEmpty(mutLabel)
+                        ? $"{cropName} x{mc.Quantity}"
+                        : $"{cropName} [{mutLabel}] x{mc.Quantity}";
+
+                    var row = AFUiTheme.CreatePanel(_contentRoot, $"MutCrop_{mc.Id}", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
+                    row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+                    var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                    hlg.padding = new RectOffset(10, 10, 6, 6);
+                    hlg.spacing = 8f;
+                    hlg.childControlWidth = true;
+                    hlg.childControlHeight = true;
+                    hlg.childForceExpandWidth = false;
+
+                    var nameLbl = AFUiTheme.CreateText(row, "Name", desc, 14f, true, AFUiTheme.TextGold);
+                    nameLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                    Guid capturedMutId = mc.Id;
+                    AFUiTheme.CreateButton(row, "SellMut", LocalizationManager.Format("ui.sell_mutated_btn", mc.TotalSellPrice), AFUiTheme.ButtonSuccess, () => _ = SellMutatedCropAsync(capturedMutId), width: 210f, height: 34f, fontSize: 13f);
+                }
+            }
+
             var inv = session.Profile?.Inventory;
             if (inv != null)
             {
@@ -433,8 +488,52 @@ namespace AF.Client.UI
             }
         }
 
-        private void BuildShopTab(GameSessionState session)
+        private void BuildShopTab(GameSessionState session, HomesteadDto hs)
         {
+            var prog = hs?.FarmProgress ?? new FarmProgressDto();
+            int currentRank = Mathf.Max(1, prog.FarmRank);
+            FarmToolTier currentToolTier = prog.ToolTier;
+
+            var toolHeader = AFUiTheme.CreateText(_contentRoot, "ToolHeader", LocalizationManager.Get("ui.tool_upgrades_title"), 15f, true, AFUiTheme.TextGold);
+            toolHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+
+            FarmToolTier[] upgradeTargets = { FarmToolTier.WideRow3, FarmToolTier.MasterArea3x3 };
+            for (int t = 0; t < upgradeTargets.Length; t++)
+            {
+                var targetTier = upgradeTargets[t];
+                var req = FarmMath.GetToolUpgradeCost(targetTier);
+                string toolName = LocalizationManager.Get($"tool.{targetTier}");
+                string matsText = $"{LocalizationManager.GetItemName(req.Mat1Id)} x{req.Mat1Qty}, {LocalizationManager.GetItemName(req.Mat2Id)} x{req.Mat2Qty}";
+
+                var row = AFUiTheme.CreatePanel(_contentRoot, $"Tool_{targetTier}", AFUiTheme.SubCardBackground, true, currentToolTier >= targetTier ? AFUiTheme.TextSuccess : AFUiTheme.BorderGold);
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 50f;
+                var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg.padding = new RectOffset(10, 10, 6, 6);
+                hlg.spacing = 8f;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = false;
+
+                var lbl = AFUiTheme.CreateText(row, "Name", $"{toolName}\n<size=12><color=#B8C4D4>{matsText}</color></size>", 14f, true, AFUiTheme.TextPrimary);
+                lbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                if (currentToolTier >= targetTier)
+                {
+                    var (btn, _, _) = AFUiTheme.CreateButton(row, "Owned", LocalizationManager.Get("ui.tool_owned"), AFUiTheme.ButtonMuted, null, width: 200f, height: 34f, fontSize: 13f);
+                    btn.interactable = false;
+                }
+                else if (currentRank < req.RequiredRank)
+                {
+                    var (btn, _, _) = AFUiTheme.CreateButton(row, "Locked", LocalizationManager.Format("ui.rank_locked_seed", req.RequiredRank), AFUiTheme.ButtonMuted, null, width: 200f, height: 34f, fontSize: 13f);
+                    btn.interactable = false;
+                }
+                else
+                {
+                    var capturedTier = targetTier;
+                    AFUiTheme.CreateButton(row, "Upgrade", LocalizationManager.Format("ui.upgrade_tool_btn", req.GoldCost), AFUiTheme.ButtonSuccess, () => _ = UpgradeToolAsync(capturedTier), width: 200f, height: 34f, fontSize: 13f);
+                }
+            }
+
             var shopIds = new List<string>(FarmMath.AllSeedIds.Length + FarmMath.AllFertilizerIds.Length + 2);
             shopIds.AddRange(FarmMath.AllSeedIds);
             shopIds.AddRange(FarmMath.AllFertilizerIds);
@@ -459,9 +558,17 @@ namespace AF.Client.UI
                 var lbl = AFUiTheme.CreateText(row, "Name", $"{LocalizationManager.GetItemName(itemId)}  ({LocalizationManager.Get("ui.gold")}: {def.BuyPrice})  •  x{owned}", 15f, true, AFUiTheme.TextPrimary);
                 lbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-                string captured = itemId;
-                AFUiTheme.CreateButton(row, "Buy1", LocalizationManager.Format("ui.buy_one", def.BuyPrice), AFUiTheme.ButtonActive, () => _ = BuyAsync(captured, 1), width: 150f, height: 34f, fontSize: 13f);
-                AFUiTheme.CreateButton(row, "Buy5", LocalizationManager.Format("ui.buy_five", def.BuyPrice * 5), AFUiTheme.ButtonSuccess, () => _ = BuyAsync(captured, 5), width: 150f, height: 34f, fontSize: 13f);
+                if (def.RequiredFarmRank > currentRank)
+                {
+                    var (lockBtn, _, _) = AFUiTheme.CreateButton(row, "Locked", LocalizationManager.Format("ui.rank_locked_seed", def.RequiredFarmRank), AFUiTheme.ButtonMuted, null, width: 180f, height: 34f, fontSize: 13f);
+                    lockBtn.interactable = false;
+                }
+                else
+                {
+                    string captured = itemId;
+                    AFUiTheme.CreateButton(row, "Buy1", LocalizationManager.Format("ui.buy_one", def.BuyPrice), AFUiTheme.ButtonActive, () => _ = BuyAsync(captured, 1), width: 150f, height: 34f, fontSize: 13f);
+                    AFUiTheme.CreateButton(row, "Buy5", LocalizationManager.Format("ui.buy_five", def.BuyPrice * 5), AFUiTheme.ButtonSuccess, () => _ = BuyAsync(captured, 5), width: 150f, height: 34f, fontSize: 13f);
+                }
             }
         }
 
@@ -529,6 +636,73 @@ namespace AF.Client.UI
         private void BuildMilestonesAndSkinsTab(GameSessionState session, HomesteadDto hs)
         {
             var prog = hs.FarmProgress ?? new FarmProgressDto();
+            int curRank = Mathf.Clamp(prog.FarmRank, 1, 5);
+            int farmingLv = session.GetProfessionLevel(ProfessionType.Farming);
+
+            var rankCard = AFUiTheme.CreatePanel(_contentRoot, "FarmRankCard", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderGold);
+            rankCard.gameObject.AddComponent<LayoutElement>().preferredHeight = curRank < 5 ? 96f : 56f;
+            var rankVlg = rankCard.gameObject.AddComponent<VerticalLayoutGroup>();
+            rankVlg.padding = new RectOffset(12, 12, 8, 8);
+            rankVlg.spacing = 6f;
+            rankVlg.childControlWidth = true;
+            rankVlg.childControlHeight = true;
+            rankVlg.childForceExpandWidth = true;
+
+            var rankHdr = AFUiTheme.CreateText(
+                rankCard,
+                "RankHeader",
+                LocalizationManager.Format("ui.farm_rank_header", LocalizationManager.Get($"rank.{curRank}"), LocalizationManager.Get($"tool.{prog.ToolTier}")),
+                15f,
+                true,
+                AFUiTheme.TextGold);
+            rankHdr.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+
+            if (curRank < 5)
+            {
+                var req = FarmMath.GetRankRequirements(curRank + 1);
+                bool canRankUp = FarmMath.CanRankUp(prog, farmingLv, out _);
+
+                var bottomRow = AFUiTheme.CreateRect(rankCard, "RankActionRow");
+                bottomRow.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+                var bottomHlg = bottomRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+                bottomHlg.spacing = 10f;
+                bottomHlg.childControlWidth = true;
+                bottomHlg.childControlHeight = true;
+                bottomHlg.childForceExpandWidth = false;
+
+                string nextRankTitle = LocalizationManager.Format("ui.rank_up_title", LocalizationManager.Get($"rank.{curRank + 1}"));
+                string reqDesc = LocalizationManager.Format(
+                    "ui.rank_up_req",
+                    req.RequiredFarmingLevel,
+                    farmingLv,
+                    prog.TotalCropsHarvested,
+                    req.RequiredHarvests,
+                    prog.TotalMutationsDiscoveredCount,
+                    req.RequiredMutations,
+                    prog.CompletedOrdersCount,
+                    req.RequiredOrders,
+                    prog.TotalFarmGoldEarned,
+                    req.RequiredFarmGold);
+                var reqTxt = AFUiTheme.CreateText(bottomRow, "ReqTxt", $"{nextRankTitle}\n<size=12><color=#C8D4E3>{reqDesc}</color></size>", 13f, true, AFUiTheme.TextPrimary);
+                reqTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                var (rankBtn, _, _) = AFUiTheme.CreateButton(
+                    bottomRow,
+                    "RankUpBtn",
+                    LocalizationManager.Get("ui.rank_up_btn"),
+                    canRankUp ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted,
+                    () => _ = RankUpAsync(),
+                    width: 190f,
+                    height: 40f,
+                    fontSize: 13f);
+                rankBtn.interactable = canRankUp;
+            }
+            else
+            {
+                var maxTxt = AFUiTheme.CreateText(rankCard, "RankMax", LocalizationManager.Get("ui.rank_maxed"), 13.5f, true, AFUiTheme.TextSuccess);
+                maxTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            }
+
             var mHeader = AFUiTheme.CreateText(_contentRoot, "MTitle", LocalizationManager.Get("ui.milestones_title"), 16f, true, AFUiTheme.TextGold);
             mHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
 
@@ -777,6 +951,269 @@ namespace AF.Client.UI
             else
             {
                 session.SetStatus(LocalizationManager.GetErrorMessage(err));
+            }
+            RefreshContent();
+        }
+
+        private void BuildAlmanacAndPouchTab(GameSessionState session, HomesteadDto hs)
+        {
+            var prog = hs.FarmProgress ?? new FarmProgressDto();
+            int pouchCount = session.GetInventoryQuantity("item_mystery_seed_pouch");
+
+            var pouchCard = AFUiTheme.CreatePanel(_contentRoot, "MysteryPouchCard", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderGold);
+            pouchCard.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
+            var pouchHlg = pouchCard.gameObject.AddComponent<HorizontalLayoutGroup>();
+            pouchHlg.padding = new RectOffset(12, 12, 8, 8);
+            pouchHlg.spacing = 10f;
+            pouchHlg.childControlWidth = true;
+            pouchHlg.childControlHeight = true;
+            pouchHlg.childForceExpandWidth = false;
+
+            var pouchLbl = AFUiTheme.CreateText(pouchCard, "PouchTitle", LocalizationManager.Format("ui.pouch_section_title", pouchCount), 15f, true, AFUiTheme.TextGold);
+            pouchLbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            var (openBtn, _, _) = AFUiTheme.CreateButton(
+                pouchCard,
+                "OpenPouchBtn",
+                LocalizationManager.Get("ui.open_pouch_btn"),
+                pouchCount > 0 ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted,
+                () => _ = OpenMysteryPouchAsync(),
+                width: 240f,
+                height: 38f,
+                fontSize: 13f);
+            openBtn.interactable = pouchCount > 0;
+
+            var almHeader = AFUiTheme.CreateText(_contentRoot, "AlmanacHeader", LocalizationManager.Get("ui.almanac_title"), 14.5f, true, AFUiTheme.TextGold);
+            almHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+
+            for (int i = 0; i < FarmMath.AllBaseCropIds.Length; i++)
+            {
+                string baseCropId = FarmMath.AllBaseCropIds[i];
+                CropAlmanacEntryDto entry = null;
+                if (prog.Almanac != null)
+                {
+                    for (int j = 0; j < prog.Almanac.Count; j++)
+                    {
+                        if (prog.Almanac[j] != null && prog.Almanac[j].BaseCropItemId == baseCropId)
+                        {
+                            entry = prog.Almanac[j];
+                            break;
+                        }
+                    }
+                }
+
+                CropMutationFlags flags = entry != null ? entry.DiscoveredMutations : CropMutationFlags.None;
+                bool claimed = entry != null && entry.PouchRewardClaimed;
+                bool all4 = FarmMath.HasAllBaseMutations(flags);
+                int count = FarmMath.CountMutationBits(flags);
+
+                string badgeK = (flags & CropMutationFlags.Giant) != 0 ? "<color=#66E38A>[K✓]</color>" : "<color=#7D899B>[K·]</color>";
+                string badgeP = (flags & CropMutationFlags.Crystal) != 0 ? "<color=#72E6FF>[P✓]</color>" : "<color=#7D899B>[P·]</color>";
+                string badgeV = (flags & CropMutationFlags.Golden) != 0 ? "<color=#FFD954>[V✓]</color>" : "<color=#7D899B>[V·]</color>";
+                string badgeT = (flags & CropMutationFlags.Moonlit) != 0 ? "<color=#C89EFF>[T✓]</color>" : "<color=#7D899B>[T·]</color>";
+
+                var row = AFUiTheme.CreatePanel(_contentRoot, $"Almanac_{baseCropId}", AFUiTheme.CardBackground, true, claimed ? AFUiTheme.TextSuccess : (all4 ? AFUiTheme.BorderGold : AFUiTheme.BorderSubtle));
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+                var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg.padding = new RectOffset(10, 10, 6, 6);
+                hlg.spacing = 8f;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = false;
+
+                var lbl = AFUiTheme.CreateText(row, "Name", $"{LocalizationManager.GetItemName(baseCropId)}   {badgeK} {badgeP} {badgeV} {badgeT}  ({count}/4)", 14f, true, AFUiTheme.TextPrimary);
+                lbl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                if (claimed)
+                {
+                    var (btn, _, _) = AFUiTheme.CreateButton(row, "ClaimedBtn", LocalizationManager.Get("ui.pouch_claimed"), AFUiTheme.ButtonMuted, null, width: 170f, height: 32f, fontSize: 13f);
+                    btn.interactable = false;
+                }
+                else if (all4)
+                {
+                    string capturedCrop = baseCropId;
+                    AFUiTheme.CreateButton(row, "ClaimBtn", LocalizationManager.Get("ui.claim_pouch_btn"), AFUiTheme.ButtonSuccess, () => _ = ClaimAlmanacPouchAsync(capturedCrop), width: 170f, height: 32f, fontSize: 13f);
+                }
+                else
+                {
+                    var (btn, _, _) = AFUiTheme.CreateButton(row, "ProgBtn", $"{count}/4", AFUiTheme.ButtonMuted, null, width: 170f, height: 32f, fontSize: 13f);
+                    btn.interactable = false;
+                }
+            }
+        }
+
+        private async Task UpgradeToolAsync(FarmToolTier targetTier)
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.UpgradeToolAsync(targetTier);
+                if (res.Success && res.Data != null)
+                {
+                    session.SetProfile(res.Data.Profile);
+                    session.SetMyHomestead(res.Data.Homestead);
+                    AudioSettingsManager.PlaySoilUpgrade();
+                    string msg = LocalizationManager.Format("status.TOOL_UPGRADED", LocalizationManager.Get($"tool.{targetTier}"));
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                }
+            }
+            else if (session.UpgradeToolOffline(targetTier, out string err))
+            {
+                AudioSettingsManager.PlaySoilUpgrade();
+                string msg = LocalizationManager.Format("status.TOOL_UPGRADED", LocalizationManager.Get($"tool.{targetTier}"));
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            else
+            {
+                session.SetStatus(LocalizationManager.GetErrorMessage(err));
+            }
+            RefreshContent();
+        }
+
+        private async Task RankUpAsync()
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.RankUpAsync();
+                if (res.Success && res.Data != null)
+                {
+                    session.SetProfile(res.Data.Profile);
+                    session.SetMyHomestead(res.Data.Homestead);
+                    int rank = Mathf.Clamp(res.Data.Homestead?.FarmProgress?.FarmRank ?? 1, 1, 5);
+                    AudioSettingsManager.PlayRankUpFanfare();
+                    string msg = LocalizationManager.Format("status.RANK_UP_SUCCESS", LocalizationManager.Get($"rank.{rank}"));
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                }
+            }
+            else if (session.TryRankUpOffline(out int newRank, out string err))
+            {
+                AudioSettingsManager.PlayRankUpFanfare();
+                string msg = LocalizationManager.Format("status.RANK_UP_SUCCESS", LocalizationManager.Get($"rank.{Mathf.Clamp(newRank, 1, 5)}"));
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            else
+            {
+                session.SetStatus(LocalizationManager.GetErrorMessage(err));
+            }
+            RefreshContent();
+        }
+
+        private async Task ClaimAlmanacPouchAsync(string baseCropId)
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.ClaimAlmanacPouchAsync(baseCropId);
+                if (res.Success && res.Data != null)
+                {
+                    session.SetProfile(res.Data.Profile);
+                    session.SetMyHomestead(res.Data.Homestead);
+                    AudioSettingsManager.PlayMorningChime();
+                    string msg = LocalizationManager.Get("status.POUCH_CLAIMED");
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                }
+            }
+            else if (session.ClaimAlmanacPouchOffline(baseCropId, out string err))
+            {
+                AudioSettingsManager.PlayMorningChime();
+                string msg = LocalizationManager.Get("status.POUCH_CLAIMED");
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            else
+            {
+                session.SetStatus(LocalizationManager.GetErrorMessage(err));
+            }
+            RefreshContent();
+        }
+
+        private async Task OpenMysteryPouchAsync()
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.OpenMysteryPouchAsync();
+                if (res.Success && res.Data != null)
+                {
+                    session.SetProfile(res.Data.Profile);
+                    AudioSettingsManager.PlayGachaReveal();
+                    string msg = LocalizationManager.Format("status.POUCH_OPENED", LocalizationManager.GetItemName(res.Data.GrantedSeedId));
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                }
+            }
+            else if (session.OpenMysteryPouchOffline(out string grantedSeedId, out string err))
+            {
+                AudioSettingsManager.PlayGachaReveal();
+                string msg = LocalizationManager.Format("status.POUCH_OPENED", LocalizationManager.GetItemName(grantedSeedId));
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            else
+            {
+                session.SetStatus(LocalizationManager.GetErrorMessage(err));
+            }
+            RefreshContent();
+        }
+
+        private async Task SellMutatedCropAsync(Guid mutatedCropId)
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.SellMutatedCropAsync(mutatedCropId);
+                if (res.Success && res.Data != null)
+                {
+                    session.SetProfile(res.Data.Profile);
+                    session.SetMyHomestead(res.Data.Homestead);
+                    AudioSettingsManager.PlayGoldCoin();
+                    string msg = LocalizationManager.Format("status.MUTATED_SOLD", LocalizationManager.Get("ui.mutated_crops_header"), res.Data.GoldDelta);
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                }
+            }
+            else if (session.SellMutatedCropOffline(mutatedCropId, out long goldEarned, out string itemNameId))
+            {
+                AudioSettingsManager.PlayGoldCoin();
+                string msg = LocalizationManager.Format("status.MUTATED_SOLD", LocalizationManager.GetItemName(itemNameId), goldEarned);
+                session.SetStatus(msg);
+                session.PushToast(msg);
             }
             RefreshContent();
         }

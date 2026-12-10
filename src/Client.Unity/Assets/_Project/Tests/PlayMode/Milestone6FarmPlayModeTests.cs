@@ -45,6 +45,8 @@ namespace AF.Client.Tests.PlayMode
             Assert.IsNotNull(GameObject.Find("VillageOrderBoard"), "VillageOrderBoard missing in HomesteadScene.");
             Assert.IsNotNull(GameObject.Find("FarmCottageBed"), "FarmCottageBed missing in HomesteadScene.");
             Assert.IsNotNull(HomesteadDayNightController.Instance, "HomesteadDayNightController missing.");
+            Assert.IsNotNull(HomesteadWeatherController.Instance, "HomesteadWeatherController missing.");
+            Assert.IsNotNull(CozyFarmBgmPlayer.Instance, "CozyFarmBgmPlayer missing.");
             Assert.IsNotNull(FarmSeedQuickbarUI.Instance, "FarmSeedQuickbarUI missing.");
             Assert.IsNotNull(FarmHubModalUI.Instance, "FarmHubModalUI missing.");
 
@@ -60,10 +62,11 @@ namespace AF.Client.Tests.PlayMode
             HomesteadDayNightController.Instance.SetTimeOfDay(0.92f);
             Assert.IsTrue(HomesteadDayNightController.Instance.IsNight);
 
-            // FarmHubModal opens & closes cleanly
-            FarmHubModalUI.Instance.OpenTab(FarmHubTab.Shop);
+            // FarmHubModal opens 5th tab AlmanacAndPouch & closes cleanly
+            FarmHubModalUI.Instance.OpenTab(FarmHubTab.AlmanacAndPouch);
             yield return null;
             Assert.IsTrue(FarmHubModalUI.Instance.IsOpen);
+            Assert.AreEqual(FarmHubTab.AlmanacAndPouch, FarmHubModalUI.Instance.ActiveTab);
             FarmHubModalUI.Instance.Close();
             yield return null;
             Assert.IsFalse(FarmHubModalUI.Instance.IsOpen);
@@ -105,6 +108,32 @@ namespace AF.Client.Tests.PlayMode
             Assert.AreEqual(2, session.MyHomestead.FarmDay);
             Assert.Greater(session.Profile.Gold, goldBefore);
             Assert.IsTrue(dn.CurrentHour == 7);
+        }
+
+        [UnityTest]
+        public IEnumerator HomesteadWeather_ToggleRainAutoWatersPlantedCrop()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+
+            var session = GameSessionState.Instance;
+            session.ClearAuth();
+            var hs = session.EnsureOfflineStarterHomestead();
+            Assert.IsTrue(session.PlantOffline(0, "seed_wheat", out _));
+            Assert.IsFalse(hs.Plots[0].IsWatered);
+
+            var weatherCtrl = HomesteadWeatherController.Instance;
+            Assert.IsNotNull(weatherCtrl);
+            var toggleTask = weatherCtrl.ToggleWeatherAsync();
+            while (!toggleTask.IsCompleted) yield return null;
+
+            Assert.AreEqual(HomesteadWeather.Rainy, weatherCtrl.CurrentWeather);
+            Assert.IsTrue(session.MyHomestead.Plots[0].IsWatered);
+
+            var toggleBackTask = weatherCtrl.ToggleWeatherAsync();
+            while (!toggleBackTask.IsCompleted) yield return null;
+            Assert.AreEqual(HomesteadWeather.Sunny, weatherCtrl.CurrentWeather);
         }
     }
 }

@@ -249,6 +249,70 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<HomesteadDto>> UpgradePlotSoilAsync(int plotIndex, CancellationToken ct = default) =>
+            SendAsync<UpgradePlotSoilRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/plots/upgrade-soil",
+                new UpgradePlotSoilRequest { PlotIndex = plotIndex },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> UpgradeToolAsync(AF.Shared.Enums.FarmToolTier targetTier, CancellationToken ct = default) =>
+            SendAsync<UpgradeToolRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/tools/upgrade",
+                new UpgradeToolRequest { TargetTier = targetTier },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> RankUpAsync(CancellationToken ct = default) =>
+            SendAsync<object, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/rank-up",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> ClaimAlmanacPouchAsync(string baseCropItemId, CancellationToken ct = default) =>
+            SendAsync<ClaimAlmanacPouchRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/almanac/claim-pouch",
+                new ClaimAlmanacPouchRequest { BaseCropItemId = baseCropItemId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<OpenMysteryPouchResponseDto>> OpenMysteryPouchAsync(CancellationToken ct = default) =>
+            SendAsync<object, OpenMysteryPouchResponseDto>(
+                "POST",
+                "/api/homestead/me/pouch/open",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> SellMutatedCropAsync(Guid mutatedCropId, CancellationToken ct = default) =>
+            SendAsync<SellMutatedCropRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/sell-mutated",
+                new SellMutatedCropRequest { MutatedCropId = mutatedCropId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<BatchPlotActionResponseDto>> BatchPlotActionAsync(List<int> plotIndices, string selectedItemId, CancellationToken ct = default) =>
+            SendAsync<BatchPlotActionRequest, BatchPlotActionResponseDto>(
+                "POST",
+                "/api/homestead/me/batch-action",
+                new BatchPlotActionRequest { PlotIndices = plotIndices, SelectedItemId = selectedItemId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<HomesteadDto>> SetWeatherAsync(AF.Shared.Enums.HomesteadWeather weather, CancellationToken ct = default) =>
+            SendAsync<SetWeatherRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/weather",
+                new SetWeatherRequest { Weather = weather },
+                includeAuth: true,
+                ct);
+
         // Trade
         public Task<BackendApiResult<TradeSessionDto>> CreateTradeAsync(Guid targetPlayerId, CancellationToken ct = default) =>
             SendAsync<CreateTradeRequest, TradeSessionDto>(

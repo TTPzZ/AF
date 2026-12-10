@@ -92,6 +92,11 @@ namespace AF.Client.Homestead
             }
 
             remainingCharges--;
+            if (interactor != null)
+            {
+                var anim = interactor.GetComponent<AF.Client.Combat.PlayerAnimationDriver>();
+                if (anim != null) anim.TriggerFarmAction(3);
+            }
             AudioSettingsManager.PlayMineHit();
             SpawnChips();
 

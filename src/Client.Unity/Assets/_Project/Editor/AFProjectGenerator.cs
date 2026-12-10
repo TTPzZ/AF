@@ -847,6 +847,8 @@ namespace AF.Client.Editor
             homesteadMgrObj.AddComponent<HomesteadGridManager>();
             homesteadMgrObj.AddComponent<HomesteadBuildModeController>();
             homesteadMgrObj.AddComponent<HomesteadDayNightController>();
+            homesteadMgrObj.AddComponent<HomesteadWeatherController>();
+            homesteadMgrObj.AddComponent<CozyFarmBgmPlayer>();
 
             // Fishing Spot cleanly outside [-20, +20]
             var fish = new GameObject("FishingSpot");

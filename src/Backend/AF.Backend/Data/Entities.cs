@@ -93,8 +93,10 @@ namespace AF.Backend.Data
         public int StealCooldownSeconds { get; set; } = 300;
         public DateTime UpdatedAtUtc { get; set; }
         public int FarmDay { get; set; } = 1;
+        public HomesteadWeather Weather { get; set; } = HomesteadWeather.Sunny;
         public string PendingShipmentJson { get; set; } = "[]";
         public string FarmProgressJson { get; set; } = "{}";
+        public string MutatedCropsJson { get; set; } = "[]";
 
         public PlayerEntity OwnerPlayer { get; set; }
         public List<HomesteadPlotEntity> Plots { get; set; } = new();
@@ -126,6 +128,8 @@ namespace AF.Backend.Data
         public bool IsWatered { get; set; }
         public int StealCount { get; set; }
         public string FertilizerId { get; set; }
+        public SoilTier SoilTier { get; set; } = SoilTier.Normal;
+        public CropMutationFlags Mutations { get; set; } = CropMutationFlags.None;
 
         public HomesteadEntity Homestead { get; set; }
     }

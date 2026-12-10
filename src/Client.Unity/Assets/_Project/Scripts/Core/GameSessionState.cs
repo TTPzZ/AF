@@ -378,14 +378,17 @@ namespace AF.Client.Core
 
             AddLocalInventory(seedItemId, -1);
             DateTime now = DateTime.UtcNow;
+            bool isNight = AF.Client.Homestead.HomesteadDayNightController.Instance != null && AF.Client.Homestead.HomesteadDayNightController.Instance.IsNight;
+            homestead.FarmProgress ??= new FarmProgressDto();
             plot.CropId = crop.CropItemId;
             plot.PlantedAtUtc = now;
             plot.GrowthSeconds = crop.GrowthSeconds;
             plot.IsWatered = false;
             plot.StealCount = 0;
             plot.FertilizerId = null;
+            plot.Mutations = FarmMath.RollCropMutations(plot.SoilTier, null, homestead.Weather, isNight, homestead.FarmProgress.FarmRank, () => UnityEngine.Random.value);
 
-            if (IsPlotCoveredBySprinkler(homestead, plotIndex))
+            if (IsPlotCoveredBySprinkler(homestead, plotIndex) || homestead.Weather == HomesteadWeather.Rainy)
             {
                 plot.GrowthSeconds = System.Math.Max(1, (int)System.Math.Ceiling(plot.GrowthSeconds / 2.0));
                 plot.IsWatered = true;
@@ -459,6 +462,12 @@ namespace AF.Client.Core
                     plot.ReadyAtUtc = plot.PlantedAtUtc.Value.AddSeconds(plot.GrowthSeconds);
                 }
             }
+            else if (fertilizerId == "fert_quality")
+            {
+                bool isNight = AF.Client.Homestead.HomesteadDayNightController.Instance != null && AF.Client.Homestead.HomesteadDayNightController.Instance.IsNight;
+                homestead.FarmProgress ??= new FarmProgressDto();
+                plot.Mutations |= FarmMath.RollCropMutations(plot.SoilTier, fertilizerId, homestead.Weather, isNight, homestead.FarmProgress.FarmRank, () => UnityEngine.Random.value);
+            }
             AddOfflineProfessionXp(ProfessionType.Farming, 5);
             homestead.UpdatedAtUtc = now;
             SetMyHomestead(homestead);
@@ -467,9 +476,22 @@ namespace AF.Client.Core
 
         public bool HarvestOffline(int plotIndex, out string harvestedItemId, out int quantity, out CropQuality quality)
         {
+            return HarvestOffline(plotIndex, out harvestedItemId, out quantity, out quality, out _, out _);
+        }
+
+        public bool HarvestOffline(
+            int plotIndex,
+            out string harvestedItemId,
+            out int quantity,
+            out CropQuality quality,
+            out CropMutationFlags finalMutations,
+            out long mutatedSellPrice)
+        {
             harvestedItemId = string.Empty;
             quantity = 0;
             quality = CropQuality.Normal;
+            finalMutations = CropMutationFlags.None;
+            mutatedSellPrice = 0;
             var homestead = EnsureOfflineStarterHomestead();
 
             HomesteadPlotDto plot = null;
@@ -482,19 +504,67 @@ namespace AF.Client.Core
             if (now < plot.ReadyAtUtc.Value) return false;
             if (!GameCatalog.TryGetCropBySeedOrCropId(plot.CropId, out var crop)) return false;
 
+            homestead.FarmProgress ??= new FarmProgressDto();
+            homestead.MutatedCrops ??= new List<MutatedCropInstanceDto>();
+            bool isNight = AF.Client.Homestead.HomesteadDayNightController.Instance != null && AF.Client.Homestead.HomesteadDayNightController.Instance.IsNight;
             int farmingLv = GetProfessionLevel(ProfessionType.Farming);
             quality = FarmMath.ComputeQualityTier(farmingLv, plot.FertilizerId, UnityEngine.Random.value);
+            quantity = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier);
             harvestedItemId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
-            quantity = crop.HarvestYield;
+            finalMutations = plot.Mutations | FarmMath.RollCropMutations(plot.SoilTier, plot.FertilizerId, homestead.Weather, isNight, homestead.FarmProgress.FarmRank, () => UnityEngine.Random.value);
 
-            AddLocalInventory(harvestedItemId, quantity);
+            if (finalMutations != CropMutationFlags.None)
+            {
+                long unitPrice = FarmMath.ComputeMutatedUnitPrice(harvestedItemId, finalMutations);
+                mutatedSellPrice = unitPrice * quantity;
+                homestead.MutatedCrops.Add(new MutatedCropInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    BaseCropItemId = crop.CropItemId,
+                    Quality = quality,
+                    Mutations = finalMutations,
+                    Quantity = quantity,
+                    UnitSellPrice = unitPrice,
+                    TotalSellPrice = mutatedSellPrice,
+                    HarvestedAtUtc = now
+                });
+
+                homestead.FarmProgress.Almanac ??= new List<CropAlmanacEntryDto>();
+                CropAlmanacEntryDto entry = null;
+                for (int i = 0; i < homestead.FarmProgress.Almanac.Count; i++)
+                {
+                    if (homestead.FarmProgress.Almanac[i].BaseCropItemId == crop.CropItemId)
+                    {
+                        entry = homestead.FarmProgress.Almanac[i];
+                        break;
+                    }
+                }
+                if (entry == null)
+                {
+                    homestead.FarmProgress.Almanac.Add(new CropAlmanacEntryDto
+                    {
+                        BaseCropItemId = crop.CropItemId,
+                        DiscoveredMutations = finalMutations
+                    });
+                }
+                else
+                {
+                    entry.DiscoveredMutations |= finalMutations;
+                }
+                homestead.FarmProgress.TotalMutationsDiscoveredCount = FarmMath.CountTotalDiscoveredMutations(homestead.FarmProgress.Almanac);
+            }
+            else
+            {
+                AddLocalInventory(harvestedItemId, quantity);
+            }
+
             if (crop.BonusSeedChance > 0)
             {
                 AddLocalInventory(crop.SeedItemId, crop.BonusSeedChance);
             }
             AddOfflineProfessionXp(ProfessionType.Farming, 20);
 
-            homestead.FarmProgress ??= new FarmProgressDto();
+            homestead.FarmProgress.TotalCropsHarvested++;
             homestead.FarmProgress.HarvestedBaseCropIds ??= new List<string>();
             if (!homestead.FarmProgress.HarvestedBaseCropIds.Contains(crop.CropItemId))
             {
@@ -511,10 +581,13 @@ namespace AF.Client.Core
             plot.IsWatered = false;
             plot.StealCount = 0;
             plot.FertilizerId = null;
+            plot.Mutations = CropMutationFlags.None;
             plot.ReadyAtUtc = null;
             homestead.LastHarvestedItemId = harvestedItemId;
             homestead.LastHarvestedQuantity = quantity;
             homestead.LastHarvestedQuality = quality;
+            homestead.LastHarvestedMutations = finalMutations;
+            homestead.LastHarvestedMutatedSellPrice = mutatedSellPrice;
             homestead.UpdatedAtUtc = now;
 
             ReevaluateOfflineMilestones(triggerEndingEvent: true);
@@ -570,6 +643,12 @@ namespace AF.Client.Core
             if (quantity <= 0 || !GameCatalog.Items.TryGetValue(itemId, out var def) || def.BuyPrice <= 0)
             {
                 errorCode = "ITEM_NOT_BUYABLE";
+                return false;
+            }
+            int curRank = homestead.FarmProgress != null ? System.Math.Max(1, homestead.FarmProgress.FarmRank) : 1;
+            if (def.Category == ItemCategory.Seed && def.RequiredFarmRank > curRank)
+            {
+                errorCode = "FARM_RANK_REQUIRED";
                 return false;
             }
             goldCost = (long)def.BuyPrice * quantity;
@@ -650,6 +729,7 @@ namespace AF.Client.Core
             var homestead = EnsureOfflineStarterHomestead();
             DateTime now = DateTime.UtcNow;
             homestead.FarmDay = System.Math.Max(1, homestead.FarmDay) + 1;
+            homestead.Weather = UnityEngine.Random.value < 0.38f ? HomesteadWeather.Rainy : HomesteadWeather.Sunny;
 
             long shipmentGold = 0;
             if (homestead.PendingShipment != null)
@@ -663,6 +743,7 @@ namespace AF.Client.Core
             Profile.Gold += shipmentGold;
 
             int ripened = 0;
+            int rainWatered = 0;
             for (int i = 0; i < homestead.Plots.Count; i++)
             {
                 var p = homestead.Plots[i];
@@ -672,10 +753,26 @@ namespace AF.Client.Core
                     p.PlantedAtUtc = p.PlantedAtUtc.Value.AddSeconds(-FarmMath.OvernightGrowthBonusSeconds);
                     p.ReadyAtUtc = p.PlantedAtUtc.Value.AddSeconds(p.GrowthSeconds);
                     if (!wasReady && now >= p.ReadyAtUtc.Value) ripened++;
+                    if (homestead.Weather == HomesteadWeather.Rainy)
+                    {
+                        if (!p.IsWatered)
+                        {
+                            double elapsed = System.Math.Max(0.0, (now - p.PlantedAtUtc.Value).TotalSeconds);
+                            double remaining = System.Math.Max(0.0, p.GrowthSeconds - elapsed);
+                            p.GrowthSeconds = remaining > 0 ? System.Math.Max(1, (int)System.Math.Ceiling(elapsed + remaining / 2.0)) : p.GrowthSeconds;
+                            p.IsWatered = true;
+                            p.ReadyAtUtc = p.PlantedAtUtc.Value.AddSeconds(p.GrowthSeconds);
+                            rainWatered++;
+                        }
+                        if (UnityEngine.Random.value < 0.28f)
+                        {
+                            p.Mutations |= CropMutationFlags.Crystal;
+                        }
+                    }
                 }
             }
 
-            int autoWatered = WaterPlotsUnderSprinklersOffline(homestead, now);
+            int autoWatered = rainWatered + WaterPlotsUnderSprinklersOffline(homestead, now);
 
             homestead.FarmProgress ??= new FarmProgressDto();
             homestead.FarmProgress.TotalFarmGoldEarned += shipmentGold;
@@ -696,6 +793,195 @@ namespace AF.Client.Core
                 Homestead = homestead,
                 Profile = Profile
             };
+        }
+
+        public bool UpgradePlotSoilOffline(int plotIndex, out SoilTier newTier, out string errorCode)
+        {
+            newTier = SoilTier.Normal;
+            errorCode = string.Empty;
+            var homestead = EnsureOfflineStarterHomestead();
+            HomesteadPlotDto plot = null;
+            for (int i = 0; i < homestead.Plots.Count; i++)
+            {
+                if (homestead.Plots[i].PlotIndex == plotIndex) { plot = homestead.Plots[i]; break; }
+            }
+            if (plot == null) { errorCode = "INVALID_PLOT"; return false; }
+            if (plot.SoilTier >= SoilTier.CrystalGold) { errorCode = "SOIL_MAX_TIER"; return false; }
+
+            var target = plot.SoilTier + 1;
+            var cost = FarmMath.GetSoilUpgradeCost(target);
+            homestead.FarmProgress ??= new FarmProgressDto();
+            if (System.Math.Max(1, homestead.FarmProgress.FarmRank) < cost.RequiredRank)
+            {
+                errorCode = "FARM_RANK_REQUIRED";
+                return false;
+            }
+            if (Profile.Gold < cost.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            if (GetInventoryQuantity(cost.Mat1Id) < cost.Mat1Qty || GetInventoryQuantity(cost.Mat2Id) < cost.Mat2Qty)
+            {
+                errorCode = "INSUFFICIENT_MATERIALS";
+                return false;
+            }
+
+            Profile.Gold -= cost.GoldCost;
+            AddLocalInventory(cost.Mat1Id, -cost.Mat1Qty);
+            AddLocalInventory(cost.Mat2Id, -cost.Mat2Qty);
+            plot.SoilTier = target;
+            newTier = target;
+            homestead.UpdatedAtUtc = DateTime.UtcNow;
+            ProfileUpdated?.Invoke();
+            SetMyHomestead(homestead);
+            return true;
+        }
+
+        public bool UpgradeToolOffline(FarmToolTier targetTier, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var homestead = EnsureOfflineStarterHomestead();
+            homestead.FarmProgress ??= new FarmProgressDto();
+            if (targetTier <= FarmToolTier.BasicSingle || homestead.FarmProgress.ToolTier >= targetTier)
+            {
+                errorCode = "TOOL_MAX_TIER";
+                return false;
+            }
+            var cost = FarmMath.GetToolUpgradeCost(targetTier);
+            if (System.Math.Max(1, homestead.FarmProgress.FarmRank) < cost.RequiredRank)
+            {
+                errorCode = "FARM_RANK_REQUIRED";
+                return false;
+            }
+            if (Profile.Gold < cost.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            if (GetInventoryQuantity(cost.Mat1Id) < cost.Mat1Qty || GetInventoryQuantity(cost.Mat2Id) < cost.Mat2Qty)
+            {
+                errorCode = "INSUFFICIENT_MATERIALS";
+                return false;
+            }
+
+            Profile.Gold -= cost.GoldCost;
+            AddLocalInventory(cost.Mat1Id, -cost.Mat1Qty);
+            AddLocalInventory(cost.Mat2Id, -cost.Mat2Qty);
+            homestead.FarmProgress.ToolTier = targetTier;
+            homestead.UpdatedAtUtc = DateTime.UtcNow;
+            ProfileUpdated?.Invoke();
+            SetMyHomestead(homestead);
+            return true;
+        }
+
+        public bool TryRankUpOffline(out int newRank, out string errorCode)
+        {
+            newRank = 1;
+            errorCode = string.Empty;
+            var homestead = EnsureOfflineStarterHomestead();
+            ReevaluateOfflineMilestones(triggerEndingEvent: false);
+            int farmingLv = GetProfessionLevel(ProfessionType.Farming);
+            if (!FarmMath.CanRankUp(homestead.FarmProgress, farmingLv, out int nextRank))
+            {
+                errorCode = "RANK_CONDITIONS_NOT_MET";
+                return false;
+            }
+            homestead.FarmProgress.FarmRank = nextRank;
+            newRank = nextRank;
+            homestead.UpdatedAtUtc = DateTime.UtcNow;
+            ProfileUpdated?.Invoke();
+            SetMyHomestead(homestead);
+            return true;
+        }
+
+        public bool ClaimAlmanacPouchOffline(string baseCropItemId, out string errorCode)
+        {
+            errorCode = string.Empty;
+            string normalized = FarmMath.GetBaseCropItemId(baseCropItemId);
+            var homestead = EnsureOfflineStarterHomestead();
+            homestead.FarmProgress ??= new FarmProgressDto();
+            homestead.FarmProgress.Almanac ??= new List<CropAlmanacEntryDto>();
+            CropAlmanacEntryDto entry = null;
+            for (int i = 0; i < homestead.FarmProgress.Almanac.Count; i++)
+            {
+                if (homestead.FarmProgress.Almanac[i].BaseCropItemId == normalized) { entry = homestead.FarmProgress.Almanac[i]; break; }
+            }
+            if (entry == null || !FarmMath.HasAllBaseMutations(entry.DiscoveredMutations))
+            {
+                errorCode = "ALMANAC_INCOMPLETE";
+                return false;
+            }
+            if (entry.PouchRewardClaimed)
+            {
+                errorCode = "POUCH_ALREADY_CLAIMED";
+                return false;
+            }
+            entry.PouchRewardClaimed = true;
+            AddLocalInventory("item_mystery_seed_pouch", 1);
+            SetMyHomestead(homestead);
+            return true;
+        }
+
+        public bool OpenMysteryPouchOffline(out string grantedSeedId, out string errorCode)
+        {
+            grantedSeedId = string.Empty;
+            errorCode = string.Empty;
+            if (GetInventoryQuantity("item_mystery_seed_pouch") < 1)
+            {
+                errorCode = "NO_MYSTERY_POUCH";
+                return false;
+            }
+            AddLocalInventory("item_mystery_seed_pouch", -1);
+            grantedSeedId = FarmMath.LegendarySeedIds[UnityEngine.Random.Range(0, FarmMath.LegendarySeedIds.Length)];
+            AddLocalInventory(grantedSeedId, 1);
+            return true;
+        }
+
+        public bool SellMutatedCropOffline(Guid mutatedCropId, out long goldEarned, out string itemNameId)
+        {
+            goldEarned = 0;
+            itemNameId = string.Empty;
+            var homestead = EnsureOfflineStarterHomestead();
+            if (homestead.MutatedCrops == null) return false;
+            for (int i = 0; i < homestead.MutatedCrops.Count; i++)
+            {
+                var m = homestead.MutatedCrops[i];
+                if (m.Id == mutatedCropId)
+                {
+                    goldEarned = m.TotalSellPrice;
+                    itemNameId = m.BaseCropItemId;
+                    homestead.MutatedCrops.RemoveAt(i);
+                    Profile.Gold += goldEarned;
+                    homestead.FarmProgress ??= new FarmProgressDto();
+                    homestead.FarmProgress.TotalFarmGoldEarned += goldEarned;
+                    ProfileUpdated?.Invoke();
+                    SetMyHomestead(homestead);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void WaterAllPlantedOfflineInRain(HomesteadDto homestead)
+        {
+            if (homestead?.Plots == null || homestead.Weather != HomesteadWeather.Rainy) return;
+            DateTime now = DateTime.UtcNow;
+            bool changed = false;
+            for (int i = 0; i < homestead.Plots.Count; i++)
+            {
+                var p = homestead.Plots[i];
+                if (!string.IsNullOrEmpty(p.CropId) && p.PlantedAtUtc.HasValue && !p.IsWatered)
+                {
+                    double elapsed = System.Math.Max(0.0, (now - p.PlantedAtUtc.Value).TotalSeconds);
+                    double remaining = System.Math.Max(0.0, p.GrowthSeconds - elapsed);
+                    p.GrowthSeconds = remaining > 0 ? System.Math.Max(1, (int)System.Math.Ceiling(elapsed + remaining / 2.0)) : p.GrowthSeconds;
+                    p.IsWatered = true;
+                    p.ReadyAtUtc = p.PlantedAtUtc.Value.AddSeconds(p.GrowthSeconds);
+                    changed = true;
+                }
+            }
+            if (changed) SetMyHomestead(homestead);
+        }
+
+        public void SetWeatherOffline(HomesteadWeather weather)
+        {
+            var homestead = EnsureOfflineStarterHomestead();
+            homestead.Weather = weather;
+            if (weather == HomesteadWeather.Rainy) WaterAllPlantedOfflineInRain(homestead);
+            SetMyHomestead(homestead);
         }
 
         public int WaterPlotsUnderSprinklersOffline(HomesteadDto homestead, DateTime now)
@@ -1203,6 +1489,7 @@ namespace AF.Client.Core
             }
             else if (kit == DevTestKitType.FarmStarterRich)
             {
+                var homestead = EnsureOfflineStarterHomestead();
                 Profile.Gold = System.Math.Max(Profile.Gold, 5000);
                 for (int i = 0; i < FarmMath.AllSeedIds.Length; i++)
                 {
@@ -1214,6 +1501,38 @@ namespace AF.Client.Core
                 EnsureMinimumOfflineInventory("mat_stone", 30);
                 EnsureMinimumOfflineInventory("ore_iron", 10);
                 EnsureMinimumOfflineInventory("ore_gold", 5);
+                homestead.FarmProgress ??= new FarmProgressDto();
+                homestead.FarmProgress.FarmRank = System.Math.Max(homestead.FarmProgress.FarmRank, 2);
+                SetMyHomestead(homestead);
+            }
+            else if (kit == DevTestKitType.FarmForceMutations)
+            {
+                var homestead = EnsureOfflineStarterHomestead();
+                for (int i = 0; i < homestead.Plots.Count; i++)
+                {
+                    var plot = homestead.Plots[i];
+                    if (!string.IsNullOrEmpty(plot.CropId))
+                    {
+                        plot.Mutations = FarmMath.AllBaseMutationMask;
+                        plot.PlantedAtUtc = now.AddMinutes(-15);
+                        plot.ReadyAtUtc = now.AddSeconds(-1);
+                    }
+                }
+                SetMyHomestead(homestead);
+            }
+            else if (kit == DevTestKitType.FarmGrantMysteryPouch)
+            {
+                var homestead = EnsureOfflineStarterHomestead();
+                Profile.Gold = System.Math.Max(Profile.Gold, 6000);
+                EnsureMinimumOfflineInventory("item_mystery_seed_pouch", 3);
+                EnsureMinimumOfflineInventory("mat_wood", 30);
+                EnsureMinimumOfflineInventory("mat_stone", 30);
+                EnsureMinimumOfflineInventory("ore_iron", 15);
+                EnsureMinimumOfflineInventory("ore_gold", 10);
+                homestead.FarmProgress ??= new FarmProgressDto();
+                homestead.FarmProgress.FarmRank = 5;
+                homestead.FarmProgress.ToolTier = FarmToolTier.MasterArea3x3;
+                SetMyHomestead(homestead);
             }
             else if (kit == DevTestKitType.FarmRipenAllCrops)
             {

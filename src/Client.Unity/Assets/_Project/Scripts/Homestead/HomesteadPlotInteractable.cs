@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.Network;
 using AF.Client.Visuals;
@@ -32,7 +34,11 @@ namespace AF.Client.Homestead
         private Mesh _readyMesh;
         private int _lastCropStage = -1;
         private string _lastRenderedCropId = string.Empty;
+        private CropMutationFlags _lastRenderedMutations = CropMutationFlags.None;
         private int _lastWateredState = -1;
+        private SoilTier _lastSoilTier = (SoilTier)(-1);
+        private float _bounceTimer;
+        private float _swayPhaseOffset;
 
         public string InteractionPrompt => BuildLocalizedPrompt();
 
@@ -45,16 +51,23 @@ namespace AF.Client.Homestead
                 _cropMeshFilter = cropVisual.GetComponent<MeshFilter>();
                 _cropRenderer = cropVisual.GetComponent<Renderer>();
             }
+            _swayPhaseOffset = (plotIndex % 7) * 0.85f;
         }
 
         private void Update()
         {
             UpdatePlotVisual();
+            UpdateCropJuiceAnimation();
         }
 
         public void Interact(GameObject interactor)
         {
-            _ = InteractAsync();
+            _ = InteractAsync(interactor);
+        }
+
+        public void TryUpgradeSoilFromPlayer(GameObject interactor)
+        {
+            _ = UpgradeSoilAsync(interactor);
         }
 
         private HomesteadDto GetActiveHomestead(out bool isVisitor)
@@ -83,52 +96,116 @@ namespace AF.Client.Homestead
             var homestead = GetActiveHomestead(out bool isVisitor);
             var plot = FindPlot(homestead);
 
+            string mainPrompt;
             if (plot == null || string.IsNullOrEmpty(plot.CropId))
             {
                 string seedId = PickSelectedOrOwnedSeed(session);
-                return $"{LocalizationManager.Format("prompt.plot_plant_seed", LocalizationManager.GetItemName(seedId), plotIndex + 1)} [E]";
+                mainPrompt = $"{LocalizationManager.Format("prompt.plot_plant_seed", LocalizationManager.GetItemName(seedId), plotIndex + 1)} [E]";
             }
-
-            string cropName = LocalizationManager.GetItemName(plot.CropId);
-            if (isVisitor)
+            else
             {
-                if (!plot.IsWatered)
+                string cropName = LocalizationManager.GetItemName(plot.CropId);
+                string mutTag = plot.Mutations != CropMutationFlags.None ? $" [{LocalizationManager.FormatMutationLabel(plot.Mutations)}]" : string.Empty;
+
+                if (isVisitor)
                 {
-                    return $"{LocalizationManager.Format("prompt.plot_visitor_water", cropName)} [E]";
+                    if (!plot.IsWatered) mainPrompt = $"{LocalizationManager.Format("prompt.plot_visitor_water", cropName)} [E]";
+                    else if (homestead.AllowVisitorSteal && plot.StealCount < 1) mainPrompt = $"{LocalizationManager.Format("prompt.plot_visitor_steal", cropName)} [E]";
+                    else mainPrompt = $"{LocalizationManager.Format("prompt.plot_watered", cropName, 0)} [E]";
                 }
-                if (homestead.AllowVisitorSteal && plot.StealCount < 1)
+                else
                 {
-                    return $"{LocalizationManager.Format("prompt.plot_visitor_steal", cropName)} [E]";
+                    bool ready = plot.ReadyAtUtc.HasValue && DateTime.UtcNow >= plot.ReadyAtUtc.Value;
+                    if (ready)
+                    {
+                        mainPrompt = $"{LocalizationManager.Format("prompt.plot_ready", cropName + mutTag)} [E]";
+                    }
+                    else
+                    {
+                        int secsLeft = plot.ReadyAtUtc.HasValue
+                            ? Mathf.CeilToInt((float)Math.Max(0.0, (plot.ReadyAtUtc.Value - DateTime.UtcNow).TotalSeconds))
+                            : 0;
+                        string selectedId = session.SelectedFarmItemId;
+                        if (string.IsNullOrEmpty(plot.FertilizerId) &&
+                            !string.IsNullOrEmpty(selectedId) &&
+                            GameCatalog.Items.TryGetValue(selectedId, out var selDef) &&
+                            selDef.Category == ItemCategory.Fertilizer &&
+                            session.GetInventoryQuantity(selectedId) > 0)
+                        {
+                            mainPrompt = $"{LocalizationManager.Format("prompt.plot_fertilize", LocalizationManager.GetItemName(selectedId), cropName + mutTag, secsLeft)} [E]";
+                        }
+                        else
+                        {
+                            mainPrompt = plot.IsWatered
+                                ? $"{LocalizationManager.Format("prompt.plot_watered", cropName + mutTag, secsLeft)} [E]"
+                                : $"{LocalizationManager.Format("prompt.plot_growing", cropName + mutTag, secsLeft)} [E]";
+                        }
+                    }
                 }
-                return $"{LocalizationManager.Format("prompt.plot_watered", cropName, 0)} [E]";
             }
 
-            bool ready = plot.ReadyAtUtc.HasValue && DateTime.UtcNow >= plot.ReadyAtUtc.Value;
-            if (ready)
+            if (!isVisitor && plot != null && plot.SoilTier < SoilTier.CrystalGold)
             {
-                return $"{LocalizationManager.Format("prompt.plot_ready", cropName)} [E]";
+                var nextSoil = plot.SoilTier + 1;
+                var cost = FarmMath.GetSoilUpgradeCost(nextSoil);
+                mainPrompt += "  |  " + LocalizationManager.Format("prompt.upgrade_soil", LocalizationManager.Get($"soil.{nextSoil}"), cost.GoldCost);
             }
 
-            int secsLeft = plot.ReadyAtUtc.HasValue
-                ? Mathf.CeilToInt((float)Math.Max(0.0, (plot.ReadyAtUtc.Value - DateTime.UtcNow).TotalSeconds))
-                : 0;
-
-            string selectedId = session.SelectedFarmItemId;
-            if (string.IsNullOrEmpty(plot.FertilizerId) &&
-                !string.IsNullOrEmpty(selectedId) &&
-                GameCatalog.Items.TryGetValue(selectedId, out var selDef) &&
-                selDef.Category == ItemCategory.Fertilizer &&
-                session.GetInventoryQuantity(selectedId) > 0)
-            {
-                return $"{LocalizationManager.Format("prompt.plot_fertilize", LocalizationManager.GetItemName(selectedId), cropName, secsLeft)} [E]";
-            }
-
-            return plot.IsWatered
-                ? $"{LocalizationManager.Format("prompt.plot_watered", cropName, secsLeft)} [E]"
-                : $"{LocalizationManager.Format("prompt.plot_growing", cropName, secsLeft)} [E]";
+            return mainPrompt;
         }
 
-        private async Task InteractAsync()
+        private async Task UpgradeSoilAsync(GameObject interactor)
+        {
+            var session = GameSessionState.Instance;
+            var homestead = GetActiveHomestead(out bool isVisitor);
+            if (isVisitor || homestead == null) return;
+
+            TriggerPlayerFarmAnimation(interactor, 0);
+
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.UpgradePlotSoilAsync(plotIndex);
+                if (res.Success && res.Data != null)
+                {
+                    session.SetMyHomestead(res.Data);
+                    var profRes = await client.GetMyProfileAsync();
+                    if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
+                    var upgraded = FindPlot(res.Data);
+                    SoilTier tier = upgraded != null ? upgraded.SoilTier : SoilTier.Fertile;
+                    FarmFeedbackVfx.SpawnSoilUpgradeRing(transform.position, tier);
+                    AudioSettingsManager.PlaySoilUpgrade();
+                    string msg = LocalizationManager.Format("status.SOIL_UPGRADED", plotIndex + 1, LocalizationManager.Get($"soil.{tier}"));
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+                else
+                {
+                    string errMsg = res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code);
+                    session.SetStatus(errMsg);
+                    session.PushToast(errMsg);
+                }
+                return;
+            }
+
+            if (session.UpgradePlotSoilOffline(plotIndex, out SoilTier offlineTier, out string errCode))
+            {
+                FarmFeedbackVfx.SpawnSoilUpgradeRing(transform.position, offlineTier);
+                AudioSettingsManager.PlaySoilUpgrade();
+                string msg = LocalizationManager.Format("status.SOIL_UPGRADED", plotIndex + 1, LocalizationManager.Get($"soil.{offlineTier}"));
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            else
+            {
+                string errMsg = LocalizationManager.GetErrorMessage(errCode);
+                session.SetStatus(errMsg);
+                session.PushToast(errMsg);
+            }
+        }
+
+        private async Task InteractAsync(GameObject interactor)
         {
             var session = GameSessionState.Instance;
             var homestead = GetActiveHomestead(out bool isVisitor);
@@ -158,7 +235,7 @@ namespace AF.Client.Homestead
                     return;
                 }
 
-                await HandleOwnerOnlineAsync(client, session, plot);
+                await HandleOwnerOnlineAsync(client, session, homestead, plot, interactor);
                 return;
             }
 
@@ -171,13 +248,120 @@ namespace AF.Client.Homestead
             homestead = session.EnsureOfflineStarterHomestead();
             var offlinePlot = FindPlot(homestead);
             if (offlinePlot == null) return;
-            HandleOwnerOffline(session, offlinePlot);
+            HandleOwnerOffline(session, homestead, offlinePlot, interactor);
         }
 
-        private async Task HandleOwnerOnlineAsync(BackendRestClient client, GameSessionState session, HomesteadPlotDto plot)
+        private List<int> GetTargetPlotIndicesForTool(HomesteadDto homestead)
         {
+            var result = new List<int> { plotIndex };
+            FarmToolTier toolTier = homestead?.FarmProgress?.ToolTier ?? FarmToolTier.BasicSingle;
+            if (toolTier <= FarmToolTier.BasicSingle || homestead?.Structures == null) return result;
+
+            HomesteadStructureDto origin = null;
+            for (int i = 0; i < homestead.Structures.Count; i++)
+            {
+                var s = homestead.Structures[i];
+                if (s != null && s.StructureType == HomesteadStructureType.FarmPlot && s.LinkedPlotIndex == plotIndex)
+                {
+                    origin = s;
+                    break;
+                }
+            }
+            if (origin == null) return result;
+
+            int maxCount = toolTier == FarmToolTier.MasterArea3x3 ? 9 : 3;
+            var candidates = new List<(int idx, int distSq)>();
+            for (int i = 0; i < homestead.Structures.Count; i++)
+            {
+                var s = homestead.Structures[i];
+                if (s == null || s.StructureType != HomesteadStructureType.FarmPlot || !s.LinkedPlotIndex.HasValue) continue;
+                int pIdx = s.LinkedPlotIndex.Value;
+                if (pIdx == plotIndex) continue;
+
+                int dx = Math.Abs(s.GridX - origin.GridX);
+                int dy = Math.Abs(s.GridY - origin.GridY);
+                if (toolTier == FarmToolTier.WideRow3)
+                {
+                    if ((dy == 0 && dx <= 1) || (dx == 0 && dy <= 1))
+                    {
+                        candidates.Add((pIdx, dx * dx + dy * dy));
+                    }
+                }
+                else if (dx <= 1 && dy <= 1)
+                {
+                    candidates.Add((pIdx, dx * dx + dy * dy));
+                }
+            }
+
+            candidates.Sort((a, b) => a.distSq.CompareTo(b.distSq));
+            for (int i = 0; i < candidates.Count && result.Count < maxCount; i++)
+            {
+                result.Add(candidates[i].idx);
+            }
+            return result;
+        }
+
+        private async Task HandleOwnerOnlineAsync(
+            BackendRestClient client,
+            GameSessionState session,
+            HomesteadDto homestead,
+            HomesteadPlotDto plot,
+            GameObject interactor)
+        {
+            string selectedId = session.SelectedFarmItemId;
+            bool holdingFertilizer = !string.IsNullOrEmpty(selectedId) &&
+                GameCatalog.Items.TryGetValue(selectedId, out var fertDef) &&
+                fertDef.Category == ItemCategory.Fertilizer &&
+                session.GetInventoryQuantity(selectedId) > 0;
+
+            bool plotGrowingNotReady = !string.IsNullOrEmpty(plot.CropId) && (!plot.ReadyAtUtc.HasValue || DateTime.UtcNow < plot.ReadyAtUtc.Value);
+            if (plotGrowingNotReady && string.IsNullOrEmpty(plot.FertilizerId) && holdingFertilizer)
+            {
+                TriggerPlayerFarmAnimation(interactor, 0);
+                var fertRes = await client.FertilizePlotAsync(plotIndex, selectedId);
+                if (fertRes.Success && fertRes.Data != null)
+                {
+                    session.SetMyHomestead(fertRes.Data);
+                    var profRes = await client.GetMyProfileAsync();
+                    if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
+                    session.SetStatus(LocalizationManager.Format("status.FERTILIZED", LocalizationManager.GetItemName(selectedId), plotIndex + 1));
+                    AudioSettingsManager.PlayPlantSeed();
+                    _bounceTimer = 0.35f;
+                }
+                else
+                {
+                    session.SetStatus(fertRes.Error?.Message ?? LocalizationManager.GetErrorMessage(fertRes.Error?.Code));
+                }
+                return;
+            }
+
+            var targetIndices = GetTargetPlotIndicesForTool(homestead);
+            if (targetIndices.Count > 1)
+            {
+                string seedToUse = PickSelectedOrOwnedSeed(session);
+                bool isHarvest = !string.IsNullOrEmpty(plot.CropId) && plot.ReadyAtUtc.HasValue && DateTime.UtcNow >= plot.ReadyAtUtc.Value;
+                bool isWater = plotGrowingNotReady && !plot.IsWatered;
+                TriggerPlayerFarmAnimation(interactor, isHarvest ? 2 : (isWater ? 1 : 0));
+
+                var batchRes = await client.BatchPlotActionAsync(targetIndices, seedToUse);
+                if (batchRes.Success && batchRes.Data != null)
+                {
+                    bool wasEnded = session.MyHomestead?.FarmProgress?.FarmEndingCompleted ?? false;
+                    session.SetMyHomestead(batchRes.Data.Homestead);
+                    session.SetProfile(batchRes.Data.Profile);
+                    EmitBatchEffects(batchRes.Data, interactor);
+                    if (!wasEnded && (batchRes.Data.Homestead?.FarmProgress?.FarmEndingCompleted ?? false))
+                    {
+                        session.TriggerFarmEndingCelebration();
+                    }
+                    return;
+                }
+            }
+
+            // Single-plot fallback
             if (string.IsNullOrEmpty(plot.CropId))
             {
+                TriggerPlayerFarmAnimation(interactor, 0);
                 string seedToPlant = PickSelectedOrOwnedSeed(session);
                 var res = await client.PlantCropAsync(plotIndex, seedToPlant);
                 if (res.Success && res.Data != null)
@@ -187,6 +371,7 @@ namespace AF.Client.Homestead
                     if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
                     session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
                     AudioSettingsManager.PlayPlantSeed();
+                    _bounceTimer = 0.30f;
                 }
                 else
                 {
@@ -197,6 +382,7 @@ namespace AF.Client.Homestead
 
             if (plot.ReadyAtUtc.HasValue && DateTime.UtcNow >= plot.ReadyAtUtc.Value)
             {
+                TriggerPlayerFarmAnimation(interactor, 2);
                 bool wasEnded = session.MyHomestead?.FarmProgress?.FarmEndingCompleted ?? false;
                 var res = await client.HarvestPlotAsync(plotIndex);
                 if (res.Success && res.Data != null)
@@ -204,7 +390,15 @@ namespace AF.Client.Homestead
                     session.SetMyHomestead(res.Data);
                     var profRes = await client.GetMyProfileAsync();
                     if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
-                    EmitHarvestFeedback(session, res.Data.LastHarvestedItemId, res.Data.LastHarvestedQuantity, res.Data.LastHarvestedQuality);
+                    EmitHarvestFeedback(
+                        session,
+                        res.Data.LastHarvestedItemId,
+                        res.Data.LastHarvestedQuantity,
+                        res.Data.LastHarvestedQuality,
+                        res.Data.LastHarvestedMutations,
+                        res.Data.LastHarvestedMutatedSellPrice,
+                        interactor,
+                        comboStep: 0);
                     if (!wasEnded && (res.Data.FarmProgress?.FarmEndingCompleted ?? false))
                     {
                         session.TriggerFarmEndingCelebration();
@@ -217,31 +411,9 @@ namespace AF.Client.Homestead
                 return;
             }
 
-            string selectedId = session.SelectedFarmItemId;
-            if (string.IsNullOrEmpty(plot.FertilizerId) &&
-                !string.IsNullOrEmpty(selectedId) &&
-                GameCatalog.Items.TryGetValue(selectedId, out var fertDef) &&
-                fertDef.Category == ItemCategory.Fertilizer &&
-                session.GetInventoryQuantity(selectedId) > 0)
-            {
-                var fertRes = await client.FertilizePlotAsync(plotIndex, selectedId);
-                if (fertRes.Success && fertRes.Data != null)
-                {
-                    session.SetMyHomestead(fertRes.Data);
-                    var profRes = await client.GetMyProfileAsync();
-                    if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
-                    session.SetStatus(LocalizationManager.Format("status.FERTILIZED", LocalizationManager.GetItemName(selectedId), plotIndex + 1));
-                    AudioSettingsManager.PlayPlantSeed();
-                }
-                else
-                {
-                    session.SetStatus(fertRes.Error?.Message ?? LocalizationManager.GetErrorMessage(fertRes.Error?.Code));
-                }
-                return;
-            }
-
             if (!plot.IsWatered)
             {
+                TriggerPlayerFarmAnimation(interactor, 1);
                 var res = await client.WaterPlotAsync(plotIndex);
                 if (res.Success && res.Data != null)
                 {
@@ -249,6 +421,7 @@ namespace AF.Client.Homestead
                     session.SetStatus(LocalizationManager.Format("status.WATERED", plotIndex + 1));
                     FarmFeedbackVfx.SpawnWaterSplash(transform.position);
                     AudioSettingsManager.PlayWaterSplash();
+                    _bounceTimer = 0.32f;
                 }
                 return;
             }
@@ -258,58 +431,96 @@ namespace AF.Client.Homestead
             session.SetStatus(LocalizationManager.Format("prompt.plot_watered", cropName, $"{secs:0}"));
         }
 
-        private void HandleOwnerOffline(GameSessionState session, HomesteadPlotDto plot)
+        private void HandleOwnerOffline(
+            GameSessionState session,
+            HomesteadDto homestead,
+            HomesteadPlotDto plot,
+            GameObject interactor)
         {
-            if (string.IsNullOrEmpty(plot.CropId))
+            string selectedId = session.SelectedFarmItemId;
+            bool holdingFertilizer = !string.IsNullOrEmpty(selectedId) &&
+                GameCatalog.Items.TryGetValue(selectedId, out var fertDef) &&
+                fertDef.Category == ItemCategory.Fertilizer &&
+                session.GetInventoryQuantity(selectedId) > 0;
+
+            bool plotGrowingNotReady = !string.IsNullOrEmpty(plot.CropId) && (!plot.ReadyAtUtc.HasValue || DateTime.UtcNow < plot.ReadyAtUtc.Value);
+            if (plotGrowingNotReady && string.IsNullOrEmpty(plot.FertilizerId) && holdingFertilizer)
             {
-                string seedToPlant = PickSelectedOrOwnedSeed(session);
-                if (session.PlantOffline(plotIndex, seedToPlant, out string err))
+                TriggerPlayerFarmAnimation(interactor, 0);
+                if (session.FertilizeOffline(plotIndex, selectedId, out string err))
                 {
-                    session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
+                    session.SetStatus(LocalizationManager.Format("status.FERTILIZED", LocalizationManager.GetItemName(selectedId), plotIndex + 1));
                     AudioSettingsManager.PlayPlantSeed();
+                    _bounceTimer = 0.35f;
                 }
                 else
                 {
                     session.SetStatus(LocalizationManager.GetErrorMessage(err));
+                }
+                return;
+            }
+
+            var targetIndices = GetTargetPlotIndicesForTool(homestead);
+
+            if (string.IsNullOrEmpty(plot.CropId))
+            {
+                TriggerPlayerFarmAnimation(interactor, 0);
+                string seedToPlant = PickSelectedOrOwnedSeed(session);
+                int planted = 0;
+                string lastErr = string.Empty;
+                for (int i = 0; i < targetIndices.Count; i++)
+                {
+                    if (session.PlantOffline(targetIndices[i], seedToPlant, out string err))
+                    {
+                        planted++;
+                    }
+                    else if (i == 0)
+                    {
+                        lastErr = err;
+                    }
+                }
+                if (planted > 0)
+                {
+                    session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
+                    AudioSettingsManager.PlayPlantSeed();
+                    _bounceTimer = 0.30f;
+                }
+                else if (!string.IsNullOrEmpty(lastErr))
+                {
+                    session.SetStatus(LocalizationManager.GetErrorMessage(lastErr));
                 }
                 return;
             }
 
             if (plot.ReadyAtUtc.HasValue && DateTime.UtcNow >= plot.ReadyAtUtc.Value)
             {
-                if (session.HarvestOffline(plotIndex, out string itemId, out int qty, out CropQuality q))
+                TriggerPlayerFarmAnimation(interactor, 2);
+                int combo = 0;
+                for (int i = 0; i < targetIndices.Count; i++)
                 {
-                    EmitHarvestFeedback(session, itemId, qty, q);
-                }
-                return;
-            }
-
-            string selectedId = session.SelectedFarmItemId;
-            if (string.IsNullOrEmpty(plot.FertilizerId) &&
-                !string.IsNullOrEmpty(selectedId) &&
-                GameCatalog.Items.TryGetValue(selectedId, out var fertDef) &&
-                fertDef.Category == ItemCategory.Fertilizer &&
-                session.GetInventoryQuantity(selectedId) > 0)
-            {
-                if (session.FertilizeOffline(plotIndex, selectedId, out string err))
-                {
-                    session.SetStatus(LocalizationManager.Format("status.FERTILIZED", LocalizationManager.GetItemName(selectedId), plotIndex + 1));
-                    AudioSettingsManager.PlayPlantSeed();
-                }
-                else
-                {
-                    session.SetStatus(LocalizationManager.GetErrorMessage(err));
+                    if (session.HarvestOffline(targetIndices[i], out string itemId, out int qty, out CropQuality q, out CropMutationFlags muts, out long mutPrice))
+                    {
+                        EmitHarvestFeedback(session, itemId, qty, q, muts, mutPrice, interactor, combo);
+                        combo++;
+                    }
                 }
                 return;
             }
 
             if (!plot.IsWatered)
             {
-                if (session.WaterOffline(plotIndex))
+                TriggerPlayerFarmAnimation(interactor, 1);
+                int watered = 0;
+                for (int i = 0; i < targetIndices.Count; i++)
+                {
+                    if (session.WaterOffline(targetIndices[i])) watered++;
+                }
+                if (watered > 0)
                 {
                     session.SetStatus(LocalizationManager.Format("status.WATERED", plotIndex + 1));
                     FarmFeedbackVfx.SpawnWaterSplash(transform.position);
                     AudioSettingsManager.PlayWaterSplash();
+                    _bounceTimer = 0.32f;
                 }
                 return;
             }
@@ -319,30 +530,80 @@ namespace AF.Client.Homestead
             session.SetStatus(LocalizationManager.Format("prompt.plot_watered", cropName, $"{secs:0}"));
         }
 
-        private void EmitHarvestFeedback(GameSessionState session, string harvestedItemId, int qty, CropQuality quality)
+        private void EmitBatchEffects(BatchPlotActionResponseDto batch, GameObject interactor)
         {
-            bool isGold = quality == CropQuality.Gold;
-            Color col = GetCropReadyColor(FarmMath.GetBaseCropItemId(harvestedItemId));
-            FarmFeedbackVfx.SpawnHarvestBurst(transform.position, col, isGold);
-            AudioSettingsManager.PlayHarvestPop(isGold);
-
-            if (string.IsNullOrEmpty(harvestedItemId))
+            var session = GameSessionState.Instance;
+            Transform playerTf = interactor != null ? interactor.transform : null;
+            if (batch.HarvestedCount > 0)
             {
-                session.SetStatus(LocalizationManager.Format("status.HARVESTED", plotIndex + 1));
-                return;
+                for (int i = 0; i < batch.HarvestedMessages.Count; i++)
+                {
+                    var parts = batch.HarvestedMessages[i].Split(':');
+                    string itemId = parts.Length > 0 ? parts[0] : string.Empty;
+                    int qty = parts.Length > 1 && int.TryParse(parts[1], out int parsedQty) ? parsedQty : 1;
+                    CropMutationFlags muts = parts.Length > 2 && int.TryParse(parts[2], out int parsedMuts) ? (CropMutationFlags)parsedMuts : CropMutationFlags.None;
+                    EmitHarvestFeedback(session, itemId, qty, CropQuality.Normal, muts, 0, interactor, i);
+                }
+                _bounceTimer = 0.35f;
             }
+            else if (batch.WateredCount > 0)
+            {
+                FarmFeedbackVfx.SpawnWaterSplash(transform.position);
+                AudioSettingsManager.PlayWaterSplash();
+                session.SetStatus(LocalizationManager.Format("status.WATERED", plotIndex + 1));
+                _bounceTimer = 0.32f;
+            }
+            else if (batch.PlantedCount > 0)
+            {
+                AudioSettingsManager.PlayPlantSeed();
+                session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
+                _bounceTimer = 0.30f;
+            }
+            _ = playerTf;
+        }
 
-            string qualityLabel = quality == CropQuality.Gold
-                ? LocalizationManager.Get("ui.crop_quality_gold")
-                : (quality == CropQuality.Silver ? LocalizationManager.Get("ui.crop_quality_silver") : LocalizationManager.Get("quality.Common"));
-            string msg = LocalizationManager.Format(
-                "status.HARVESTED_QUALITY",
-                LocalizationManager.GetItemName(FarmMath.GetBaseCropItemId(harvestedItemId)),
-                Mathf.Max(1, qty),
-                qualityLabel,
-                20);
-            session.SetStatus(msg);
-            session.PushToast(msg);
+        private void EmitHarvestFeedback(
+            GameSessionState session,
+            string harvestedItemId,
+            int qty,
+            CropQuality quality,
+            CropMutationFlags mutations,
+            long mutatedSellPrice,
+            GameObject interactor,
+            int comboStep)
+        {
+            bool isMutated = mutations != CropMutationFlags.None;
+            bool isGold = quality == CropQuality.Gold || (mutations & CropMutationFlags.Golden) != 0;
+            Color col = GetCropReadyColor(FarmMath.GetBaseCropItemId(harvestedItemId));
+            Transform playerTf = interactor != null ? interactor.transform : null;
+
+            FarmFeedbackVfx.SpawnHarvestBurst(transform.position, col, isGold);
+            if (isMutated) FarmFeedbackVfx.SpawnMutationAuraBurst(transform.position, mutations);
+            FarmFeedbackVfx.SpawnMagnetHarvestOrbs(transform.position, playerTf, isMutated ? new Color(1f, 0.85f, 0.25f) : col, Mathf.Max(2, qty + (isMutated ? 2 : 0)), isMutated);
+            AudioSettingsManager.PlayHarvestComboPop(comboStep, isMutated);
+
+            string baseCropId = FarmMath.GetBaseCropItemId(harvestedItemId);
+            string baseName = LocalizationManager.GetItemName(baseCropId);
+            string mutTag = isMutated ? $" [{LocalizationManager.FormatMutationLabel(mutations)}]" : string.Empty;
+            string floatMsg = $"+{Mathf.Max(1, qty)} {baseName}{mutTag}" + (mutatedSellPrice > 0 ? $" ({mutatedSellPrice}g!)" : string.Empty);
+            FarmFeedbackVfx.SpawnFloatingFarmText(transform.position, floatMsg, isMutated ? new Color(1f, 0.86f, 0.25f) : new Color(0.32f, 0.92f, 0.48f), isMutated ? 24f : 19f);
+
+            if (comboStep == 0 || isMutated)
+            {
+                string qualityLabel = quality == CropQuality.Gold
+                    ? LocalizationManager.Get("ui.crop_quality_gold")
+                    : (quality == CropQuality.Silver ? LocalizationManager.Get("ui.crop_quality_silver") : LocalizationManager.Get("quality.Common"));
+                string msg = LocalizationManager.Format("status.HARVESTED_QUALITY", baseName + mutTag, Mathf.Max(1, qty), qualityLabel, 20);
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+        }
+
+        private static void TriggerPlayerFarmAnimation(GameObject interactor, int actionType)
+        {
+            if (interactor == null) return;
+            var anim = interactor.GetComponent<PlayerAnimationDriver>();
+            if (anim != null) anim.TriggerFarmAction(actionType);
         }
 
         private async Task HandleVisitorInteractionAsync(
@@ -364,7 +625,8 @@ namespace AF.Client.Homestead
                 {
                     session.SetVisitedHomestead(res.Data);
                     session.SetStatus(LocalizationManager.Format("status.HELP_WATERED", plotIndex + 1));
-                    AudioSettingsManager.PlayClick();
+                    FarmFeedbackVfx.SpawnWaterSplash(transform.position);
+                    AudioSettingsManager.PlayWaterSplash();
                 }
                 else
                 {
@@ -404,6 +666,13 @@ namespace AF.Client.Homestead
                 return selected;
             }
 
+            for (int c = 0; c < FarmMath.LegendarySeedIds.Length; c++)
+            {
+                if (session != null && session.GetInventoryQuantity(FarmMath.LegendarySeedIds[c]) > 0)
+                {
+                    return FarmMath.LegendarySeedIds[c];
+                }
+            }
             for (int c = 0; c < FarmMath.AllSeedIds.Length; c++)
             {
                 if (session != null && session.GetInventoryQuantity(FarmMath.AllSeedIds[c]) > 0)
@@ -432,35 +701,89 @@ namespace AF.Client.Homestead
                 {
                     int stage = ComputeCropStage(plot);
                     string cropId = plot.CropId ?? string.Empty;
-                    if (stage != _lastCropStage || !string.Equals(_lastRenderedCropId, cropId, StringComparison.Ordinal))
+                    if (stage != _lastCropStage ||
+                        !string.Equals(_lastRenderedCropId, cropId, StringComparison.Ordinal) ||
+                        plot.Mutations != _lastRenderedMutations)
                     {
                         _lastCropStage = stage;
                         _lastRenderedCropId = cropId;
-                        _readyMesh = null;
-                        ApplyCropStageVisual(stage, cropId);
+                        _lastRenderedMutations = plot.Mutations;
+                        _bounceTimer = 0.35f;
+                        ApplyCropStageVisual(stage, cropId, plot.Mutations);
                     }
                 }
                 else
                 {
                     _lastCropStage = -1;
                     _lastRenderedCropId = string.Empty;
+                    _lastRenderedMutations = CropMutationFlags.None;
                 }
             }
 
             if (soilRenderer != null)
             {
                 int wateredState = (plot != null && plot.IsWatered) ? 1 : 0;
-                if (wateredState != _lastWateredState)
+                SoilTier soilTier = plot != null ? plot.SoilTier : SoilTier.Normal;
+                if (wateredState != _lastWateredState || soilTier != _lastSoilTier)
                 {
                     _lastWateredState = wateredState;
-                    Color soilColor = wateredState == 1
-                        ? new Color(0.24f, 0.16f, 0.10f)
-                        : new Color(0.42f, 0.28f, 0.18f);
+                    _lastSoilTier = soilTier;
+                    Color soilColor = ResolveSoilColor(soilTier, wateredState == 1);
                     var mat = soilRenderer.material;
                     if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", soilColor);
                     mat.color = soilColor;
+                    if (mat.HasProperty("_EmissionColor"))
+                    {
+                        if (soilTier == SoilTier.CrystalGold)
+                        {
+                            mat.EnableKeyword("_EMISSION");
+                            mat.SetColor("_EmissionColor", new Color(0.28f, 0.21f, 0.04f));
+                        }
+                        else if (soilTier == SoilTier.Fertile)
+                        {
+                            mat.EnableKeyword("_EMISSION");
+                            mat.SetColor("_EmissionColor", new Color(0.03f, 0.09f, 0.04f));
+                        }
+                        else
+                        {
+                            mat.SetColor("_EmissionColor", Color.black);
+                        }
+                    }
                 }
             }
+        }
+
+        private void UpdateCropJuiceAnimation()
+        {
+            if (cropVisual == null || !cropVisual.gameObject.activeSelf) return;
+
+            float baseScale = (_lastRenderedMutations & CropMutationFlags.Giant) != 0 ? 1.75f : 1.0f;
+            float sway = Mathf.Sin(Time.time * 2.2f + _swayPhaseOffset) * 4.5f;
+            float pulse = _lastCropStage == 2 ? (1f + Mathf.Sin(Time.time * 4.2f + _swayPhaseOffset) * 0.05f) : 1f;
+
+            float bounceY = 1f;
+            float bounceXZ = 1f;
+            if (_bounceTimer > 0f)
+            {
+                _bounceTimer = Mathf.Max(0f, _bounceTimer - Time.deltaTime);
+                float k = _bounceTimer / 0.35f;
+                float wave = Mathf.Sin((1f - k) * Mathf.PI * 2f) * k * 0.26f;
+                bounceY = 1f + wave;
+                bounceXZ = 1f - wave * 0.5f;
+            }
+
+            cropVisual.localScale = new Vector3(baseScale * pulse * bounceXZ, baseScale * pulse * bounceY, baseScale * pulse * bounceXZ);
+            cropVisual.localRotation = Quaternion.Euler(sway, 0f, sway * 0.6f);
+        }
+
+        private static Color ResolveSoilColor(SoilTier tier, bool watered)
+        {
+            return tier switch
+            {
+                SoilTier.Fertile => watered ? new Color(0.16f, 0.14f, 0.08f) : new Color(0.28f, 0.24f, 0.12f),
+                SoilTier.CrystalGold => watered ? new Color(0.45f, 0.32f, 0.10f) : new Color(0.62f, 0.46f, 0.16f),
+                _ => watered ? new Color(0.24f, 0.16f, 0.10f) : new Color(0.42f, 0.28f, 0.18f)
+            };
         }
 
         private static int ComputeCropStage(HomesteadPlotDto plot)
@@ -483,7 +806,7 @@ namespace AF.Client.Homestead
             return 0; // Sprout
         }
 
-        private void ApplyCropStageVisual(int stage, string cropId)
+        private void ApplyCropStageVisual(int stage, string cropId, CropMutationFlags mutations)
         {
             string baseCrop = FarmMath.GetBaseCropItemId(cropId);
             if (_cropMeshFilter != null)
@@ -505,7 +828,13 @@ namespace AF.Client.Homestead
                         "crop_strawberry" => "Mesh_Crop_Strawberry",
                         "crop_carrot" => "Mesh_Crop_Carrot",
                         "crop_pumpkin" => "Mesh_Crop_Pumpkin",
+                        "crop_blueberry" => "Mesh_Crop_Blueberry",
                         "crop_sunflower" => "Mesh_Crop_Sunflower",
+                        "crop_jade_grape" => "Mesh_Crop_JadeGrape",
+                        "crop_crystal_lotus" => "Mesh_Crop_CrystalLotus",
+                        "crop_moon_orb" => "Mesh_Crop_MoonOrb",
+                        "crop_phoenix_blossom" => "Mesh_Crop_PhoenixBlossom",
+                        "crop_crystal_fruit" => "Mesh_Crop_CrystalFruit",
                         _ => "Mesh_Crop_Ready"
                     };
                     _readyMesh = LowPolyMeshFactory.CreateMeshByName(meshName);
@@ -521,9 +850,30 @@ namespace AF.Client.Homestead
                     1 => new Color(0.22f, 0.72f, 0.28f),
                     _ => GetCropReadyColor(baseCrop)
                 };
+                if ((mutations & CropMutationFlags.Golden) != 0) col = Color.Lerp(col, new Color(1.0f, 0.85f, 0.18f), 0.65f);
+                if ((mutations & CropMutationFlags.Crystal) != 0) col = Color.Lerp(col, new Color(0.32f, 0.92f, 1.0f), 0.50f);
+                if ((mutations & CropMutationFlags.Moonlit) != 0) col = Color.Lerp(col, new Color(0.75f, 0.45f, 1.0f), 0.48f);
+
                 var mat = _cropRenderer.material;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
                 mat.color = col;
+
+                if (mat.HasProperty("_EmissionColor"))
+                {
+                    Color em = Color.black;
+                    if ((mutations & CropMutationFlags.Crystal) != 0) em += new Color(0.18f, 0.55f, 0.70f);
+                    if ((mutations & CropMutationFlags.Golden) != 0) em += new Color(0.65f, 0.50f, 0.08f);
+                    if ((mutations & CropMutationFlags.Moonlit) != 0) em += new Color(0.45f, 0.20f, 0.72f);
+                    if (em.maxColorComponent > 0.01f)
+                    {
+                        mat.EnableKeyword("_EMISSION");
+                        mat.SetColor("_EmissionColor", em);
+                    }
+                    else
+                    {
+                        mat.SetColor("_EmissionColor", Color.black);
+                    }
+                }
             }
         }
 
@@ -536,7 +886,13 @@ namespace AF.Client.Homestead
                 "crop_carrot" => new Color(0.95f, 0.52f, 0.16f),
                 "crop_strawberry" => new Color(0.94f, 0.24f, 0.32f),
                 "crop_pumpkin" => new Color(0.92f, 0.46f, 0.10f),
+                "crop_blueberry" => new Color(0.32f, 0.56f, 0.96f),
                 "crop_sunflower" => new Color(1.0f, 0.86f, 0.16f),
+                "crop_jade_grape" => new Color(0.36f, 0.88f, 0.56f),
+                "crop_crystal_lotus" => new Color(0.48f, 0.88f, 1.0f),
+                "crop_moon_orb" => new Color(0.76f, 0.62f, 1.0f),
+                "crop_phoenix_blossom" => new Color(1.0f, 0.40f, 0.16f),
+                "crop_crystal_fruit" => new Color(0.28f, 0.96f, 0.86f),
                 _ => new Color(0.95f, 0.82f, 0.22f)
             };
         }

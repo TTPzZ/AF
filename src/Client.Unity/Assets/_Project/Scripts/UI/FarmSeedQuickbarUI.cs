@@ -24,17 +24,24 @@ namespace AF.Client.UI
             public TextMeshProUGUI Label;
         }
 
+        private const int SlotsPerPage = 9;
+
         private GameObject _barRoot;
         private TextMeshProUGUI _titleText;
-        private readonly List<SlotWidget> _slots = new List<SlotWidget>(9);
+        private TextMeshProUGUI _pageButtonLabel;
+        private readonly List<SlotWidget> _slots = new List<SlotWidget>(SlotsPerPage);
         private readonly string[] _orderedItems = BuildOrderedFarmItems();
+        private int _pageIndex;
         private HomesteadBuildModeController _cachedBuildMode;
         private float _nextBuildScanTime;
 
+        private int TotalPages => Mathf.Max(1, (_orderedItems.Length + SlotsPerPage - 1) / SlotsPerPage);
+
         private static string[] BuildOrderedFarmItems()
         {
-            var list = new List<string>(FarmMath.AllSeedIds.Length + FarmMath.AllFertilizerIds.Length);
+            var list = new List<string>(FarmMath.AllSeedIds.Length + FarmMath.LegendarySeedIds.Length + FarmMath.AllFertilizerIds.Length);
             list.AddRange(FarmMath.AllSeedIds);
+            list.AddRange(FarmMath.LegendarySeedIds);
             list.AddRange(FarmMath.AllFertilizerIds);
             return list.ToArray();
         }
@@ -94,14 +101,25 @@ namespace AF.Client.UI
                 Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
                 Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9
             };
-            for (int i = 0; i < numberKeys.Length && i < _orderedItems.Length; i++)
+            for (int i = 0; i < numberKeys.Length; i++)
             {
                 if (kb[numberKeys[i]].wasPressedThisFrame)
                 {
-                    SelectSlotItem(_orderedItems[i]);
+                    int idx = _pageIndex * SlotsPerPage + i;
+                    if (idx < _orderedItems.Length)
+                    {
+                        SelectSlotItem(_orderedItems[idx]);
+                    }
                     break;
                 }
             }
+        }
+
+        public void CyclePage()
+        {
+            _pageIndex = (_pageIndex + 1) % TotalPages;
+            AudioSettingsManager.PlayClick();
+            RefreshSlots();
         }
 
         public void EnsureBuilt()
@@ -111,7 +129,7 @@ namespace AF.Client.UI
             {
                 _barRoot = existing;
                 BindExistingWidgets();
-                if (_slots.Count == _orderedItems.Length)
+                if (_slots.Count == SlotsPerPage && _pageButtonLabel != null)
                 {
                     RefreshVisibilityAndSlots();
                     return;
@@ -138,27 +156,38 @@ namespace AF.Client.UI
             var row = _barRoot.transform.Find("SlotsRow");
             if (row == null) return;
 
-            for (int i = 0; i < _orderedItems.Length; i++)
+            for (int i = 0; i < SlotsPerPage; i++)
             {
-                string itemId = _orderedItems[i];
-                var child = row.Find($"Slot_{itemId}");
+                var child = row.Find($"Slot_{i}");
                 if (child == null) continue;
                 var btn = child.GetComponent<Button>();
                 var bg = child.GetComponent<Image>();
                 var lbl = child.Find("Label")?.GetComponent<TextMeshProUGUI>();
                 if (btn != null && bg != null && lbl != null)
                 {
-                    string captured = itemId;
+                    int capturedSlot = i;
                     btn.onClick.RemoveAllListeners();
-                    btn.onClick.AddListener(() => SelectSlotItem(captured));
+                    btn.onClick.AddListener(() => SelectVisibleSlot(capturedSlot));
                     _slots.Add(new SlotWidget
                     {
-                        ItemId = captured,
+                        ItemId = string.Empty,
                         SlotNumber = i + 1,
                         Button = btn,
                         Background = bg,
                         Label = lbl
                     });
+                }
+            }
+
+            var pageChild = row.Find("PageBtn");
+            if (pageChild != null)
+            {
+                var pageBtn = pageChild.GetComponent<Button>();
+                _pageButtonLabel = pageChild.Find("Label")?.GetComponent<TextMeshProUGUI>();
+                if (pageBtn != null)
+                {
+                    pageBtn.onClick.RemoveAllListeners();
+                    pageBtn.onClick.AddListener(CyclePage);
                 }
             }
         }
@@ -193,26 +222,47 @@ namespace AF.Client.UI
             hlg.childForceExpandHeight = true;
 
             _slots.Clear();
-            for (int i = 0; i < _orderedItems.Length; i++)
+            for (int i = 0; i < SlotsPerPage; i++)
             {
-                string itemId = _orderedItems[i];
-                string captured = itemId;
+                int capturedSlot = i;
                 var (btn, lbl, bg) = AFUiTheme.CreateButton(
                     row,
-                    $"Slot_{itemId}",
+                    $"Slot_{i}",
                     string.Empty,
                     AFUiTheme.CardBackground,
-                    () => SelectSlotItem(captured),
+                    () => SelectVisibleSlot(capturedSlot),
                     height: 40f,
                     fontSize: 11f);
                 _slots.Add(new SlotWidget
                 {
-                    ItemId = itemId,
+                    ItemId = string.Empty,
                     SlotNumber = i + 1,
                     Button = btn,
                     Background = bg,
                     Label = lbl
                 });
+            }
+
+            var (pageBtn, pageLbl, _) = AFUiTheme.CreateButton(
+                row,
+                "PageBtn",
+                "Page",
+                AFUiTheme.ButtonDefault,
+                CyclePage,
+                height: 40f,
+                fontSize: 11f);
+            var pageLe = pageBtn.gameObject.AddComponent<LayoutElement>();
+            pageLe.preferredWidth = 86f;
+            pageLe.flexibleWidth = 0f;
+            _pageButtonLabel = pageLbl;
+        }
+
+        private void SelectVisibleSlot(int slotIdx)
+        {
+            int idx = _pageIndex * SlotsPerPage + slotIdx;
+            if (idx >= 0 && idx < _orderedItems.Length)
+            {
+                SelectSlotItem(_orderedItems[idx]);
             }
         }
 
@@ -267,14 +317,35 @@ namespace AF.Client.UI
             for (int i = 0; i < _slots.Count; i++)
             {
                 var slot = _slots[i];
-                int qty = session != null ? session.GetInventoryQuantity(slot.ItemId) : 0;
-                bool isSelected = slot.ItemId == selected;
-                string shortName = ShortenName(LocalizationManager.GetItemName(slot.ItemId));
+                int itemIdx = _pageIndex * SlotsPerPage + i;
+                if (itemIdx >= _orderedItems.Length)
+                {
+                    slot.ItemId = string.Empty;
+                    slot.Button.interactable = false;
+                    slot.Label.text = $"[{slot.SlotNumber}] —";
+                    slot.Label.color = AFUiTheme.TextSecondary;
+                    slot.Background.color = AFUiTheme.ButtonMuted;
+                    _slots[i] = slot;
+                    continue;
+                }
+
+                string itemId = _orderedItems[itemIdx];
+                slot.ItemId = itemId;
+                slot.Button.interactable = true;
+                int qty = session != null ? session.GetInventoryQuantity(itemId) : 0;
+                bool isSelected = itemId == selected;
+                string shortName = ShortenName(LocalizationManager.GetItemName(itemId));
                 slot.Label.text = $"[{slot.SlotNumber}] {shortName}\nx{qty}";
                 slot.Label.color = qty > 0 ? AFUiTheme.TextPrimary : AFUiTheme.TextSecondary;
                 slot.Background.color = isSelected
                     ? AFUiTheme.ButtonActive
                     : (qty > 0 ? AFUiTheme.CardBackground : AFUiTheme.ButtonMuted);
+                _slots[i] = slot;
+            }
+
+            if (_pageButtonLabel != null)
+            {
+                _pageButtonLabel.text = LocalizationManager.Format("ui.seed_page_btn", _pageIndex + 1, TotalPages);
             }
         }
 

@@ -44,6 +44,8 @@ namespace AF.Shared.Dtos
         public int StealCount { get; set; }
         public DateTime? ReadyAtUtc { get; set; }
         public string FertilizerId { get; set; }
+        public SoilTier SoilTier { get; set; } = SoilTier.Normal;
+        public CropMutationFlags Mutations { get; set; } = CropMutationFlags.None;
     }
 
     public class HomesteadStructureDto
@@ -69,11 +71,15 @@ namespace AF.Shared.Dtos
         public int GridHeight { get; set; } = 20;
         public DateTime UpdatedAtUtc { get; set; }
         public int FarmDay { get; set; } = 1;
+        public HomesteadWeather Weather { get; set; } = HomesteadWeather.Sunny;
         public List<PendingShipmentItemDto> PendingShipment { get; set; } = new List<PendingShipmentItemDto>();
+        public List<MutatedCropInstanceDto> MutatedCrops { get; set; } = new List<MutatedCropInstanceDto>();
         public FarmProgressDto FarmProgress { get; set; } = new FarmProgressDto();
         public string LastHarvestedItemId { get; set; } = string.Empty;
         public int LastHarvestedQuantity { get; set; }
         public CropQuality LastHarvestedQuality { get; set; } = CropQuality.Normal;
+        public CropMutationFlags LastHarvestedMutations { get; set; } = CropMutationFlags.None;
+        public long LastHarvestedMutatedSellPrice { get; set; }
         public List<HomesteadPlotDto> Plots { get; set; } = new List<HomesteadPlotDto>();
         public List<HomesteadStructureDto> Structures { get; set; } = new List<HomesteadStructureDto>();
     }
@@ -150,6 +156,11 @@ namespace AF.Shared.Dtos
     {
         public long TotalFarmGoldEarned { get; set; }
         public int CompletedOrdersCount { get; set; }
+        public int FarmRank { get; set; } = 1;
+        public FarmToolTier ToolTier { get; set; } = FarmToolTier.BasicSingle;
+        public int TotalCropsHarvested { get; set; }
+        public int TotalMutationsDiscoveredCount { get; set; }
+        public List<CropAlmanacEntryDto> Almanac { get; set; } = new List<CropAlmanacEntryDto>();
         public List<string> CompletedOrderIdsToday { get; set; } = new List<string>();
         public List<string> HarvestedBaseCropIds { get; set; } = new List<string>();
         public int GoldenCropsHarvested { get; set; }
@@ -212,5 +223,73 @@ namespace AF.Shared.Dtos
         public string MessageKey { get; set; } = string.Empty;
         public HomesteadDto Homestead { get; set; } = new HomesteadDto();
         public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
+
+    public class MutatedCropInstanceDto
+    {
+        public Guid Id { get; set; }
+        public string BaseCropItemId { get; set; } = string.Empty;
+        public CropQuality Quality { get; set; } = CropQuality.Normal;
+        public CropMutationFlags Mutations { get; set; } = CropMutationFlags.None;
+        public int Quantity { get; set; } = 1;
+        public long UnitSellPrice { get; set; }
+        public long TotalSellPrice { get; set; }
+        public DateTime HarvestedAtUtc { get; set; }
+    }
+
+    public class CropAlmanacEntryDto
+    {
+        public string BaseCropItemId { get; set; } = string.Empty;
+        public CropMutationFlags DiscoveredMutations { get; set; } = CropMutationFlags.None;
+        public bool PouchRewardClaimed { get; set; }
+    }
+
+    public class UpgradePlotSoilRequest
+    {
+        public int PlotIndex { get; set; }
+    }
+
+    public class UpgradeToolRequest
+    {
+        public FarmToolTier TargetTier { get; set; }
+    }
+
+    public class ClaimAlmanacPouchRequest
+    {
+        public string BaseCropItemId { get; set; } = string.Empty;
+    }
+
+    public class OpenMysteryPouchResponseDto
+    {
+        public string GrantedSeedId { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
+
+    public class SellMutatedCropRequest
+    {
+        public Guid MutatedCropId { get; set; }
+    }
+
+    public class BatchPlotActionRequest
+    {
+        public List<int> PlotIndices { get; set; } = new List<int>();
+        public string SelectedItemId { get; set; } = string.Empty;
+    }
+
+    public class BatchPlotActionResponseDto
+    {
+        public int PlantedCount { get; set; }
+        public int WateredCount { get; set; }
+        public int HarvestedCount { get; set; }
+        public int MutatedHarvestCount { get; set; }
+        public List<string> HarvestedMessages { get; set; } = new List<string>();
+        public HomesteadDto Homestead { get; set; } = new HomesteadDto();
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
+
+    public class SetWeatherRequest
+    {
+        public HomesteadWeather Weather { get; set; }
     }
 }

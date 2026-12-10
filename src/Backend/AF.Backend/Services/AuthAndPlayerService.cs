@@ -700,14 +700,64 @@ namespace AF.Backend.Services
                 player.Gold = Math.Max(player.Gold, 5_000);
                 foreach (var seedId in FarmMath.AllSeedIds)
                 {
-                    EnsureMinimumInventory(player, seedId, 5);
+                    if (GameCatalog.Items.TryGetValue(seedId, out var sDef) && sDef.RequiredFarmRank <= 4)
+                    {
+                        EnsureMinimumInventory(player, seedId, 5);
+                    }
                 }
+                EnsureMinimumInventory(player, "seed_crystal_lotus", 3);
                 EnsureMinimumInventory(player, "fert_speed", 5);
                 EnsureMinimumInventory(player, "fert_quality", 5);
                 EnsureMinimumInventory(player, "mat_wood", 30);
                 EnsureMinimumInventory(player, "mat_stone", 30);
                 EnsureMinimumInventory(player, "ore_iron", 10);
                 EnsureMinimumInventory(player, "ore_gold", 5);
+
+                var richHs = await _db.Homesteads.FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (richHs != null)
+                {
+                    var progress = HomesteadService.DeserializeFarmProgress(richHs.FarmProgressJson);
+                    progress.FarmRank = Math.Max(progress.FarmRank, 2);
+                    richHs.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                    richHs.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmForceMutations)
+            {
+                var homestead = await _db.Homesteads
+                    .Include(h => h.Plots)
+                    .FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    foreach (var plot in homestead.Plots)
+                    {
+                        if (!string.IsNullOrEmpty(plot.CropId))
+                        {
+                            plot.Mutations = FarmMath.AllBaseMutationMask;
+                            plot.PlantedAtUtc = now.AddMinutes(-15);
+                        }
+                    }
+                    homestead.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmGrantMysteryPouch)
+            {
+                player.Gold = Math.Max(player.Gold, 6_000);
+                EnsureMinimumInventory(player, "item_mystery_seed_pouch", 3);
+                EnsureMinimumInventory(player, "mat_wood", 30);
+                EnsureMinimumInventory(player, "mat_stone", 30);
+                EnsureMinimumInventory(player, "ore_iron", 15);
+                EnsureMinimumInventory(player, "ore_gold", 10);
+
+                var homestead = await _db.Homesteads.FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    var progress = HomesteadService.DeserializeFarmProgress(homestead.FarmProgressJson);
+                    progress.FarmRank = 5;
+                    progress.ToolTier = FarmToolTier.MasterArea3x3;
+                    homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                    homestead.UpdatedAtUtc = now;
+                }
             }
             else if (kit == DevTestKitType.FarmRipenAllCrops)
             {

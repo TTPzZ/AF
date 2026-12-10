@@ -523,7 +523,13 @@ namespace AF.Client.UI
                     int day = session.MyHomestead != null ? Mathf.Max(1, session.MyHomestead.FarmDay) : 1;
                     string clock = HomesteadDayNightController.Instance.FormattedClock;
                     string phase = LocalizationManager.Get(HomesteadDayNightController.Instance.DayPhaseKey);
-                    clockPrefix = LocalizationManager.Format("ui.day_clock", day, clock, phase) + "  •  ";
+                    var weather = HomesteadWeatherController.Instance != null
+                        ? HomesteadWeatherController.Instance.CurrentWeather
+                        : (session.MyHomestead != null ? session.MyHomestead.Weather : AF.Shared.Enums.HomesteadWeather.Sunny);
+                    string weatherLabel = LocalizationManager.Get($"weather.{weather}");
+                    int farmRank = session.MyHomestead?.FarmProgress != null ? Mathf.Clamp(session.MyHomestead.FarmProgress.FarmRank, 1, 5) : 1;
+                    string rankLabel = LocalizationManager.Get($"rank.{farmRank}");
+                    clockPrefix = $"{LocalizationManager.Format("ui.day_clock", day, clock, phase)}  •  {weatherLabel}  •  {rankLabel}  •  ";
                 }
                 _playerHeaderText.text = $"{clockPrefix}{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
             }

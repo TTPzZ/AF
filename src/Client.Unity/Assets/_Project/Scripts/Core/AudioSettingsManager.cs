@@ -6,11 +6,15 @@ namespace AF.Client.Core
     {
         private const string MasterVolumePrefKey = "af_master_volume";
         private const string SfxVolumePrefKey = "af_sfx_volume";
+        private const string MusicEnabledPrefKey = "af_music_enabled";
+        private const string MusicVolumePrefKey = "af_music_volume";
         private const float DefaultVolume = 0.8f;
 
         private static bool _initialized;
         private static float _masterVolume = DefaultVolume;
         private static float _sfxVolume = DefaultVolume;
+        private static bool _musicEnabled = true;
+        private static float _musicVolume = 0.42f;
 
         private static AudioSource _sfxSource;
         private static AudioClip _clickClip;
@@ -38,6 +42,10 @@ namespace AF.Client.Core
         private static AudioClip _goldCoinClip;
         private static AudioClip _morningChimeClip;
         private static AudioClip _endingFanfareClip;
+        private static AudioClip _gachaRevealClip;
+        private static AudioClip _rankUpFanfareClip;
+        private static AudioClip _soilUpgradeClip;
+        private static readonly AudioClip[] _comboPopClips = new AudioClip[9];
 
         private struct SynthLayer
         {
@@ -69,6 +77,38 @@ namespace AF.Client.Core
             set => SetSfxVolume(value);
         }
 
+        public static bool MusicEnabled
+        {
+            get
+            {
+                EnsureInitialized();
+                return _musicEnabled;
+            }
+            set
+            {
+                EnsureInitialized();
+                _musicEnabled = value;
+                PlayerPrefs.SetInt(MusicEnabledPrefKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static float MusicVolume
+        {
+            get
+            {
+                EnsureInitialized();
+                return _musicVolume;
+            }
+            set
+            {
+                EnsureInitialized();
+                _musicVolume = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(MusicVolumePrefKey, _musicVolume);
+                PlayerPrefs.Save();
+            }
+        }
+
         private static void EnsureInitialized()
         {
             if (_initialized) return;
@@ -76,6 +116,8 @@ namespace AF.Client.Core
 
             _masterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumePrefKey, DefaultVolume));
             _sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxVolumePrefKey, DefaultVolume));
+            _musicEnabled = PlayerPrefs.GetInt(MusicEnabledPrefKey, 1) == 1;
+            _musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumePrefKey, 0.42f));
             ApplyAudioListenerVolume();
         }
 
@@ -269,6 +311,38 @@ namespace AF.Client.Core
                 new SynthLayer { StartFreqHz = 659f, EndFreqHz = 659f, Amplitude = 0.55f, DelayFraction = 0.20f, DecayPower = 1.4f },
                 new SynthLayer { StartFreqHz = 784f, EndFreqHz = 784f, Amplitude = 0.60f, DelayFraction = 0.40f, DecayPower = 1.4f },
                 new SynthLayer { StartFreqHz = 1046f, EndFreqHz = 1046f, Amplitude = 0.75f, DelayFraction = 0.60f, DecayPower = 1.2f, HarmonicMetallic = true });
+        }
+
+        public static void PlayHarvestComboPop(int comboStep, bool isMutated)
+        {
+            int idx = Mathf.Clamp(comboStep, 0, _comboPopClips.Length - 1);
+            float baseHz = 523.25f * Mathf.Pow(1.09f, idx);
+            float gain = isMutated ? 0.52f : 0.36f;
+            PlayMultiLayerClip(ref _comboPopClips[idx], $"af_sfx_combo_pop_{idx}", isMutated ? 0.24f : 0.14f, gain, noiseMix: 0.03f,
+                new SynthLayer { StartFreqHz = baseHz, EndFreqHz = baseHz * 1.45f, Amplitude = 0.75f, DecayPower = 2.2f },
+                new SynthLayer { StartFreqHz = baseHz * 1.5f, EndFreqHz = baseHz * 2.0f, Amplitude = isMutated ? 0.55f : 0.25f, DelayFraction = 0.25f, DecayPower = 2.4f, HarmonicMetallic = isMutated });
+        }
+
+        public static void PlayGachaReveal()
+        {
+            PlayMultiLayerClip(ref _gachaRevealClip, "af_sfx_gacha_reveal", 0.65f, 0.50f, noiseMix: 0.05f,
+                new SynthLayer { StartFreqHz = 587f, EndFreqHz = 587f, Amplitude = 0.55f, DecayPower = 1.6f },
+                new SynthLayer { StartFreqHz = 784f, EndFreqHz = 784f, Amplitude = 0.55f, DelayFraction = 0.22f, DecayPower = 1.6f },
+                new SynthLayer { StartFreqHz = 1175f, EndFreqHz = 1318f, Amplitude = 0.78f, DelayFraction = 0.45f, DecayPower = 1.3f, HarmonicMetallic = true });
+        }
+
+        public static void PlayRankUpFanfare()
+        {
+            PlayMultiLayerClip(ref _rankUpFanfareClip, "af_sfx_rank_up", 0.55f, 0.48f, noiseMix: 0.03f,
+                new SynthLayer { StartFreqHz = 440f, EndFreqHz = 554f, Amplitude = 0.55f, DecayPower = 1.5f },
+                new SynthLayer { StartFreqHz = 659f, EndFreqHz = 880f, Amplitude = 0.72f, DelayFraction = 0.32f, DecayPower = 1.4f, HarmonicMetallic = true });
+        }
+
+        public static void PlaySoilUpgrade()
+        {
+            PlayMultiLayerClip(ref _soilUpgradeClip, "af_sfx_soil_upgrade", 0.24f, 0.42f, noiseMix: 0.12f,
+                new SynthLayer { StartFreqHz = 360f, EndFreqHz = 720f, Amplitude = 0.68f, DecayPower = 2.0f },
+                new SynthLayer { StartFreqHz = 740f, EndFreqHz = 990f, Amplitude = 0.42f, DelayFraction = 0.30f, DecayPower = 2.4f, HarmonicMetallic = true });
         }
 
         private static void PlayMultiLayerClip(

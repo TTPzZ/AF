@@ -490,6 +490,11 @@ namespace AF.Client.Combat
             {
                 TriggerInteract();
             }
+
+            if (Keyboard.current != null && Keyboard.current.uKey.wasPressedThisFrame && !IsBuildModeBlockingAttack())
+            {
+                TriggerNearestPlotSoilUpgrade();
+            }
         }
 
         private void UpdateAimDirection()
@@ -1041,6 +1046,29 @@ namespace AF.Client.Combat
             if (closest != null)
             {
                 closest.Interact(gameObject);
+            }
+        }
+
+        private void TriggerNearestPlotSoilUpgrade()
+        {
+            var hits = Physics.OverlapSphere(transform.position, interactRange);
+            AF.Client.Homestead.HomesteadPlotInteractable closestPlot = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var plot = hits[i].GetComponentInParent<AF.Client.Homestead.HomesteadPlotInteractable>();
+                if (plot == null) continue;
+                float dist = Vector3.Distance(transform.position, plot.transform.position);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    closestPlot = plot;
+                }
+            }
+
+            if (closestPlot != null)
+            {
+                closestPlot.TryUpgradeSoilFromPlayer(gameObject);
             }
         }
 

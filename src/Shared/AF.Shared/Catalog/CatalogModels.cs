@@ -22,6 +22,8 @@ namespace AF.Shared.Catalog
         public int BuyPrice { get; set; }
         public CropQuality CropQuality { get; set; } = CropQuality.Normal;
         public string BaseCropItemId { get; set; } = string.Empty;
+        public int RequiredFarmRank { get; set; } = 1;
+        public bool IsLegendaryCrop { get; set; }
     }
 
     public class CropDefinition
@@ -31,6 +33,8 @@ namespace AF.Shared.Catalog
         public int GrowthSeconds { get; set; }
         public int HarvestYield { get; set; }
         public int BonusSeedChance { get; set; }
+        public int RequiredFarmRank { get; set; } = 1;
+        public bool IsLegendaryCrop { get; set; }
     }
 
     public class RecipeIngredient

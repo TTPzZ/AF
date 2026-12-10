@@ -55,13 +55,23 @@ namespace AF.Shared.Catalog
 
         private static void RegisterItems()
         {
-            AddItem(new ItemDefinition { Id = "seed_wheat", Name = "Wheat Seed", Category = ItemCategory.Seed, BuyPrice = 10, SellPrice = 5 });
-            AddItem(new ItemDefinition { Id = "seed_herb", Name = "Herb Seed", Category = ItemCategory.Seed, BuyPrice = 15, SellPrice = 7 });
-            AddItem(new ItemDefinition { Id = "seed_fiber", Name = "Fiber Seed", Category = ItemCategory.Seed, BuyPrice = 12, SellPrice = 6 });
-            AddItem(new ItemDefinition { Id = "seed_carrot", Name = "Carrot Seed", Category = ItemCategory.Seed, BuyPrice = 25, SellPrice = 12 });
-            AddItem(new ItemDefinition { Id = "seed_strawberry", Name = "Strawberry Seed", Category = ItemCategory.Seed, BuyPrice = 35, SellPrice = 17 });
-            AddItem(new ItemDefinition { Id = "seed_pumpkin", Name = "Pumpkin Seed", Category = ItemCategory.Seed, BuyPrice = 55, SellPrice = 27 });
-            AddItem(new ItemDefinition { Id = "seed_sunflower", Name = "Sunflower Seed", Category = ItemCategory.Seed, BuyPrice = 80, SellPrice = 40 });
+            AddItem(new ItemDefinition { Id = "seed_wheat", Name = "Wheat Seed", Category = ItemCategory.Seed, BuyPrice = 10, SellPrice = 5, RequiredFarmRank = 1 });
+            AddItem(new ItemDefinition { Id = "seed_herb", Name = "Herb Seed", Category = ItemCategory.Seed, BuyPrice = 15, SellPrice = 7, RequiredFarmRank = 1 });
+            AddItem(new ItemDefinition { Id = "seed_fiber", Name = "Fiber Seed", Category = ItemCategory.Seed, BuyPrice = 12, SellPrice = 6, RequiredFarmRank = 1 });
+            AddItem(new ItemDefinition { Id = "seed_carrot", Name = "Carrot Seed", Category = ItemCategory.Seed, BuyPrice = 25, SellPrice = 12, RequiredFarmRank = 2 });
+            AddItem(new ItemDefinition { Id = "seed_strawberry", Name = "Strawberry Seed", Category = ItemCategory.Seed, BuyPrice = 35, SellPrice = 17, RequiredFarmRank = 2 });
+            AddItem(new ItemDefinition { Id = "seed_pumpkin", Name = "Pumpkin Seed", Category = ItemCategory.Seed, BuyPrice = 55, SellPrice = 27, RequiredFarmRank = 3 });
+            AddItem(new ItemDefinition { Id = "seed_blueberry", Name = "Frost Blueberry Seed", Category = ItemCategory.Seed, BuyPrice = 65, SellPrice = 32, RequiredFarmRank = 3 });
+            AddItem(new ItemDefinition { Id = "seed_sunflower", Name = "Sunflower Seed", Category = ItemCategory.Seed, BuyPrice = 80, SellPrice = 40, RequiredFarmRank = 4 });
+            AddItem(new ItemDefinition { Id = "seed_jade_grape", Name = "Jade Grape Seed", Category = ItemCategory.Seed, BuyPrice = 110, SellPrice = 55, RequiredFarmRank = 4 });
+            AddItem(new ItemDefinition { Id = "seed_crystal_lotus", Name = "Crystal Lotus Seed", Category = ItemCategory.Seed, BuyPrice = 180, SellPrice = 90, RequiredFarmRank = 5 });
+
+            // Exclusive Legendary Seeds (Mystery Pouch only, BuyPrice = 0)
+            AddItem(new ItemDefinition { Id = "seed_moon_orb", Name = "Moon Orb Seed", Category = ItemCategory.Seed, BuyPrice = 0, SellPrice = 120, RequiredFarmRank = 1, IsLegendaryCrop = true });
+            AddItem(new ItemDefinition { Id = "seed_phoenix_blossom", Name = "Phoenix Blossom Seed", Category = ItemCategory.Seed, BuyPrice = 0, SellPrice = 150, RequiredFarmRank = 1, IsLegendaryCrop = true });
+            AddItem(new ItemDefinition { Id = "seed_crystal_fruit", Name = "Ancient Crystal Fruit Seed", Category = ItemCategory.Seed, BuyPrice = 0, SellPrice = 180, RequiredFarmRank = 1, IsLegendaryCrop = true });
+
+            AddItem(new ItemDefinition { Id = "item_mystery_seed_pouch", Name = "Legendary Mystery Seed Pouch", Category = ItemCategory.Material, BuyPrice = 0, SellPrice = 0, IsLegendaryCrop = true });
 
             AddCropWithQualities("crop_wheat", "Golden Wheat", 18);
             AddCropWithQualities("crop_herb", "Moon Herb", 24);
@@ -69,7 +79,13 @@ namespace AF.Shared.Catalog
             AddCropWithQualities("crop_carrot", "Silver Carrot", 36);
             AddCropWithQualities("crop_strawberry", "Sweet Strawberry", 42);
             AddCropWithQualities("crop_pumpkin", "Giant Pumpkin", 85);
+            AddCropWithQualities("crop_blueberry", "Frost Blueberry", 78);
             AddCropWithQualities("crop_sunflower", "Golden Sunflower", 125);
+            AddCropWithQualities("crop_jade_grape", "Jade Grape", 135);
+            AddCropWithQualities("crop_crystal_lotus", "Crystal Lotus", 280);
+            AddCropWithQualities("crop_moon_orb", "Moon Orb", 420);
+            AddCropWithQualities("crop_phoenix_blossom", "Phoenix Blossom", 520);
+            AddCropWithQualities("crop_crystal_fruit", "Ancient Crystal Fruit", 650);
 
             AddItem(new ItemDefinition { Id = "fert_speed", Name = "Speed-Gro Fertilizer", Category = ItemCategory.Fertilizer, BuyPrice = 25, SellPrice = 10 });
             AddItem(new ItemDefinition { Id = "fert_quality", Name = "Quality Fertilizer", Category = ItemCategory.Fertilizer, BuyPrice = 40, SellPrice = 15 });
@@ -272,7 +288,8 @@ namespace AF.Shared.Catalog
                 CropItemId = "crop_carrot",
                 GrowthSeconds = 28,
                 HarvestYield = 2,
-                BonusSeedChance = 1
+                BonusSeedChance = 1,
+                RequiredFarmRank = 2
             });
 
             AddCrop(new CropDefinition
@@ -281,7 +298,8 @@ namespace AF.Shared.Catalog
                 CropItemId = "crop_strawberry",
                 GrowthSeconds = 35,
                 HarvestYield = 3,
-                BonusSeedChance = 1
+                BonusSeedChance = 1,
+                RequiredFarmRank = 2
             });
 
             AddCrop(new CropDefinition
@@ -290,7 +308,18 @@ namespace AF.Shared.Catalog
                 CropItemId = "crop_pumpkin",
                 GrowthSeconds = 50,
                 HarvestYield = 2,
-                BonusSeedChance = 1
+                BonusSeedChance = 1,
+                RequiredFarmRank = 3
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_blueberry",
+                CropItemId = "crop_blueberry",
+                GrowthSeconds = 42,
+                HarvestYield = 3,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 3
             });
 
             AddCrop(new CropDefinition
@@ -299,7 +328,61 @@ namespace AF.Shared.Catalog
                 CropItemId = "crop_sunflower",
                 GrowthSeconds = 65,
                 HarvestYield = 2,
-                BonusSeedChance = 1
+                BonusSeedChance = 1,
+                RequiredFarmRank = 4
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_jade_grape",
+                CropItemId = "crop_jade_grape",
+                GrowthSeconds = 60,
+                HarvestYield = 3,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 4
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_crystal_lotus",
+                CropItemId = "crop_crystal_lotus",
+                GrowthSeconds = 75,
+                HarvestYield = 2,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 5
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_moon_orb",
+                CropItemId = "crop_moon_orb",
+                GrowthSeconds = 60,
+                HarvestYield = 2,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 1,
+                IsLegendaryCrop = true
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_phoenix_blossom",
+                CropItemId = "crop_phoenix_blossom",
+                GrowthSeconds = 70,
+                HarvestYield = 2,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 1,
+                IsLegendaryCrop = true
+            });
+
+            AddCrop(new CropDefinition
+            {
+                SeedItemId = "seed_crystal_fruit",
+                CropItemId = "crop_crystal_fruit",
+                GrowthSeconds = 80,
+                HarvestYield = 2,
+                BonusSeedChance = 1,
+                RequiredFarmRank = 1,
+                IsLegendaryCrop = true
             });
         }
 

@@ -30,9 +30,10 @@ namespace AF.Backend.Tests
         [Fact]
         public void FarmMath_QualitySprinklerOrdersAndMilestones_AreDeterministic()
         {
-            Assert.Equal(CropQuality.Gold, FarmMath.ComputeQualityTier(1, null, 0.01));
-            Assert.Equal(CropQuality.Silver, FarmMath.ComputeQualityTier(1, null, 0.10));
-            Assert.Equal(CropQuality.Normal, FarmMath.ComputeQualityTier(1, null, 0.90));
+            Assert.Equal(CropQuality.Normal, FarmMath.ComputeQualityTier(1, null, 0.01));
+            Assert.Equal(CropQuality.Gold, FarmMath.ComputeQualityTier(2, null, 0.01));
+            Assert.Equal(CropQuality.Silver, FarmMath.ComputeQualityTier(2, null, 0.10));
+            Assert.Equal(CropQuality.Normal, FarmMath.ComputeQualityTier(2, null, 0.90));
             Assert.Equal(CropQuality.Gold, FarmMath.ComputeQualityTier(1, "fert_quality", 0.18));
             Assert.Equal(CropQuality.Silver, FarmMath.ComputeQualityTier(1, "fert_quality", 0.45));
 
@@ -128,13 +129,21 @@ namespace AF.Backend.Tests
             Assert.False(string.IsNullOrEmpty(harvestedHs.LastHarvestedItemId));
             Assert.Contains("crop_strawberry", harvestedHs.FarmProgress.HarvestedBaseCropIds);
 
-            // Queue harvested crop into Shipping Bin (Immediate = false) & buy carrot seeds
+            // Queue harvested crop into Shipping Bin (Immediate = false) & buy carrot seeds (FarmStarterRich granted Rank 2)
             var buyRes = await client.PostAsJsonAsync("/api/homestead/me/shop/buy", new FarmShopBuyRequest { ItemId = "seed_carrot", Quantity = 2 }, JsonOptions);
             buyRes.EnsureSuccessStatusCode();
 
+            if (harvestedHs.LastHarvestedMutations != CropMutationFlags.None)
+            {
+                var mutatedInst = harvestedHs.MutatedCrops.Last();
+                var sellMutRes = await client.PostAsJsonAsync("/api/homestead/me/sell-mutated", new SellMutatedCropRequest { MutatedCropId = mutatedInst.Id }, JsonOptions);
+                sellMutRes.EnsureSuccessStatusCode();
+            }
+
+            await client.PostAsJsonAsync("/api/players/me/gather", new GatherRequest { ItemId = "crop_wheat", Quantity = 2, Profession = ProfessionType.Farming }, JsonOptions);
             var shipRes = await client.PostAsJsonAsync("/api/homestead/me/sell", new FarmSellRequest
             {
-                ItemId = harvestedHs.LastHarvestedItemId,
+                ItemId = "crop_wheat",
                 Quantity = 1,
                 Immediate = false
             }, JsonOptions);
@@ -203,6 +212,81 @@ namespace AF.Backend.Tests
             meRes.EnsureSuccessStatusCode();
             var finalProfile = await meRes.Content.ReadFromJsonAsync<PlayerProfileDto>(JsonOptions);
             Assert.Contains("skin_master_homesteader", finalProfile.UnlockedSkinIds);
+        }
+
+        [Fact]
+        public async Task ChillFarm20_StackedMutationsAlmanacMysteryPouchRankUpSoilUpgradeToolAoE_Work()
+        {
+            // Unit check stacked mutation multipliers & rank gate math
+            float stacked = FarmMath.ComputeMutationMultiplier(FarmMath.AllBaseMutationMask);
+            Assert.Equal(150.0f, stacked, 2); // 2.5 * 3 * 4 * 5 = 150x
+
+            using var client = _fixture.CreateClient();
+            string uname = "farmer2_" + Guid.NewGuid().ToString("N")[..8];
+            var regRes = await client.PostAsJsonAsync("/api/auth/register", new AuthRegisterRequest
+            {
+                Username = uname,
+                Password = "Password123!",
+                DisplayName = "Chill Master"
+            }, JsonOptions);
+            regRes.EnsureSuccessStatusCode();
+            var auth = await regRes.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", auth.Token);
+
+            // Buying Rank 5 seed at Rank 1 must fail with 409 FARM_RANK_REQUIRED
+            var lockedSeed = await client.PostAsJsonAsync("/api/homestead/me/shop/buy", new FarmShopBuyRequest { ItemId = "seed_crystal_lotus", Quantity = 1 }, JsonOptions);
+            Assert.Equal(HttpStatusCode.Conflict, lockedSeed.StatusCode);
+
+            // Grant FarmStarterRich (Rank 2, 5000g, materials) -> Upgrade Plot 0 Soil to Fertile & Upgrade Tool to WideRow3
+            await client.PostAsJsonAsync("/api/players/me/dev/grant-kit", new DevTestKitRequest { Kit = DevTestKitType.FarmStarterRich }, JsonOptions);
+
+            var soilRes = await client.PostAsJsonAsync("/api/homestead/me/plots/upgrade-soil", new UpgradePlotSoilRequest { PlotIndex = 0 }, JsonOptions);
+            soilRes.EnsureSuccessStatusCode();
+            var soilHs = await soilRes.Content.ReadFromJsonAsync<HomesteadDto>(JsonOptions);
+            Assert.Equal(SoilTier.Fertile, soilHs.Plots.Single(p => p.PlotIndex == 0).SoilTier);
+
+            var toolRes = await client.PostAsJsonAsync("/api/homestead/me/tools/upgrade", new UpgradeToolRequest { TargetTier = FarmToolTier.WideRow3 }, JsonOptions);
+            toolRes.EnsureSuccessStatusCode();
+            var toolAction = await toolRes.Content.ReadFromJsonAsync<FarmActionResponseDto>(JsonOptions);
+            Assert.Equal(FarmToolTier.WideRow3, toolAction.Homestead.FarmProgress.ToolTier);
+
+            // Weather toggle to Rainy auto-waters planted crops
+            await client.PostAsJsonAsync("/api/homestead/me/plant", new PlantCropRequest { PlotIndex = 0, SeedItemId = "seed_strawberry" }, JsonOptions);
+            await client.PostAsJsonAsync("/api/homestead/me/plant", new PlantCropRequest { PlotIndex = 1, SeedItemId = "seed_strawberry" }, JsonOptions);
+            var weatherRes = await client.PostAsJsonAsync("/api/homestead/me/weather", new SetWeatherRequest { Weather = HomesteadWeather.Rainy }, JsonOptions);
+            weatherRes.EnsureSuccessStatusCode();
+            var rainHs = await weatherRes.Content.ReadFromJsonAsync<HomesteadDto>(JsonOptions);
+            Assert.Equal(HomesteadWeather.Rainy, rainHs.Weather);
+            Assert.True(rainHs.Plots.Single(p => p.PlotIndex == 0).IsWatered);
+
+            // Force all 4 stacked mutations & ripen -> Batch AoE harvest 2 plots at once -> Almanac 4/4 -> Claim & Open Mystery Pouch!
+            await client.PostAsJsonAsync("/api/players/me/dev/grant-kit", new DevTestKitRequest { Kit = DevTestKitType.FarmForceMutations }, JsonOptions);
+            var batchRes = await client.PostAsJsonAsync("/api/homestead/me/batch-action", new BatchPlotActionRequest
+            {
+                PlotIndices = new System.Collections.Generic.List<int> { 0, 1 },
+                SelectedItemId = "seed_strawberry"
+            }, JsonOptions);
+            batchRes.EnsureSuccessStatusCode();
+            var batch = await batchRes.Content.ReadFromJsonAsync<BatchPlotActionResponseDto>(JsonOptions);
+            Assert.Equal(2, batch.HarvestedCount);
+            Assert.Equal(2, batch.MutatedHarvestCount);
+            Assert.Contains(batch.Homestead.FarmProgress.Almanac, a => a.BaseCropItemId == "crop_strawberry" && FarmMath.HasAllBaseMutations(a.DiscoveredMutations));
+            Assert.NotEmpty(batch.Homestead.MutatedCrops);
+
+            // Sell mutated crop for 150x Gold jackpot
+            var mutCrop = batch.Homestead.MutatedCrops[0];
+            var sellMutRes = await client.PostAsJsonAsync("/api/homestead/me/sell-mutated", new SellMutatedCropRequest { MutatedCropId = mutCrop.Id }, JsonOptions);
+            sellMutRes.EnsureSuccessStatusCode();
+            var soldMut = await sellMutRes.Content.ReadFromJsonAsync<FarmActionResponseDto>(JsonOptions);
+            Assert.True(soldMut.GoldDelta >= 10_000);
+
+            // Claim Almanac Mystery Pouch & Open it to receive an exclusive Legendary Seed!
+            var claimRes = await client.PostAsJsonAsync("/api/homestead/me/almanac/claim-pouch", new ClaimAlmanacPouchRequest { BaseCropItemId = "crop_strawberry" }, JsonOptions);
+            claimRes.EnsureSuccessStatusCode();
+            var openRes = await client.PostAsync("/api/homestead/me/pouch/open", null);
+            openRes.EnsureSuccessStatusCode();
+            var opened = await openRes.Content.ReadFromJsonAsync<OpenMysteryPouchResponseDto>(JsonOptions);
+            Assert.Contains(opened.GrantedSeedId, FarmMath.LegendarySeedIds);
         }
     }
 }

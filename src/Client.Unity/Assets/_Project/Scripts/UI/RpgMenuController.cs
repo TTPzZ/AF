@@ -156,6 +156,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devKitSl1Label;
         private TextMeshProUGUI _devRefillVitalsLabel;
         private TextMeshProUGUI _devResetBossLabel;
+        private TextMeshProUGUI _devFarmRichLabel;
+        private TextMeshProUGUI _devFarmRipenLabel;
+        private TextMeshProUGUI _devFarmMilestonesLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -803,6 +806,13 @@ namespace AF.Client.UI
 
             var devRow3 = CreateHorizontalRow(devCard, "DevKitRow3", 38f);
             (_, _devResetBossLabel, _) = AFUiTheme.CreateButton(devRow3, "DevResetBossBtn", "Reset Boss / Nightmare", AFUiTheme.ButtonActive, ToggleArenaBossEncounter, height: 36f);
+
+            var devRow4 = CreateHorizontalRow(devCard, "DevKitRow4", 38f);
+            (_, _devFarmRichLabel, _) = AFUiTheme.CreateButton(devRow4, "DevFarmRichBtn", "Farm Rich", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.FarmStarterRich), height: 36f);
+            (_, _devFarmRipenLabel, _) = AFUiTheme.CreateButton(devRow4, "DevFarmRipenBtn", "Ripen Crops", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmRipenAllCrops), height: 36f);
+
+            var devRow5 = CreateHorizontalRow(devCard, "DevKitRow5", 38f);
+            (_, _devFarmMilestonesLabel, _) = AFUiTheme.CreateButton(devRow5, "DevFarmMilestonesBtn", "Unlock Farm Milestones", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmUnlockMilestones), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -946,6 +956,9 @@ namespace AF.Client.UI
             if (_devKitSl1Label != null) _devKitSl1Label.text = LocalizationManager.Get("ui.dev_kit_sl1");
             if (_devRefillVitalsLabel != null) _devRefillVitalsLabel.text = LocalizationManager.Get("ui.dev_refill_vitals");
             if (_devResetBossLabel != null) _devResetBossLabel.text = LocalizationManager.Get("ui.dev_reset_boss");
+            if (_devFarmRichLabel != null) _devFarmRichLabel.text = LocalizationManager.Get("ui.dev_kit_farm_rich");
+            if (_devFarmRipenLabel != null) _devFarmRipenLabel.text = LocalizationManager.Get("ui.dev_kit_farm_ripen");
+            if (_devFarmMilestonesLabel != null) _devFarmMilestonesLabel.text = LocalizationManager.Get("ui.dev_kit_farm_milestones");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1730,12 +1743,25 @@ namespace AF.Client.UI
         private async Task GrantDevKitAsync(DevTestKitType kit)
         {
             bool applied = false;
+            bool isFarmKit = kit == DevTestKitType.FarmStarterRich
+                || kit == DevTestKitType.FarmRipenAllCrops
+                || kit == DevTestKitType.FarmUnlockMilestones;
+
             if (GameSessionState.Instance.IsAuthenticated)
             {
-                var res = await CreateClient().GrantDevTestKitAsync(kit);
+                var client = CreateClient();
+                var res = await client.GrantDevTestKitAsync(kit);
                 if (res.Success && res.Data != null)
                 {
                     GameSessionState.Instance.SetProfile(res.Data);
+                    if (isFarmKit)
+                    {
+                        var hsRes = await client.GetMyHomesteadAsync();
+                        if (hsRes.Success && hsRes.Data != null)
+                        {
+                            GameSessionState.Instance.SetMyHomestead(hsRes.Data);
+                        }
+                    }
                     applied = true;
                 }
                 else
@@ -1751,10 +1777,17 @@ namespace AF.Client.UI
 
             if (!applied) return;
 
-            RefillLocalPlayerCombat();
-            string statusKey = kit == DevTestKitType.AllWeapons
-                ? "status.DEV_KIT_WEAPONS"
-                : (kit == DevTestKitType.EndgameMasterwork ? "status.DEV_KIT_MASTERWORK" : "status.DEV_KIT_SL1");
+            if (!isFarmKit) RefillLocalPlayerCombat();
+            string statusKey = kit switch
+            {
+                DevTestKitType.AllWeapons => "status.DEV_KIT_WEAPONS",
+                DevTestKitType.EndgameMasterwork => "status.DEV_KIT_MASTERWORK",
+                DevTestKitType.ResetLevelOne => "status.DEV_KIT_SL1",
+                DevTestKitType.FarmStarterRich => "status.DEV_KIT_FARM_RICH",
+                DevTestKitType.FarmRipenAllCrops => "status.DEV_KIT_FARM_RIPEN",
+                DevTestKitType.FarmUnlockMilestones => "status.DEV_KIT_FARM_MILESTONES",
+                _ => "status.DEV_KIT_WEAPONS"
+            };
             string msg = LocalizationManager.Get(statusKey);
             GameSessionState.Instance.SetStatus(msg);
             GameSessionState.Instance.PushToast(msg);
@@ -1803,6 +1836,57 @@ namespace AF.Client.UI
 
         private async Task CookRecipeAsync(string recipeId)
         {
+            var session = GameSessionState.Instance;
+            if (!session.IsAuthenticated)
+            {
+                if (!GameCatalog.Recipes.TryGetValue(recipeId, out var recipe) || recipe.Profession != ProfessionType.CookingAlchemy) return;
+                if (session.GetProfessionLevel(ProfessionType.CookingAlchemy) < recipe.RequiredLevel)
+                {
+                    session.SetStatus(LocalizationManager.GetErrorMessage("RECIPE_LEVEL_LOCKED"));
+                    return;
+                }
+                for (int i = 0; i < recipe.Ingredients.Count; i++)
+                {
+                    var ing = recipe.Ingredients[i];
+                    int avail = session.GetInventoryQuantity(ing.ItemId);
+                    if (GameCatalog.Items.TryGetValue(ing.ItemId, out var d) && d.Category == ItemCategory.Crop && d.CropQuality == CropQuality.Normal)
+                    {
+                        avail += session.GetInventoryQuantity(ing.ItemId + "_silver") + session.GetInventoryQuantity(ing.ItemId + "_gold");
+                    }
+                    if (avail < ing.Quantity)
+                    {
+                        session.SetStatus(LocalizationManager.GetErrorMessage("INSUFFICIENT_MATERIALS"));
+                        return;
+                    }
+                }
+                for (int i = 0; i < recipe.Ingredients.Count; i++)
+                {
+                    session.TryConsumeItemOrQualityOffline(recipe.Ingredients[i].ItemId, recipe.Ingredients[i].Quantity);
+                }
+                if (GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outItem))
+                {
+                    session.AddLocalInventory(outItem.Id, recipe.OutputQuantity);
+                    session.Profile.ActiveBuff = new ActiveBuffDto
+                    {
+                        SourceItemId = outItem.Id,
+                        MaxHpBonus = outItem.BuffMaxHpBonus,
+                        MaxStaminaBonus = outItem.BuffMaxStaminaBonus,
+                        AttackDamageMultiplier = outItem.BuffAttackDamageMultiplier,
+                        StaminaRegenMultiplier = outItem.BuffStaminaRegenMultiplier,
+                        ExpiresAtUtc = DateTime.UtcNow.AddSeconds(outItem.BuffDurationSeconds)
+                    };
+                }
+                session.AddOfflineProfessionXp(ProfessionType.CookingAlchemy, recipe.XpReward);
+                session.SetMyHomestead(session.EnsureOfflineStarterHomestead());
+                session.ReevaluateOfflineMilestones(triggerEndingEvent: true);
+                AudioSettingsManager.PlayCraftSuccess();
+                string okMsg = LocalizationManager.Format("status.COOKED", LocalizationManager.GetRecipeName(recipeId));
+                session.SetStatus(okMsg);
+                session.PushToast(okMsg);
+                RefreshActiveTab();
+                return;
+            }
+
             var res = await CreateClient().CookAsync(recipeId);
             if (res.Success && res.Data != null)
             {

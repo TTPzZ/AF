@@ -394,6 +394,58 @@ namespace AF.Client.Homestead
                     col.center = new Vector3(0f, 0.56f, 0f);
                     col.size = new Vector3(1.88f, 1.12f, 0.28f);
                     break;
+
+                case HomesteadStructureType.Sprinkler:
+                    mf.sharedMesh = GetMesh("Mesh_Sprinkler");
+                    mr.sharedMaterial = GetMaterial("Struct_Sprinkler", new Color(0.35f, 0.68f, 0.88f));
+                    col.center = new Vector3(0f, 0.45f, 0f);
+                    col.size = new Vector3(0.75f, 0.90f, 0.75f);
+                    root.AddComponent<HomesteadSprinklerTick>();
+                    break;
+
+                case HomesteadStructureType.StonePath:
+                    mf.sharedMesh = GetMesh("Mesh_StonePath");
+                    mr.sharedMaterial = GetMaterial("Struct_StonePath", new Color(0.58f, 0.60f, 0.62f));
+                    col.enabled = false;
+                    break;
+
+                case HomesteadStructureType.FlowerBed:
+                    mf.sharedMesh = GetMesh("Mesh_FlowerBed");
+                    mr.sharedMaterial = GetMaterial("Struct_FlowerBed", new Color(0.92f, 0.48f, 0.65f));
+                    col.center = new Vector3(0f, 0.25f, 0f);
+                    col.size = new Vector3(1.55f, 0.50f, 1.55f);
+                    break;
+
+                case HomesteadStructureType.GardenArch:
+                    mf.sharedMesh = GetMesh("Mesh_GardenArch");
+                    mr.sharedMaterial = GetMaterial("Struct_GardenArch", new Color(0.52f, 0.34f, 0.20f));
+                    col.enabled = false;
+                    break;
+
+                case HomesteadStructureType.Fountain:
+                    mf.sharedMesh = GetMesh("Mesh_Fountain");
+                    mr.sharedMaterial = GetMaterial("Struct_Fountain", new Color(0.72f, 0.75f, 0.78f));
+                    col.center = new Vector3(0f, 0.75f, 0f);
+                    col.size = new Vector3(1.80f, 1.50f, 1.80f);
+                    break;
+
+                case HomesteadStructureType.BedCottage:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_BedCottage");
+                    mr.sharedMaterial = GetMaterial("Struct_BedCottage", new Color(0.68f, 0.42f, 0.24f));
+                    col.center = new Vector3(0f, 0.95f, 0f);
+                    col.size = new Vector3(1.65f, 1.90f, 1.80f);
+                    root.AddComponent<FarmBedInteractable>();
+                    break;
+
+                case HomesteadStructureType.GloryMonument:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_GloryMonument");
+                    mr.sharedMaterial = GetMaterial("Struct_GloryMonument", new Color(0.95f, 0.78f, 0.24f), emissive: true);
+                    col.center = new Vector3(0f, 1.25f, 0f);
+                    col.size = new Vector3(1.75f, 2.50f, 1.75f);
+                    root.AddComponent<GloryMonumentInteractable>();
+                    break;
             }
 
             _spawnedStructures[s.Id] = root;

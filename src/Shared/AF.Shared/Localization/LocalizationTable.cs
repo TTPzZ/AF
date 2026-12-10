@@ -18,6 +18,7 @@ namespace AF.Shared.Localization
             RegisterProfessions();
             RegisterQualities();
             RegisterStructures();
+            RegisterSkins();
             RegisterPrompts();
             RegisterStatuses();
             RegisterErrors();
@@ -126,6 +127,16 @@ namespace AF.Shared.Localization
         public static string GetStructureName(HomesteadStructureType type, GameLanguage lang)
         {
             return Get("struct." + type.ToString(), lang);
+        }
+
+        public static string GetSkinName(string skinId, GameLanguage lang)
+        {
+            return Get("skin." + skinId, lang);
+        }
+
+        public static string GetSkinDescription(string skinId, GameLanguage lang)
+        {
+            return Get("skin." + skinId + ".desc", lang);
         }
 
         public static string GetWeaponArchetypeName(WeaponArchetype archetype, GameLanguage lang)
@@ -308,6 +319,54 @@ namespace AF.Shared.Localization
             Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
             Add("combat.unparryable", "KHÔNG THỂ PARRY!", "UNPARRYABLE!");
             Add("combat.heal", "+{0} HP", "+{0} HP");
+
+            // Milestone 6: Chill Farm UI
+            Add("ui.farm_hub_btn", "Nông Trại [G]", "Farm Hub [G]");
+            Add("ui.farm_hub_title", "TRUNG TÂM NÔNG TRẠI & KINH TẾ", "CHILL FARM & ECONOMY HUB");
+            Add("ui.day_clock", "Ngày {0} • {1} ({2})", "Day {0} • {1} ({2})");
+            Add("ui.phase_morning", "Buổi Sáng", "Morning");
+            Add("ui.phase_afternoon", "Buổi Chiều", "Afternoon");
+            Add("ui.phase_evening", "Chiều Tà", "Evening");
+            Add("ui.phase_night", "Ban Đêm", "Night");
+            Add("ui.seed_bar_title", "Chọn nhanh [1-9] (Đang cầm: {0})", "Quick Select [1-9] (Holding: {0})");
+            Add("ui.farm_tab_bin", "Thùng Xuất Hàng", "Shipping Bin");
+            Add("ui.farm_tab_shop", "Cửa Hàng Nông Trại", "Farm Shop");
+            Add("ui.farm_tab_orders", "Đơn Hàng Làng", "Village Orders");
+            Add("ui.farm_tab_progress", "Cột Mốc & Tủ Skin", "Milestones & Skins");
+            Add("ui.sell_now", "Bán Ngay (+{0}g)", "Sell Now (+{0}g)");
+            Add("ui.ship_overnight", "Bỏ Thùng Đêm (+{0}g)", "Ship Tonight (+{0}g)");
+            Add("ui.pending_shipment_header", "Chờ thanh toán khi ngủ: {0} món • Tổng +{1} Vàng", "Pending overnight payout: {0} stacks • Total +{1} Gold");
+            Add("ui.buy_one", "Mua x1 ({0}g)", "Buy x1 ({0}g)");
+            Add("ui.buy_five", "Mua x5 ({0}g)", "Buy x5 ({0}g)");
+            Add("ui.deliver_order", "Giao Đơn (+{0}g, +{1} XP)", "Deliver (+{0}g, +{1} XP)");
+            Add("ui.order_completed", "Đã giao hôm nay ✓", "Completed Today ✓");
+            Add("ui.order_title_harvest", "Đơn Làng: Thu Hoạch Tươi", "Village Order: Fresh Harvest");
+            Add("ui.order_title_market", "Đơn Làng: Tiếp Tế Chợ Sáng", "Village Order: Market Supply");
+            Add("ui.order_title_festival", "Đơn Làng: Mâm Cỗ Lễ Hội", "Village Order: Festival Feast");
+            Add("ui.milestones_title", "4 Cột Mốc Ending \"Bậc Thầy Trang Trại\"", "4 Milestones: \"Master Homesteader\" Ending");
+            Add("ui.milestone_1", "1. Bàn Tay Vàng (Trồng Trọt Cấp 3 hoặc Tổng cấp Đời sống ≥ 8)", "1. Golden Hands (Farming Lv.3+ or Total Life Skills ≥ 8)");
+            Add("ui.milestone_2", "2. Người Bạn Của Làng (Hoàn thành {0}/5 Đơn Hàng Làng)", "2. Friend of the Village ({0}/5 Village Orders Completed)");
+            Add("ui.milestone_3", "3. Bộ Sưu Tập Mùa Vụ ({0}/7 giống cây + {1}/1 nông sản Vàng)", "3. Harvest Almanac ({0}/7 crops + {1}/1 Gold quality crop)");
+            Add("ui.milestone_4", "4. Xây \"Đài Vinh Quang Trang Trại\" trên vườn (Phím B)", "4. Build \"Farm Glory Monument\" on your homestead (Key B)");
+            Add("ui.milestone_done", "HOÀN THÀNH ✓", "DONE ✓");
+            Add("ui.milestone_pending", "CHƯA XONG", "IN PROGRESS");
+            Add("ui.view_ending", "Xem Màn Vinh Danh Ending!", "View Ending Celebration!");
+            Add("ui.skins_title", "Tủ Ngoại Hình & Mũ (Wardrobe)", "Wardrobe & Hat Skins");
+            Add("ui.unlock_skin", "Mở Khóa ({0}g)", "Unlock ({0}g)");
+            Add("ui.equip_skin", "Mặc Skin", "Equip");
+            Add("ui.skin_equipped", "Đang Mặc ✓", "Equipped ✓");
+            Add("ui.skin_ending_lock", "Cần Ending Nông Trại", "Requires Farm Ending");
+            Add("ui.ending_title", "VINH DANH: BẬC THẦY TRANG TRẠI!", "CONGRATULATIONS: MASTER HOMESTEADER!");
+            Add("ui.ending_subtitle", "Bạn đã hoàn thành nhánh Chill Farm mà không cần đụng độ Boss!\nSkin \"Chủ Trang Trại Huyền Thoại\" đã mở khóa. Bạn có thể tiếp tục cày cuốc, trang trí và săn skin vô tận!", "You reached the Chill Farm Ending completely peacefully!\n\"Master Homesteader\" skin is now unlocked. Keep farming, decorating & collecting forever!");
+            Add("ui.ending_stats", "Ngày trang trại: {0}  •  Tổng Vàng nông sản: {1}g  •  Đơn hàng: {2}  •  Nông sản Vàng: {3}", "Farm Day: {0}  •  Total Farm Gold: {1}g  •  Orders: {2}  •  Gold Crops: {3}");
+            Add("ui.ending_continue", "Tiếp Tục Chơi Vô Tận", "Continue Endless Play");
+            Add("ui.crop_quality_silver", "Bạc", "Silver");
+            Add("ui.crop_quality_gold", "Vàng", "Gold");
+            Add("ui.dev_kit_farm_rich", "Farm: +5000g & Hạt/Phân/Gỗ Đá", "Farm: +5000g & Seeds/Fert/Mats");
+            Add("ui.dev_kit_farm_ripen", "Farm: Làm Chín Tất Cả Cây", "Farm: Ripen All Crops Now");
+            Add("ui.dev_kit_farm_milestones", "Farm: Mở 3 Mốc + Đồ Xây Đài", "Farm: Unlock 3 Milestones + Monument Mats");
+            Add("ui.no_sellable_items", "Chưa có nông sản, cá, quặng hoặc món ăn để bán.", "No crops, fish, ore, or cooked dishes to sell yet.");
+            Add("ui.gold_cost_tag", "{0} Vàng", "{0} Gold");
         }
 
         private static void RegisterItems()
@@ -315,10 +374,21 @@ namespace AF.Shared.Localization
             Add("item.seed_wheat", "Hạt Lúa Mì", "Wheat Seed");
             Add("item.seed_herb", "Hạt Thảo Dược", "Herb Seed");
             Add("item.seed_fiber", "Hạt Sợi Bền", "Fiber Seed");
+            Add("item.seed_carrot", "Hạt Cà Rốt Bạc", "Carrot Seed");
+            Add("item.seed_strawberry", "Hạt Dâu Tây Ngọt", "Strawberry Seed");
+            Add("item.seed_pumpkin", "Hạt Bí Ngô Khổng Lồ", "Pumpkin Seed");
+            Add("item.seed_sunflower", "Hạt Hoa Hướng Dương", "Sunflower Seed");
 
-            Add("item.crop_wheat", "Lúa Mì Vàng", "Golden Wheat");
-            Add("item.crop_herb", "Thảo Dược Trăng", "Moon Herb");
-            Add("item.crop_fiber", "Sợi Bền Chắc", "Tough Fiber");
+            AddCropLocalization("crop_wheat", "Lúa Mì Vàng", "Golden Wheat");
+            AddCropLocalization("crop_herb", "Thảo Dược Trăng", "Moon Herb");
+            AddCropLocalization("crop_fiber", "Sợi Bền Chắc", "Tough Fiber");
+            AddCropLocalization("crop_carrot", "Cà Rốt Bạc", "Silver Carrot");
+            AddCropLocalization("crop_strawberry", "Dâu Tây Ngọt", "Sweet Strawberry");
+            AddCropLocalization("crop_pumpkin", "Bí Ngô Khổng Lồ", "Giant Pumpkin");
+            AddCropLocalization("crop_sunflower", "Hoa Hướng Dương Hoàng Kim", "Golden Sunflower");
+
+            Add("item.fert_speed", "Phân Bón Tăng Tốc", "Speed-Gro Fertilizer");
+            Add("item.fert_quality", "Phân Bón Phẩm Chất", "Quality Fertilizer");
 
             Add("item.fish_river", "Cá Hồi Sông", "River Trout");
             Add("item.fish_abyssal", "Lươn Vực Thẳm", "Abyssal Eel");
@@ -338,6 +408,8 @@ namespace AF.Shared.Localization
             Add("item.food_hearty_stew", "Súp Thịnh Soạn", "Hearty Stew");
             Add("item.food_iron_tonic", "Thuốc Tăng Lực Sắt", "Iron Tonic");
             Add("item.food_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
+            Add("item.food_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
+            Add("item.food_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
 
             Add("item.equip_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("item.equip_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
@@ -353,6 +425,8 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_hearty_stew", "Súp Thịnh Soạn", "Hearty Stew");
             Add("recipe.recipe_iron_tonic", "Thuốc Tăng Lực Sắt", "Iron Tonic");
             Add("recipe.recipe_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
+            Add("recipe.recipe_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
+            Add("recipe.recipe_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
             Add("recipe.recipe_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("recipe.recipe_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
             Add("recipe.recipe_sentinel_greatsword", "Đại Kiếm Vệ Binh", "Sentinel Greatsword");
@@ -388,6 +462,34 @@ namespace AF.Shared.Localization
             Add("struct.Chest", "Rương đồ", "Chest");
             Add("struct.Lantern", "Đèn lồng", "Lantern");
             Add("struct.Fence", "Hàng rào", "Fence");
+            Add("struct.Sprinkler", "Vòi tưới 3x3", "3x3 Sprinkler");
+            Add("struct.StonePath", "Đường đá lát", "Stone Path");
+            Add("struct.FlowerBed", "Bồn hoa cảnh", "Flower Bed");
+            Add("struct.GardenArch", "Cổng vòm vườn", "Garden Arch");
+            Add("struct.Fountain", "Đài phun nước", "Fountain");
+            Add("struct.BedCottage", "Chòi giường ngủ", "Farm Cottage Bed");
+            Add("struct.GloryMonument", "Đài Vinh Quang", "Glory Monument");
+        }
+
+        private static void RegisterSkins()
+        {
+            Add("skin.skin_classic_farmer", "Nông Dân Cổ Điển", "Classic Farmer");
+            Add("skin.skin_classic_farmer.desc", "Mũ rơm & áo xanh đồng quê quen thuộc.", "Straw hat & cozy countryside tunic.");
+            Add("skin.skin_spring_gardener", "Người Làm Vườn Mùa Xuân", "Spring Gardener");
+            Add("skin.skin_spring_gardener.desc", "Bộ áo xanh lá & mũ hoa cỏ tươi mát.", "Emerald tunic & leafy blossom cap.");
+            Add("skin.skin_royal_chef", "Bếp Trưởng Hoàng Gia", "Royal Chef");
+            Add("skin.skin_royal_chef.desc", "Áo trắng bếp trưởng & mũ đầu bếp cao sang.", "Crisp chef jacket & tall culinary toque.");
+            Add("skin.skin_golden_knight", "Kỵ Sĩ Ánh Kim", "Golden Knight");
+            Add("skin.skin_golden_knight.desc", "Giáp vàng rực rỡ & mũ vương miện thép.", "Burnished gold tunic & crowned helm.");
+            Add("skin.skin_master_homesteader", "Chủ Trang Trại Huyền Thoại", "Master Homesteader");
+            Add("skin.skin_master_homesteader.desc", "Trang phục tím hoàng gia & Vương miện Bậc Thầy Nông Trại.", "Royal plum attire & Master Homesteader Crown.");
+        }
+
+        private static void AddCropLocalization(string baseCropId, string viName, string enName)
+        {
+            Add("item." + baseCropId, viName, enName);
+            Add("item." + baseCropId + "_silver", viName + " (Bạc)", enName + " (Silver)");
+            Add("item." + baseCropId + "_gold", viName + " (Vàng)", enName + " (Gold)");
         }
 
         private static void RegisterPrompts()
@@ -409,6 +511,16 @@ namespace AF.Shared.Localization
             Add("prompt.portal_boss", "Vào Đấu Trường Boss", "Enter Boss Arena");
             Add("prompt.portal_homestead", "Trở về Căn Cứ", "Return to Homestead");
             Add("prompt.boss_altar", "Trụ Khiêu Chiến: Triệu hồi / Đổi Độ Khó ({0})", "Challenge Altar: Reset / Switch Mode ({0})");
+            Add("prompt.plot_plant_seed", "Gieo {0} (Ô #{1})", "Plant {0} (Plot #{1})");
+            Add("prompt.plot_fertilize", "Bón {0} ({1} - còn {2}s)", "Fertilize with {0} ({1} - {2}s left)");
+            Add("prompt.shipping_bin", "Mở Thùng Xuất Hàng", "Open Shipping Bin");
+            Add("prompt.farm_shop", "Mở Cửa Hàng Nông Trại", "Open Farm Shop");
+            Add("prompt.order_board", "Xem Bảng Đơn Hàng Làng", "Open Village Order Board");
+            Add("prompt.farm_bed", "Đi Ngủ — Sang Sáng Hôm Sau", "Sleep — Advance to Next Morning");
+            Add("prompt.glory_monument", "Đài Vinh Quang Trang Trại", "Farm Glory Monument");
+            Add("prompt.chop_tree", "Chặt Gỗ Thông ({0}/3)", "Chop Pine Tree ({0}/3)");
+            Add("prompt.break_rock", "Đập Đá Thô ({0}/3)", "Break Boulder ({0}/3)");
+            Add("prompt.resource_depleted", "Đang mọc lại ({0}s)", "Respawning ({0}s)");
         }
 
         private static void RegisterStatuses()
@@ -453,6 +565,21 @@ namespace AF.Shared.Localization
             Add("status.NETWORK_STOPPED", "Đã ngắt kết nối Co-op.", "Co-op network stopped.");
             Add("status.VISITING_HOMESTEAD", "Đang ghé thăm căn cứ của {0}.", "Visiting {0}'s homestead.");
             Add("status.RETURNED_HOME", "Đã trở về căn cứ của bạn.", "Returned to your homestead.");
+            Add("status.FERTILIZED", "Đã bón {0} cho ô đất #{1}!", "Applied {0} to plot #{1}!");
+            Add("status.HARVESTED_QUALITY", "Thu hoạch {0} x{1} [{2}] (+{3} XP Trồng trọt)!", "Harvested {0} x{1} [{2}] (+{3} Farming XP)!");
+            Add("status.SOLD_NOW", "Đã bán {0} x{1}, nhận +{2} Vàng!", "Sold {0} x{1} for +{2} Gold!");
+            Add("status.QUEUED_SHIPMENT", "Đã bỏ {0} x{1} vào Thùng Xuất Hàng (+{2} Vàng khi ngủ).", "Placed {0} x{1} in Shipping Bin (+{2} Gold on sleep).");
+            Add("status.BOUGHT_ITEM", "Đã mua {0} x{1} (-{2} Vàng).", "Purchased {0} x{1} (-{2} Gold).");
+            Add("status.ORDER_DELIVERED", "Hoàn thành Đơn Hàng Làng! Nhận +{0} Vàng và +{1} XP!", "Village Order Delivered! +{0} Gold & +{1} XP!");
+            Add("status.SLEPT_NEW_DAY", "Ngày {0}! Thu +{1} Vàng xuất hàng, {2} cây chín, {3} ô tưới tự động.", "Day {0}! Earned +{1}g shipped, {2} crops ripened, {3} auto-watered.");
+            Add("status.SKIN_UNLOCKED", "Đã mở khóa ngoại hình: {0}!", "Unlocked skin: {0}!");
+            Add("status.SKIN_EQUIPPED", "Đã mặc ngoại hình: {0}!", "Equipped skin: {0}!");
+            Add("status.FARM_ENDING_UNLOCKED", "CHÚC MỪNG! Đạt Ending \"Bậc Thầy Trang Trại\" & mở khóa Skin Huyền Thoại!", "CONGRATULATIONS! Reached \"Master Homesteader\" Ending & unlocked Legendary Skin!");
+            Add("status.SPRINKLER_WATERED", "Vòi tưới 3x3 đã tưới tự động {0} ô đất!", "3x3 Sprinkler auto-watered {0} plot(s)!");
+            Add("status.GATHERED_RESOURCE", "Thu được {0} x{1}!", "Gathered {0} x{1}!");
+            Add("status.DEV_KIT_FARM_RICH", "[Admin] Đã cấp +5,000 Vàng, đủ 7 loại hạt giống, phân bón & gỗ/đá!", "[Admin] Granted +5,000 Gold, all 7 seeds, fertilizers & wood/stone!");
+            Add("status.DEV_KIT_FARM_RIPEN", "[Admin] Toàn bộ cây đang trồng đã chín tới — sẵn sàng thu hoạch!", "[Admin] All planted crops are now ripe and ready to harvest!");
+            Add("status.DEV_KIT_FARM_MILESTONES", "[Admin] Đã mở 3 Cột Mốc + cấp đủ nguyên liệu & Vàng để xây Đài Vinh Quang!", "[Admin] Unlocked 3 Milestones + granted Glory Monument materials & Gold!");
         }
 
         private static void RegisterErrors()
@@ -535,6 +662,18 @@ namespace AF.Shared.Localization
             Add("err.TRADE_NOT_LOCKED", "Cả hai người chơi phải khóa đề nghị trước khi xác nhận.", "Both players must lock their offers before confirming.");
             Add("err.TRADE_ASSET_VALIDATION_FAILED", "Tài sản giao dịch không còn hợp lệ; trạng thái khóa đã được đặt lại.", "Trade asset validation failed; locks have been reset.");
             Add("err.TRADE_ALREADY_FINALIZED", "Giao dịch đã hoàn tất hoặc đã hủy không thể hủy lại.", "Completed or cancelled trade cannot be cancelled.");
+
+            // Milestone 6: Chill Farm Errors
+            Add("err.INVALID_FERTILIZER", "Loại phân bón không hợp lệ.", "Invalid fertilizer item.");
+            Add("err.PLOT_ALREADY_FERTILIZED", "Ô đất này đã được bón phân trong vụ này.", "This plot is already fertilized for the current crop.");
+            Add("err.ITEM_NOT_BUYABLE", "Vật phẩm này không bán trong cửa hàng.", "This item is not sold in the Farm Shop.");
+            Add("err.ITEM_NOT_SELLABLE", "Vật phẩm này không thể bán lấy vàng.", "This item cannot be sold.");
+            Add("err.ORDER_NOT_FOUND", "Không tìm thấy đơn hàng làng cho ngày hôm nay.", "Village order not found for today.");
+            Add("err.ORDER_ALREADY_COMPLETED", "Đơn hàng này đã được giao trong ngày hôm nay.", "This village order was already completed today.");
+            Add("err.SKIN_NOT_FOUND", "Không tìm thấy bộ ngoại hình này.", "Cosmetic skin not found.");
+            Add("err.SKIN_ALREADY_UNLOCKED", "Bạn đã mở khóa ngoại hình này rồi.", "You have already unlocked this skin.");
+            Add("err.SKIN_LOCKED", "Bạn chưa mở khóa ngoại hình này.", "You have not unlocked this skin yet.");
+            Add("err.SKIN_REQUIRES_ENDING", "Cần hoàn thành Ending \"Bậc Thầy Trang Trại\" để mở khóa ngoại hình này.", "Complete the \"Master Homesteader\" Ending to unlock this skin.");
         }
     }
 }

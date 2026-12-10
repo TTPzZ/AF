@@ -60,6 +60,7 @@ namespace AF.Backend.Services
 
             var homestead = await _db.Homesteads
                 .Include(h => h.OwnerPlayer)
+                .ThenInclude(p => p.Professions)
                 .Include(h => h.Plots)
                 .Include(h => h.Structures)
                 .AsNoTracking()
@@ -111,6 +112,10 @@ namespace AF.Backend.Services
             await tx.CommitAsync(ct);
 
             await _db.Entry(homestead).Reference(h => h.OwnerPlayer).LoadAsync(ct);
+            if (homestead.OwnerPlayer != null)
+            {
+                await _db.Entry(homestead.OwnerPlayer).Collection(p => p.Professions).LoadAsync(ct);
+            }
             await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
             await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
 
@@ -118,6 +123,599 @@ namespace AF.Backend.Services
             await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
             await TrySetCachedHomesteadAsync(dto);
             return ServiceResult<HomesteadDto>.Ok(dto);
+        }
+
+        public async Task<ServiceResult<HomesteadDto>> FertilizeAsync(Guid ownerPlayerId, FertilizePlotRequest req, CancellationToken ct)
+        {
+            const int maxPlotCount = HomesteadGridMath.GridWidth * HomesteadGridMath.GridHeight;
+            if (req == null || req.PlotIndex < 0 || req.PlotIndex >= maxPlotCount)
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_PLOT", "Invalid plot index.");
+            }
+
+            if (string.IsNullOrWhiteSpace(req.FertilizerId) ||
+                !GameCatalog.Items.TryGetValue(req.FertilizerId, out var fertDef) ||
+                fertDef.Category != ItemCategory.Fertilizer)
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_FERTILIZER", "Invalid fertilizer item.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var homestead = await _db.Homesteads
+                .FromSqlInterpolated($"SELECT * FROM \"Homesteads\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (homestead == null)
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status404NotFound, "HOMESTEAD_NOT_FOUND", "Homestead not found.");
+            }
+
+            var plot = await _db.HomesteadPlots
+                .FromSqlInterpolated($"SELECT * FROM \"HomesteadPlots\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} AND \"PlotIndex\" = {req.PlotIndex} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (plot == null)
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_PLOT", "Plot not found.");
+            }
+
+            if (string.IsNullOrEmpty(plot.CropId) || !plot.PlantedAtUtc.HasValue)
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status409Conflict, "PLOT_EMPTY", "Cannot fertilize an empty plot.");
+            }
+
+            if (!string.IsNullOrEmpty(plot.FertilizerId))
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status409Conflict, "PLOT_ALREADY_FERTILIZED", "Plot is already fertilized.");
+            }
+
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+
+            if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, req.FertilizerId, 1))
+            {
+                return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"No {req.FertilizerId} in inventory.");
+            }
+
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            plot.FertilizerId = req.FertilizerId;
+            if (req.FertilizerId == "fert_speed")
+            {
+                var plantedAt = DateTimeUtcHelper.EnsureUtc(plot.PlantedAtUtc.Value);
+                double elapsed = Math.Max(0.0, (now - plantedAt).TotalSeconds);
+                double remaining = Math.Max(0.0, plot.GrowthSeconds - elapsed);
+                if (remaining > 0)
+                {
+                    plot.GrowthSeconds = Math.Max(1, (int)Math.Ceiling(elapsed + remaining * 0.65));
+                }
+            }
+
+            var farmingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+            if (farmingProf != null)
+            {
+                DbInventoryHelper.AddProfessionXp(farmingProf, 5);
+            }
+
+            homestead.UpdatedAtUtc = now;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+            homestead.OwnerPlayer = player;
+            var dto = MapHomestead(homestead);
+            await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
+            await TrySetCachedHomesteadAsync(dto);
+            return ServiceResult<HomesteadDto>.Ok(dto);
+        }
+
+        public async Task<ServiceResult<FarmActionResponseDto>> SellItemAsync(Guid ownerPlayerId, FarmSellRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.ItemId) || !GameCatalog.Items.TryGetValue(req.ItemId, out var def))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_ITEM", "Valid itemId is required.");
+            }
+
+            if (req.Quantity <= 0 || req.Quantity > 10_000)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_QUANTITY", "Quantity must be between 1 and 10000.");
+            }
+
+            if (def.SellPrice <= 0)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "ITEM_NOT_SELLABLE", "This item cannot be sold.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var homestead = await _db.Homesteads
+                .FromSqlInterpolated($"SELECT * FROM \"Homesteads\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (homestead == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "HOMESTEAD_NOT_FOUND", "Homestead not found.");
+            }
+
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+
+            if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, req.ItemId, req.Quantity))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_ITEMS", $"Insufficient {req.ItemId} to sell.");
+            }
+
+            long earned = FarmMath.ComputeSellValue(req.ItemId, req.Quantity);
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            long goldDelta = 0;
+            string msgKey;
+
+            if (req.Immediate)
+            {
+                if (long.MaxValue - player.Gold < earned)
+                {
+                    return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "GOLD_OVERFLOW", "Gold balance would exceed maximum limit.");
+                }
+                player.Gold += earned;
+                goldDelta = earned;
+                var progress = DeserializeFarmProgress(homestead.FarmProgressJson);
+                progress.TotalFarmGoldEarned += earned;
+                homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                msgKey = "status.SOLD_NOW";
+            }
+            else
+            {
+                var pending = DeserializePendingShipment(homestead.PendingShipmentJson);
+                var existing = pending.FirstOrDefault(p => p.ItemId == req.ItemId);
+                if (existing != null)
+                {
+                    existing.Quantity += req.Quantity;
+                    existing.TotalGold += earned;
+                }
+                else
+                {
+                    pending.Add(new PendingShipmentItemDto
+                    {
+                        ItemId = req.ItemId,
+                        Quantity = req.Quantity,
+                        TotalGold = earned
+                    });
+                }
+                homestead.PendingShipmentJson = JsonSerializer.Serialize(pending, BackendJsonOptions.Default);
+                msgKey = "status.QUEUED_SHIPMENT";
+            }
+
+            homestead.UpdatedAtUtc = now;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            homestead.OwnerPlayer = player;
+            var hsDto = MapHomestead(homestead);
+            await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
+            await TrySetCachedHomesteadAsync(hsDto);
+
+            return ServiceResult<FarmActionResponseDto>.Ok(new FarmActionResponseDto
+            {
+                GoldDelta = goldDelta,
+                MessageKey = msgKey,
+                Homestead = hsDto,
+                Profile = AuthAndPlayerService.MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<FarmActionResponseDto>> BuyShopItemAsync(Guid ownerPlayerId, FarmShopBuyRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.ItemId) || !GameCatalog.Items.TryGetValue(req.ItemId, out var def))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_ITEM", "Valid itemId is required.");
+            }
+
+            if (req.Quantity <= 0 || req.Quantity > 1000)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_QUANTITY", "Quantity must be between 1 and 1000.");
+            }
+
+            if (def.BuyPrice <= 0)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "ITEM_NOT_BUYABLE", "This item is not sold in the Farm Shop.");
+            }
+
+            long totalCost = (long)def.BuyPrice * req.Quantity;
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var homestead = await _db.Homesteads
+                .FromSqlInterpolated($"SELECT * FROM \"Homesteads\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (homestead == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "HOMESTEAD_NOT_FOUND", "Homestead not found.");
+            }
+
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            if (player.Gold < totalCost)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_GOLD", "Insufficient gold.");
+            }
+
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+
+            if (!DbInventoryHelper.CanAddItem(player.InventoryStacks, req.ItemId, req.Quantity))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "INVENTORY_OVERFLOW", "Inventory stack quantity would exceed maximum limit.");
+            }
+
+            player.Gold -= totalCost;
+            DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, req.ItemId, req.Quantity);
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            homestead.UpdatedAtUtc = now;
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            homestead.OwnerPlayer = player;
+            var hsDto = MapHomestead(homestead);
+            return ServiceResult<FarmActionResponseDto>.Ok(new FarmActionResponseDto
+            {
+                GoldDelta = -totalCost,
+                MessageKey = "status.BOUGHT_ITEM",
+                Homestead = hsDto,
+                Profile = AuthAndPlayerService.MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<FarmActionResponseDto>> CompleteOrderAsync(Guid ownerPlayerId, CompleteOrderRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.OrderId))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status400BadRequest, "ORDER_NOT_FOUND", "Valid orderId is required.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var homestead = await _db.Homesteads
+                .FromSqlInterpolated($"SELECT * FROM \"Homesteads\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (homestead == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "HOMESTEAD_NOT_FOUND", "Homestead not found.");
+            }
+
+            var farmDay = Math.Max(1, homestead.FarmDay);
+            var dailyOrders = FarmMath.GenerateDailyOrders(ownerPlayerId, farmDay);
+            var targetOrder = dailyOrders.FirstOrDefault(o => string.Equals(o.OrderId, req.OrderId, StringComparison.Ordinal));
+            if (targetOrder == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "ORDER_NOT_FOUND", "Village order not found for today.");
+            }
+
+            var progress = DeserializeFarmProgress(homestead.FarmProgressJson);
+            if (progress.CompletedOrderIdsToday.Contains(targetOrder.OrderId))
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "ORDER_ALREADY_COMPLETED", "Order already completed today.");
+            }
+
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+
+            foreach (var r in targetOrder.Requirements)
+            {
+                if (!DbInventoryHelper.TryConsumeItemOrQualityVariant(player.InventoryStacks, r.ItemId, r.Quantity))
+                {
+                    return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_ITEMS", $"Insufficient {r.ItemId} for village order.");
+                }
+            }
+
+            if (long.MaxValue - player.Gold < targetOrder.GoldReward)
+            {
+                return ServiceResult<FarmActionResponseDto>.Fail(StatusCodes.Status409Conflict, "GOLD_OVERFLOW", "Gold balance would exceed maximum limit.");
+            }
+
+            player.Gold += targetOrder.GoldReward;
+            var farmingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+            if (farmingProf != null)
+            {
+                DbInventoryHelper.AddProfessionXp(farmingProf, targetOrder.XpReward);
+            }
+
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            progress.CompletedOrdersCount += 1;
+            progress.CompletedOrderIdsToday.Add(targetOrder.OrderId);
+            progress.TotalFarmGoldEarned += targetOrder.GoldReward;
+
+            int farmingLv = farmingProf?.Level ?? 1;
+            int totalLife = player.Professions.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level);
+            bool hasMonument = homestead.Structures.Any(s => s.StructureType == HomesteadStructureType.GloryMonument);
+            FarmMath.EvaluateMilestones(progress, farmingLv, totalLife, hasMonument, now);
+            if (progress.FarmEndingCompleted)
+            {
+                EnsureSkinUnlocked(player, "skin_master_homesteader");
+            }
+
+            homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+            homestead.UpdatedAtUtc = now;
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            homestead.OwnerPlayer = player;
+            var hsDto = MapHomestead(homestead);
+            await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
+            await TrySetCachedHomesteadAsync(hsDto);
+
+            return ServiceResult<FarmActionResponseDto>.Ok(new FarmActionResponseDto
+            {
+                GoldDelta = targetOrder.GoldReward,
+                MessageKey = "status.ORDER_DELIVERED",
+                Homestead = hsDto,
+                Profile = AuthAndPlayerService.MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<SleepDayResponseDto>> SleepDayAsync(Guid ownerPlayerId, CancellationToken ct)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var homestead = await _db.Homesteads
+                .FromSqlInterpolated($"SELECT * FROM \"Homesteads\" WHERE \"OwnerPlayerId\" = {ownerPlayerId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (homestead == null)
+            {
+                return ServiceResult<SleepDayResponseDto>.Fail(StatusCodes.Status404NotFound, "HOMESTEAD_NOT_FOUND", "Homestead not found.");
+            }
+
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<SleepDayResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            homestead.FarmDay = Math.Max(1, homestead.FarmDay) + 1;
+
+            var pending = DeserializePendingShipment(homestead.PendingShipmentJson);
+            long shipmentGold = pending.Sum(p => p.TotalGold);
+            if (shipmentGold > 0)
+            {
+                if (long.MaxValue - player.Gold < shipmentGold)
+                {
+                    return ServiceResult<SleepDayResponseDto>.Fail(StatusCodes.Status409Conflict, "GOLD_OVERFLOW", "Gold balance would exceed maximum limit.");
+                }
+                player.Gold += shipmentGold;
+            }
+            homestead.PendingShipmentJson = "[]";
+
+            int ripenedCount = 0;
+            foreach (var plot in homestead.Plots)
+            {
+                if (!string.IsNullOrEmpty(plot.CropId) && plot.PlantedAtUtc.HasValue)
+                {
+                    var planted = DateTimeUtcHelper.EnsureUtc(plot.PlantedAtUtc.Value);
+                    bool wasReady = now >= planted.AddSeconds(plot.GrowthSeconds);
+                    plot.PlantedAtUtc = planted.AddSeconds(-FarmMath.OvernightGrowthBonusSeconds);
+                    if (!wasReady && now >= plot.PlantedAtUtc.Value.AddSeconds(plot.GrowthSeconds))
+                    {
+                        ripenedCount++;
+                    }
+                }
+            }
+
+            int autoWateredCount = ApplySprinklersToPlots(homestead.Structures, homestead.Plots, now, onlySingleSprinkler: null);
+
+            var progress = DeserializeFarmProgress(homestead.FarmProgressJson);
+            progress.TotalFarmGoldEarned += shipmentGold;
+            progress.CompletedOrderIdsToday.Clear();
+            int farmingLv = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming)?.Level ?? 1;
+            int totalLife = player.Professions.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level);
+            bool hasMonument = homestead.Structures.Any(s => s.StructureType == HomesteadStructureType.GloryMonument);
+            FarmMath.EvaluateMilestones(progress, farmingLv, totalLife, hasMonument, now);
+            homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+            homestead.UpdatedAtUtc = now;
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            homestead.OwnerPlayer = player;
+            var hsDto = MapHomestead(homestead);
+            await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
+            await TrySetCachedHomesteadAsync(hsDto);
+
+            return ServiceResult<SleepDayResponseDto>.Ok(new SleepDayResponseDto
+            {
+                NewFarmDay = homestead.FarmDay,
+                ShipmentGoldEarned = shipmentGold,
+                CropsRipenedCount = ripenedCount,
+                PlotsAutoWateredCount = autoWateredCount,
+                Homestead = hsDto,
+                Profile = AuthAndPlayerService.MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<PlayerProfileDto>> UnlockSkinAsync(Guid ownerPlayerId, UnlockSkinRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.SkinId) || !GameCatalog.Skins.TryGetValue(req.SkinId, out var skinDef))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "SKIN_NOT_FOUND", "Cosmetic skin not found.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            var unlocked = AuthAndPlayerService.DeserializeUnlockedSkins(player.UnlockedSkinsJson);
+            if (unlocked.Contains(skinDef.Id))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "SKIN_ALREADY_UNLOCKED", "Skin already unlocked.");
+            }
+
+            if (skinDef.RequiresFarmEnding)
+            {
+                var homestead = await _db.Homesteads.AsNoTracking().FirstOrDefaultAsync(h => h.OwnerPlayerId == ownerPlayerId, ct);
+                var progress = DeserializeFarmProgress(homestead?.FarmProgressJson);
+                if (!progress.FarmEndingCompleted)
+                {
+                    return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "SKIN_REQUIRES_ENDING", "Complete the Farm Ending to unlock this skin.");
+                }
+            }
+
+            if (skinDef.BuyPrice > 0)
+            {
+                if (player.Gold < skinDef.BuyPrice)
+                {
+                    return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_GOLD", "Insufficient gold.");
+                }
+                player.Gold -= skinDef.BuyPrice;
+            }
+
+            EnsureSkinUnlocked(player, skinDef.Id);
+            player.EquippedSkinId = skinDef.Id;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PlayerProfileDto>.Ok(AuthAndPlayerService.MapProfile(player, DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime)));
+        }
+
+        public async Task<ServiceResult<PlayerProfileDto>> EquipSkinAsync(Guid ownerPlayerId, EquipSkinRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.SkinId) || !GameCatalog.Skins.ContainsKey(req.SkinId))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "SKIN_NOT_FOUND", "Cosmetic skin not found.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            var unlocked = AuthAndPlayerService.DeserializeUnlockedSkins(player.UnlockedSkinsJson);
+            if (!unlocked.Contains(req.SkinId))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "SKIN_LOCKED", "You have not unlocked this skin yet.");
+            }
+
+            player.EquippedSkinId = req.SkinId;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PlayerProfileDto>.Ok(AuthAndPlayerService.MapProfile(player, DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime)));
+        }
+
+        public static List<PendingShipmentItemDto> DeserializePendingShipment(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new List<PendingShipmentItemDto>();
+            try
+            {
+                return JsonSerializer.Deserialize<List<PendingShipmentItemDto>>(json, BackendJsonOptions.Default) ?? new List<PendingShipmentItemDto>();
+            }
+            catch
+            {
+                return new List<PendingShipmentItemDto>();
+            }
+        }
+
+        public static FarmProgressDto DeserializeFarmProgress(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new FarmProgressDto();
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<FarmProgressDto>(json, BackendJsonOptions.Default) ?? new FarmProgressDto();
+                parsed.HarvestedBaseCropIds ??= new List<string>();
+                parsed.CompletedOrderIdsToday ??= new List<string>();
+                parsed.DailyOrders ??= new List<VillageOrderDto>();
+                return parsed;
+            }
+            catch
+            {
+                return new FarmProgressDto();
+            }
+        }
+
+        public static void EnsureSkinUnlocked(PlayerEntity player, string skinId)
+        {
+            if (player == null || string.IsNullOrWhiteSpace(skinId)) return;
+            var unlocked = AuthAndPlayerService.DeserializeUnlockedSkins(player.UnlockedSkinsJson);
+            if (!unlocked.Contains(skinId))
+            {
+                unlocked.Add(skinId);
+                player.UnlockedSkinsJson = JsonSerializer.Serialize(unlocked, BackendJsonOptions.Default);
+            }
+        }
+
+        private static int ApplySprinklersToPlots(
+            ICollection<HomesteadStructureEntity> structures,
+            ICollection<HomesteadPlotEntity> plots,
+            DateTime now,
+            HomesteadStructureEntity onlySingleSprinkler)
+        {
+            var sprinklers = onlySingleSprinkler != null
+                ? new List<HomesteadStructureEntity> { onlySingleSprinkler }
+                : structures.Where(s => s.StructureType == HomesteadStructureType.Sprinkler).ToList();
+
+            if (sprinklers.Count == 0) return 0;
+
+            int watered = 0;
+            foreach (var farmStruct in structures.Where(s => s.StructureType == HomesteadStructureType.FarmPlot && s.LinkedPlotIndex.HasValue))
+            {
+                bool inRange = sprinklers.Any(sp => FarmMath.IsWithinSprinklerRange(sp.GridX, sp.GridY, farmStruct.GridX, farmStruct.GridY));
+                if (!inRange) continue;
+
+                var plot = plots.FirstOrDefault(p => p.PlotIndex == farmStruct.LinkedPlotIndex.Value);
+                if (plot == null || string.IsNullOrEmpty(plot.CropId) || !plot.PlantedAtUtc.HasValue || plot.IsWatered)
+                {
+                    continue;
+                }
+
+                var planted = DateTimeUtcHelper.EnsureUtc(plot.PlantedAtUtc.Value);
+                double elapsed = Math.Max(0.0, (now - planted).TotalSeconds);
+                double remaining = Math.Max(0.0, plot.GrowthSeconds - elapsed);
+                plot.GrowthSeconds = remaining > 0
+                    ? Math.Max(1, (int)Math.Ceiling(elapsed + remaining / 2.0))
+                    : plot.GrowthSeconds;
+                plot.IsWatered = true;
+                watered++;
+            }
+
+            return watered;
         }
 
         public async Task<ServiceResult<HomesteadDto>> PlaceStructureAsync(Guid ownerPlayerId, PlaceStructureRequest req, CancellationToken ct)
@@ -157,10 +755,20 @@ namespace AF.Backend.Services
             }
 
             await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+
+            if (def.GoldCost > 0)
+            {
+                if (player.Gold < def.GoldCost)
+                {
+                    return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_GOLD", $"Insufficient gold ({def.GoldCost} required).");
+                }
+                player.Gold -= def.GoldCost;
+            }
 
             foreach (var cost in def.BuildCosts)
             {
-                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, cost.ItemId, cost.Quantity))
+                if (!DbInventoryHelper.TryConsumeItemOrQualityVariant(player.InventoryStacks, cost.ItemId, cost.Quantity))
                 {
                     return ServiceResult<HomesteadDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {cost.ItemId} to build {req.StructureType}.");
                 }
@@ -218,6 +826,24 @@ namespace AF.Backend.Services
             homestead.Structures.Add(structure);
             _db.HomesteadStructures.Add(structure);
             homestead.UpdatedAtUtc = now;
+
+            if (req.StructureType == HomesteadStructureType.Sprinkler)
+            {
+                ApplySprinklersToPlots(homestead.Structures, homestead.Plots, now, onlySingleSprinkler: structure);
+            }
+
+            if (req.StructureType == HomesteadStructureType.GloryMonument)
+            {
+                var progress = DeserializeFarmProgress(homestead.FarmProgressJson);
+                int farmingLv = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming)?.Level ?? 1;
+                int totalLife = player.Professions.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level);
+                FarmMath.EvaluateMilestones(progress, farmingLv, totalLife, hasGloryMonument: true, now);
+                if (progress.FarmEndingCompleted)
+                {
+                    EnsureSkinUnlocked(player, "skin_master_homesteader");
+                }
+                homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -426,13 +1052,23 @@ namespace AF.Backend.Services
             plot.GrowthSeconds = crop.GrowthSeconds;
             plot.IsWatered = false;
             plot.StealCount = 0;
+            plot.FertilizerId = null;
+
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            var farmPlotStruct = homestead.Structures.FirstOrDefault(s => s.StructureType == HomesteadStructureType.FarmPlot && s.LinkedPlotIndex == plot.PlotIndex);
+            if (farmPlotStruct != null && homestead.Structures.Any(s => s.StructureType == HomesteadStructureType.Sprinkler && FarmMath.IsWithinSprinklerRange(s.GridX, s.GridY, farmPlotStruct.GridX, farmPlotStruct.GridY)))
+            {
+                plot.GrowthSeconds = Math.Max(1, (int)Math.Ceiling(plot.GrowthSeconds / 2.0));
+                plot.IsWatered = true;
+            }
+
             homestead.UpdatedAtUtc = now;
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
             await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
-            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
             homestead.OwnerPlayer = player;
             var dto = MapHomestead(homestead);
             await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
@@ -584,33 +1220,60 @@ namespace AF.Backend.Services
             var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
             await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
             await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
 
-            DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, crop.CropItemId, crop.HarvestYield);
+            var farmingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+            int farmingLevel = farmingProf?.Level ?? 1;
+            var quality = FarmMath.ComputeQualityTier(farmingLevel, plot.FertilizerId, Random.Shared.NextDouble());
+            string awardedCropId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
+
+            DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, awardedCropId, crop.HarvestYield);
             if (crop.BonusSeedChance > 0)
             {
                 DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, crop.SeedItemId, crop.BonusSeedChance);
             }
 
-            var farmingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
             if (farmingProf != null)
             {
                 DbInventoryHelper.AddProfessionXp(farmingProf, 20);
             }
+
+            var progress = DeserializeFarmProgress(homestead.FarmProgressJson);
+            if (!progress.HarvestedBaseCropIds.Contains(crop.CropItemId))
+            {
+                progress.HarvestedBaseCropIds.Add(crop.CropItemId);
+            }
+            if (quality == CropQuality.Gold)
+            {
+                progress.GoldenCropsHarvested++;
+            }
+            int updatedFarmingLv = farmingProf?.Level ?? farmingLevel;
+            int totalLife = player.Professions.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level);
+            bool hasMonument = homestead.Structures.Any(s => s.StructureType == HomesteadStructureType.GloryMonument);
+            FarmMath.EvaluateMilestones(progress, updatedFarmingLv, totalLife, hasMonument, now);
+            if (progress.FarmEndingCompleted)
+            {
+                EnsureSkinUnlocked(player, "skin_master_homesteader");
+            }
+            homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
 
             plot.CropId = null;
             plot.PlantedAtUtc = null;
             plot.GrowthSeconds = 0;
             plot.IsWatered = false;
             plot.StealCount = 0;
+            plot.FertilizerId = null;
             homestead.UpdatedAtUtc = now;
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
             await _db.Entry(homestead).Collection(h => h.Plots).LoadAsync(ct);
-            await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
             homestead.OwnerPlayer = player;
             var dto = MapHomestead(homestead);
+            dto.LastHarvestedItemId = awardedCropId;
+            dto.LastHarvestedQuantity = crop.HarvestYield;
+            dto.LastHarvestedQuality = quality;
             await TryInvalidateHomesteadCacheAsync(ownerPlayerId);
             await TrySetCachedHomesteadAsync(dto);
 
@@ -827,6 +1490,19 @@ namespace AF.Backend.Services
 
         private static HomesteadDto MapHomestead(HomesteadEntity h)
         {
+            int farmDay = Math.Max(1, h.FarmDay);
+            var progress = DeserializeFarmProgress(h.FarmProgressJson);
+            progress.DailyOrders = FarmMath.GenerateDailyOrders(h.OwnerPlayerId, farmDay);
+            for (int i = 0; i < progress.DailyOrders.Count; i++)
+            {
+                progress.DailyOrders[i].IsCompleted = progress.CompletedOrderIdsToday.Contains(progress.DailyOrders[i].OrderId);
+            }
+
+            int farmingLv = h.OwnerPlayer?.Professions?.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming)?.Level ?? 1;
+            int totalLife = h.OwnerPlayer?.Professions?.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level) ?? 5;
+            bool hasMonument = h.Structures.Any(s => s.StructureType == HomesteadStructureType.GloryMonument);
+            FarmMath.EvaluateMilestones(progress, farmingLv, totalLife, hasMonument, DateTimeUtcHelper.EnsureUtc(h.UpdatedAtUtc));
+
             return new HomesteadDto
             {
                 OwnerPlayerId = h.OwnerPlayerId,
@@ -838,6 +1514,9 @@ namespace AF.Backend.Services
                 GridWidth = HomesteadGridMath.GridWidth,
                 GridHeight = HomesteadGridMath.GridHeight,
                 UpdatedAtUtc = DateTimeUtcHelper.EnsureUtc(h.UpdatedAtUtc),
+                FarmDay = farmDay,
+                PendingShipment = DeserializePendingShipment(h.PendingShipmentJson),
+                FarmProgress = progress,
                 Plots = h.Plots
                     .OrderBy(p => p.PlotIndex)
                     .Select(p => new HomesteadPlotDto
@@ -848,6 +1527,7 @@ namespace AF.Backend.Services
                         GrowthSeconds = p.GrowthSeconds,
                         IsWatered = p.IsWatered,
                         StealCount = p.StealCount,
+                        FertilizerId = p.FertilizerId,
                         ReadyAtUtc = p.PlantedAtUtc.HasValue
                             ? DateTimeUtcHelper.EnsureUtc(p.PlantedAtUtc.Value).AddSeconds(p.GrowthSeconds)
                             : null

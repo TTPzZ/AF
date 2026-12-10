@@ -97,5 +97,54 @@ namespace AF.Backend.Controllers
             var result = await _service.StealAsync(User.GetPlayerId(), ownerPlayerId, req?.PlotIndex ?? -1, ct);
             return result.ToActionResult(Request);
         }
+
+        [HttpPost("me/fertilize")]
+        public async Task<IActionResult> Fertilize([FromBody] FertilizePlotRequest req, CancellationToken ct)
+        {
+            var result = await _service.FertilizeAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/sell")]
+        public async Task<IActionResult> Sell([FromBody] FarmSellRequest req, CancellationToken ct)
+        {
+            var result = await _service.SellItemAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/shop/buy")]
+        public async Task<IActionResult> BuyShopItem([FromBody] FarmShopBuyRequest req, CancellationToken ct)
+        {
+            var result = await _service.BuyShopItemAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/orders/complete")]
+        public async Task<IActionResult> CompleteOrder([FromBody] CompleteOrderRequest req, CancellationToken ct)
+        {
+            var result = await _service.CompleteOrderAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/sleep")]
+        public async Task<IActionResult> SleepDay(CancellationToken ct)
+        {
+            var result = await _service.SleepDayAsync(User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/skins/unlock")]
+        public async Task<IActionResult> UnlockSkin([FromBody] UnlockSkinRequest req, CancellationToken ct)
+        {
+            var result = await _service.UnlockSkinAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/skins/equip")]
+        public async Task<IActionResult> EquipSkin([FromBody] EquipSkinRequest req, CancellationToken ct)
+        {
+            var result = await _service.EquipSkinAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
     }
 }

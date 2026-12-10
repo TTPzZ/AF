@@ -95,6 +95,10 @@ namespace AF.Client.Combat
             {
                 gameObject.AddComponent<DiegeticCombatRing>();
             }
+            if (GetComponent<AF.Client.Visuals.PlayerCosmeticController>() == null)
+            {
+                gameObject.AddComponent<AF.Client.Visuals.PlayerCosmeticController>();
+            }
             CacheBodyRenderers();
             RefreshStatsFromSession(resetVitals: true);
             BindInputActions();
@@ -171,7 +175,7 @@ namespace AF.Client.Combat
                     _baseSwordScale = r.transform.localScale;
                     continue;
                 }
-                if (n == "Shield" || n == "WeaponSocket")
+                if (n == "Shield" || n == "WeaponSocket" || n == "CosmeticHat")
                 {
                     continue;
                 }
@@ -390,6 +394,7 @@ namespace AF.Client.Combat
         private bool IsModalBlockingInput()
         {
             if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return true;
+            if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return true;
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;

@@ -12,6 +12,8 @@ namespace AF.Backend.Data
         public string DisplayName { get; set; } = string.Empty;
         public long Gold { get; set; }
         public string ActiveBuffJson { get; set; }
+        public string EquippedSkinId { get; set; } = "skin_classic_farmer";
+        public string UnlockedSkinsJson { get; set; } = "[\"skin_classic_farmer\"]";
 
         public List<PlayerProfessionEntity> Professions { get; set; } = new();
         public List<InventoryStackEntity> InventoryStacks { get; set; } = new();
@@ -90,6 +92,9 @@ namespace AF.Backend.Data
         public int StealQuotaPerVisitor { get; set; } = 2;
         public int StealCooldownSeconds { get; set; } = 300;
         public DateTime UpdatedAtUtc { get; set; }
+        public int FarmDay { get; set; } = 1;
+        public string PendingShipmentJson { get; set; } = "[]";
+        public string FarmProgressJson { get; set; } = "{}";
 
         public PlayerEntity OwnerPlayer { get; set; }
         public List<HomesteadPlotEntity> Plots { get; set; } = new();
@@ -120,6 +125,7 @@ namespace AF.Backend.Data
         public int GrowthSeconds { get; set; }
         public bool IsWatered { get; set; }
         public int StealCount { get; set; }
+        public string FertilizerId { get; set; }
 
         public HomesteadEntity Homestead { get; set; }
     }

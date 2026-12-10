@@ -386,4 +386,226 @@ namespace AF.Shared.Math
             return System.Math.Min(0.65f, 0.08f + System.Math.Max(0, miningLevel - 1) * 0.03f);
         }
     }
+
+    public static class FarmMath
+    {
+        public const int OvernightGrowthBonusSeconds = 120;
+        public const int RequiredOrdersForEnding = 5;
+        public const int RequiredFarmingLevelForEnding = 3;
+        public const int RequiredTotalLifeLevelsForEnding = 8;
+
+        public static readonly string[] AllBaseCropIds =
+        {
+            "crop_wheat",
+            "crop_herb",
+            "crop_fiber",
+            "crop_carrot",
+            "crop_strawberry",
+            "crop_pumpkin",
+            "crop_sunflower"
+        };
+
+        public static readonly string[] AllSeedIds =
+        {
+            "seed_wheat",
+            "seed_herb",
+            "seed_fiber",
+            "seed_carrot",
+            "seed_strawberry",
+            "seed_pumpkin",
+            "seed_sunflower"
+        };
+
+        public static readonly string[] AllFertilizerIds =
+        {
+            "fert_speed",
+            "fert_quality"
+        };
+
+        public static CropQuality ComputeQualityTier(int farmingLevel, string fertilizerId, double roll01)
+        {
+            double roll = double.IsNaN(roll01) || double.IsInfinity(roll01)
+                ? 1.0
+                : System.Math.Max(0.0, System.Math.Min(1.0, roll01));
+            int lvl = System.Math.Max(1, farmingLevel);
+
+            double goldChance = System.Math.Min(0.60, 0.04 + (lvl - 1) * 0.015 + (fertilizerId == "fert_quality" ? 0.15 : 0.0));
+            double silverChance = System.Math.Min(0.38, 0.12 + (lvl - 1) * 0.025 + (fertilizerId == "fert_quality" ? 0.25 : 0.0));
+
+            if (roll < goldChance)
+            {
+                return CropQuality.Gold;
+            }
+            if (roll < goldChance + silverChance)
+            {
+                return CropQuality.Silver;
+            }
+            return CropQuality.Normal;
+        }
+
+        public static string GetCropItemIdForQuality(string baseCropId, CropQuality quality)
+        {
+            string normalized = GetBaseCropItemId(baseCropId);
+            if (string.IsNullOrEmpty(normalized)) return string.Empty;
+            switch (quality)
+            {
+                case CropQuality.Silver: return normalized + "_silver";
+                case CropQuality.Gold: return normalized + "_gold";
+                default: return normalized;
+            }
+        }
+
+        public static string GetBaseCropItemId(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return string.Empty;
+            if (GameCatalog.Items.TryGetValue(itemId, out var def) && !string.IsNullOrEmpty(def.BaseCropItemId))
+            {
+                return def.BaseCropItemId;
+            }
+            if (itemId.EndsWith("_silver", StringComparison.Ordinal))
+            {
+                return itemId.Substring(0, itemId.Length - "_silver".Length);
+            }
+            if (itemId.EndsWith("_gold", StringComparison.Ordinal))
+            {
+                return itemId.Substring(0, itemId.Length - "_gold".Length);
+            }
+            return itemId;
+        }
+
+        public static long ComputeSellValue(string itemId, int quantity)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return 0;
+            if (!GameCatalog.Items.TryGetValue(itemId, out var def) || def.SellPrice <= 0) return 0;
+            return (long)def.SellPrice * quantity;
+        }
+
+        public static bool IsWithinSprinklerRange(int sprinklerX, int sprinklerY, int plotX, int plotY)
+        {
+            return System.Math.Abs(sprinklerX - plotX) <= 1 && System.Math.Abs(sprinklerY - plotY) <= 1;
+        }
+
+        public static List<VillageOrderDto> GenerateDailyOrders(Guid ownerId, int farmDay)
+        {
+            int day = System.Math.Max(1, farmDay);
+            int seed = ownerId.GetHashCode() ^ (day * 397);
+
+            int easyIdx = System.Math.Abs(seed) % 4;
+            string easyCrop = easyIdx switch
+            {
+                0 => "crop_wheat",
+                1 => "crop_herb",
+                2 => "crop_fiber",
+                _ => "crop_carrot"
+            };
+
+            int midIdx = System.Math.Abs(seed >> 3) % 3;
+            var midReq = midIdx switch
+            {
+                0 => new OrderRequirementDto { ItemId = "crop_strawberry", Quantity = 4 },
+                1 => new OrderRequirementDto { ItemId = "crop_carrot", Quantity = 4 },
+                _ => new OrderRequirementDto { ItemId = "fish_river", Quantity = 2 }
+            };
+
+            int hardIdx = System.Math.Abs(seed >> 6) % 4;
+            List<OrderRequirementDto> hardReqs = hardIdx switch
+            {
+                0 => new List<OrderRequirementDto>
+                {
+                    new OrderRequirementDto { ItemId = "crop_pumpkin", Quantity = 2 },
+                    new OrderRequirementDto { ItemId = "food_berry_jam", Quantity = 1 }
+                },
+                1 => new List<OrderRequirementDto>
+                {
+                    new OrderRequirementDto { ItemId = "crop_sunflower", Quantity = 2 },
+                    new OrderRequirementDto { ItemId = "food_hearty_stew", Quantity = 1 }
+                },
+                2 => new List<OrderRequirementDto>
+                {
+                    new OrderRequirementDto { ItemId = "food_pumpkin_pie", Quantity = 1 },
+                    new OrderRequirementDto { ItemId = "crop_strawberry", Quantity = 3 }
+                },
+                _ => new List<OrderRequirementDto>
+                {
+                    new OrderRequirementDto { ItemId = "crop_sunflower", Quantity = 2 },
+                    new OrderRequirementDto { ItemId = "fish_abyssal", Quantity = 1 }
+                }
+            };
+
+            return new List<VillageOrderDto>
+            {
+                new VillageOrderDto
+                {
+                    OrderId = $"day{day}_order1",
+                    TitleKey = "ui.order_title_harvest",
+                    GoldReward = 140,
+                    XpReward = 35,
+                    Requirements = new List<OrderRequirementDto>
+                    {
+                        new OrderRequirementDto { ItemId = easyCrop, Quantity = 4 }
+                    }
+                },
+                new VillageOrderDto
+                {
+                    OrderId = $"day{day}_order2",
+                    TitleKey = "ui.order_title_market",
+                    GoldReward = 260,
+                    XpReward = 60,
+                    Requirements = new List<OrderRequirementDto>
+                    {
+                        midReq,
+                        new OrderRequirementDto { ItemId = "crop_wheat", Quantity = 3 }
+                    }
+                },
+                new VillageOrderDto
+                {
+                    OrderId = $"day{day}_order3",
+                    TitleKey = "ui.order_title_festival",
+                    GoldReward = 450,
+                    XpReward = 100,
+                    Requirements = hardReqs
+                }
+            };
+        }
+
+        public static void EvaluateMilestones(
+            FarmProgressDto progress,
+            int farmingLevel,
+            int totalLifeSkillLevels,
+            bool hasGloryMonument,
+            DateTime utcNow)
+        {
+            if (progress == null) return;
+            if (progress.HarvestedBaseCropIds == null) progress.HarvestedBaseCropIds = new List<string>();
+            if (progress.CompletedOrderIdsToday == null) progress.CompletedOrderIdsToday = new List<string>();
+
+            progress.MilestoneMasteryDone = farmingLevel >= RequiredFarmingLevelForEnding || totalLifeSkillLevels >= RequiredTotalLifeLevelsForEnding;
+            progress.MilestoneOrdersDone = progress.CompletedOrdersCount >= RequiredOrdersForEnding;
+
+            int uniqueCount = 0;
+            for (int i = 0; i < AllBaseCropIds.Length; i++)
+            {
+                if (progress.HarvestedBaseCropIds.Contains(AllBaseCropIds[i]))
+                {
+                    uniqueCount++;
+                }
+            }
+            progress.MilestoneCollectionDone = uniqueCount >= AllBaseCropIds.Length && progress.GoldenCropsHarvested >= 1;
+            progress.MilestoneMonumentDone = hasGloryMonument;
+
+            if (progress.MilestoneMasteryDone
+                && progress.MilestoneOrdersDone
+                && progress.MilestoneCollectionDone
+                && progress.MilestoneMonumentDone)
+            {
+                progress.FarmEndingCompleted = true;
+                if (!progress.FarmEndingCompletedAtUtc.HasValue)
+                {
+                    progress.FarmEndingCompletedAtUtc = utcNow.Kind == DateTimeKind.Utc
+                        ? utcNow
+                        : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+                }
+            }
+        }
+    }
 }

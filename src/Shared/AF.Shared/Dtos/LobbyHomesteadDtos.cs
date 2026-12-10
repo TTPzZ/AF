@@ -43,6 +43,7 @@ namespace AF.Shared.Dtos
         public bool IsWatered { get; set; }
         public int StealCount { get; set; }
         public DateTime? ReadyAtUtc { get; set; }
+        public string FertilizerId { get; set; }
     }
 
     public class HomesteadStructureDto
@@ -67,6 +68,12 @@ namespace AF.Shared.Dtos
         public int GridWidth { get; set; } = 20;
         public int GridHeight { get; set; } = 20;
         public DateTime UpdatedAtUtc { get; set; }
+        public int FarmDay { get; set; } = 1;
+        public List<PendingShipmentItemDto> PendingShipment { get; set; } = new List<PendingShipmentItemDto>();
+        public FarmProgressDto FarmProgress { get; set; } = new FarmProgressDto();
+        public string LastHarvestedItemId { get; set; } = string.Empty;
+        public int LastHarvestedQuantity { get; set; }
+        public CropQuality LastHarvestedQuality { get; set; } = CropQuality.Normal;
         public List<HomesteadPlotDto> Plots { get; set; } = new List<HomesteadPlotDto>();
         public List<HomesteadStructureDto> Structures { get; set; } = new List<HomesteadStructureDto>();
     }
@@ -114,5 +121,96 @@ namespace AF.Shared.Dtos
         public int PlotIndex { get; set; }
         public string ItemId { get; set; } = string.Empty;
         public DateTime OccurredAtUtc { get; set; }
+    }
+
+    public class PendingShipmentItemDto
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public long TotalGold { get; set; }
+    }
+
+    public class OrderRequirementDto
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+    }
+
+    public class VillageOrderDto
+    {
+        public string OrderId { get; set; } = string.Empty;
+        public string TitleKey { get; set; } = string.Empty;
+        public int GoldReward { get; set; }
+        public int XpReward { get; set; }
+        public bool IsCompleted { get; set; }
+        public List<OrderRequirementDto> Requirements { get; set; } = new List<OrderRequirementDto>();
+    }
+
+    public class FarmProgressDto
+    {
+        public long TotalFarmGoldEarned { get; set; }
+        public int CompletedOrdersCount { get; set; }
+        public List<string> CompletedOrderIdsToday { get; set; } = new List<string>();
+        public List<string> HarvestedBaseCropIds { get; set; } = new List<string>();
+        public int GoldenCropsHarvested { get; set; }
+        public bool MilestoneMasteryDone { get; set; }
+        public bool MilestoneOrdersDone { get; set; }
+        public bool MilestoneCollectionDone { get; set; }
+        public bool MilestoneMonumentDone { get; set; }
+        public bool FarmEndingCompleted { get; set; }
+        public DateTime? FarmEndingCompletedAtUtc { get; set; }
+        public List<VillageOrderDto> DailyOrders { get; set; } = new List<VillageOrderDto>();
+    }
+
+    public class FertilizePlotRequest
+    {
+        public int PlotIndex { get; set; }
+        public string FertilizerId { get; set; } = string.Empty;
+    }
+
+    public class FarmShopBuyRequest
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
+    }
+
+    public class FarmSellRequest
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
+        public bool Immediate { get; set; } = true;
+    }
+
+    public class CompleteOrderRequest
+    {
+        public string OrderId { get; set; } = string.Empty;
+    }
+
+    public class UnlockSkinRequest
+    {
+        public string SkinId { get; set; } = string.Empty;
+    }
+
+    public class EquipSkinRequest
+    {
+        public string SkinId { get; set; } = string.Empty;
+    }
+
+    public class SleepDayResponseDto
+    {
+        public int NewFarmDay { get; set; }
+        public long ShipmentGoldEarned { get; set; }
+        public int CropsRipenedCount { get; set; }
+        public int PlotsAutoWateredCount { get; set; }
+        public HomesteadDto Homestead { get; set; } = new HomesteadDto();
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
+
+    public class FarmActionResponseDto
+    {
+        public long GoldDelta { get; set; }
+        public string MessageKey { get; set; } = string.Empty;
+        public HomesteadDto Homestead { get; set; } = new HomesteadDto();
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
     }
 }

@@ -33,6 +33,8 @@ namespace AF.Backend.Data
                 b.Property(e => e.Username).IsRequired().HasMaxLength(64);
                 b.Property(e => e.PasswordHash).IsRequired();
                 b.Property(e => e.DisplayName).IsRequired().HasMaxLength(64);
+                b.Property(e => e.EquippedSkinId).HasMaxLength(64).HasDefaultValue("skin_classic_farmer");
+                b.Property(e => e.UnlockedSkinsJson).HasDefaultValue("[\"skin_classic_farmer\"]");
                 b.Property<uint>("xmin").IsRowVersion();
             });
 
@@ -96,6 +98,9 @@ namespace AF.Backend.Data
                 b.ToTable("Homesteads");
                 b.HasKey(e => e.OwnerPlayerId);
                 b.Property(e => e.AllowVisitorVisit).HasDefaultValue(true);
+                b.Property(e => e.FarmDay).HasDefaultValue(1);
+                b.Property(e => e.PendingShipmentJson).HasDefaultValue("[]");
+                b.Property(e => e.FarmProgressJson).HasDefaultValue("{}");
                 b.HasOne(e => e.OwnerPlayer)
                     .WithOne(p => p.Homestead)
                     .HasForeignKey<HomesteadEntity>(e => e.OwnerPlayerId)
@@ -108,6 +113,7 @@ namespace AF.Backend.Data
                 b.HasKey(e => e.Id);
                 b.HasIndex(e => new { e.OwnerPlayerId, e.PlotIndex }).IsUnique();
                 b.Property(e => e.CropId).HasMaxLength(64);
+                b.Property(e => e.FertilizerId).HasMaxLength(64);
                 b.HasOne(e => e.Homestead)
                     .WithMany(h => h.Plots)
                     .HasForeignKey(e => e.OwnerPlayerId)

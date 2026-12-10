@@ -540,6 +540,7 @@ namespace AF.Client.Editor
             combat.SetInputActionAsset(inputAsset);
             root.AddComponent<PlayerAnimationDriver>();
             root.AddComponent<DiegeticCombatRing>();
+            root.AddComponent<PlayerCosmeticController>();
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
@@ -811,6 +812,8 @@ namespace AF.Client.Editor
             uiRoot.AddComponent<RpgMenuController>();
             uiRoot.AddComponent<HomesteadBuildBarUI>();
             uiRoot.AddComponent<FishingMinigameUI>();
+            uiRoot.AddComponent<FarmSeedQuickbarUI>();
+            uiRoot.AddComponent<FarmHubModalUI>();
             uiRoot.AddComponent<SignalRWebSocketClient>();
             uiRoot.AddComponent<BackendTerminalUI>();
 
@@ -843,6 +846,7 @@ namespace AF.Client.Editor
             var homesteadMgrObj = new GameObject("HomesteadManager");
             homesteadMgrObj.AddComponent<HomesteadGridManager>();
             homesteadMgrObj.AddComponent<HomesteadBuildModeController>();
+            homesteadMgrObj.AddComponent<HomesteadDayNightController>();
 
             // Fishing Spot cleanly outside [-20, +20]
             var fish = new GameObject("FishingSpot");
@@ -889,7 +893,44 @@ namespace AF.Client.Editor
             portalComp.TargetSceneName = AFSceneNames.BossArenaScene;
             portalComp.ExtractTripLootOnUse = false;
 
-            // Decorative low-poly pine trees & boulders outside [-20, +20]
+            // Chill Farm World Stations cleanly outside [-20, +20]
+            CreateHomesteadStation<ShippingBinInteractable>(
+                "ShippingBin",
+                new Vector3(10f, 0f, -22f),
+                Vector3.zero,
+                meshes["Mesh_ShippingBin"],
+                matWood,
+                new Vector3(0f, 0.48f, 0f),
+                new Vector3(1.65f, 0.96f, 1.25f));
+
+            CreateHomesteadStation<FarmShopInteractable>(
+                "FarmShopStand",
+                new Vector3(-10f, 0f, -22f),
+                Vector3.zero,
+                meshes["Mesh_FarmShopStand"],
+                matTerminal,
+                new Vector3(0f, 1.10f, 0f),
+                new Vector3(2.10f, 2.20f, 1.25f));
+
+            CreateHomesteadStation<VillageOrderBoardInteractable>(
+                "VillageOrderBoard",
+                new Vector3(22.5f, 0f, 4f),
+                new Vector3(0f, -90f, 0f),
+                meshes["Mesh_OrderBoard"],
+                matWood,
+                new Vector3(0f, 1.00f, 0f),
+                new Vector3(1.50f, 2.00f, 0.80f));
+
+            CreateHomesteadStation<FarmBedInteractable>(
+                "FarmCottageBed",
+                new Vector3(-22.5f, 0f, -12f),
+                new Vector3(0f, 90f, 0f),
+                meshes["Mesh_BedCottage"],
+                matWood,
+                new Vector3(0f, 0.95f, 0f),
+                new Vector3(1.75f, 1.90f, 1.85f));
+
+            // Harvestable low-poly pine trees & boulders outside [-20, +20]
             Vector3[] treePositions =
             {
                 new Vector3(-25f, 0f, -18f),
@@ -904,10 +945,14 @@ namespace AF.Client.Editor
             for (int i = 0; i < treePositions.Length; i++)
             {
                 var tree = CreateMeshPart($"PineTree_{i}", null, meshes["Mesh_PineTree"], matPineFoliage, treePositions[i], new Vector3(0f, i * 47f, 0f));
+                tree.tag = "Interactable";
                 var treeCol = tree.AddComponent<CapsuleCollider>();
                 treeCol.center = new Vector3(0f, 1.8f, 0f);
-                treeCol.radius = 0.45f;
+                treeCol.radius = 0.75f;
                 treeCol.height = 3.6f;
+                var treeNode = tree.AddComponent<HomesteadResourceNodeInteractable>();
+                treeNode.ItemId = "mat_wood";
+                treeNode.Profession = AF.Shared.Enums.ProfessionType.Farming;
             }
 
             Vector3[] boulderPositions =
@@ -920,9 +965,13 @@ namespace AF.Client.Editor
             for (int i = 0; i < boulderPositions.Length; i++)
             {
                 var rock = CreateMeshPart($"PerimeterBoulder_{i}", null, meshes["Mesh_RockBoulders"], matRock, boulderPositions[i], new Vector3(0f, i * 65f, 0f));
+                rock.tag = "Interactable";
                 var rockCol = rock.AddComponent<BoxCollider>();
                 rockCol.center = new Vector3(0f, 0.45f, 0f);
                 rockCol.size = new Vector3(1.8f, 0.9f, 1.6f);
+                var rockNode = rock.AddComponent<HomesteadResourceNodeInteractable>();
+                rockNode.ItemId = "mat_stone";
+                rockNode.Profession = AF.Shared.Enums.ProfessionType.Mining;
             }
 
             // PlayerSpawnPoint outside [-20, +20]
@@ -1070,6 +1119,30 @@ namespace AF.Client.Editor
 
             var comp = node.AddComponent<MiningNodeInteractable>();
             comp.OreItemId = oreItemId;
+        }
+
+        private static void CreateHomesteadStation<T>(
+            string stationName,
+            Vector3 position,
+            Vector3 euler,
+            Mesh mesh,
+            Material material,
+            Vector3 colliderCenter,
+            Vector3 colliderSize) where T : MonoBehaviour
+        {
+            var go = new GameObject(stationName);
+            go.tag = "Interactable";
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.Euler(euler);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            var col = go.AddComponent<BoxCollider>();
+            col.center = colliderCenter;
+            col.size = colliderSize;
+            go.AddComponent<T>();
         }
     }
 }

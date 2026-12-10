@@ -32,6 +32,12 @@ namespace AF.Client.Core
         private static AudioClip _unparryableCueClip;
         private static AudioClip _hitLightClip;
         private static AudioClip _hitHeavyClip;
+        private static AudioClip _waterSplashClip;
+        private static AudioClip _plantSeedClip;
+        private static AudioClip _harvestPopClip;
+        private static AudioClip _goldCoinClip;
+        private static AudioClip _morningChimeClip;
+        private static AudioClip _endingFanfareClip;
 
         private struct SynthLayer
         {
@@ -221,6 +227,48 @@ namespace AF.Client.Core
             PlayMultiLayerClip(ref _bossSlamClip, "af_sfx_boss_slam", 0.40f, 0.58f, noiseMix: 0.45f,
                 new SynthLayer { StartFreqHz = 95f, EndFreqHz = 32f, Amplitude = 0.90f, DecayPower = 1.8f },
                 new SynthLayer { StartFreqHz = 190f, EndFreqHz = 64f, Amplitude = 0.42f, DecayPower = 2.4f });
+        }
+
+        public static void PlayWaterSplash()
+        {
+            PlayMultiLayerClip(ref _waterSplashClip, "af_sfx_water_splash", 0.18f, 0.36f, noiseMix: 0.62f,
+                new SynthLayer { StartFreqHz = 540f, EndFreqHz = 960f, Amplitude = 0.52f, DecayPower = 2.5f });
+        }
+
+        public static void PlayPlantSeed()
+        {
+            PlayClip(ref _plantSeedClip, "af_sfx_plant_seed", 340f, 520f, 0.10f, 0.28f);
+        }
+
+        public static void PlayHarvestPop(bool isGold = false)
+        {
+            PlayMultiLayerClip(ref _harvestPopClip, "af_sfx_harvest_pop", 0.22f, 0.42f, noiseMix: 0.10f,
+                new SynthLayer { StartFreqHz = isGold ? 660f : 520f, EndFreqHz = isGold ? 1320f : 980f, Amplitude = 0.72f, DecayPower = 2.0f },
+                new SynthLayer { StartFreqHz = 990f, EndFreqHz = 1480f, Amplitude = isGold ? 0.55f : 0.28f, DelayFraction = 0.35f, DecayPower = 2.4f });
+        }
+
+        public static void PlayGoldCoin()
+        {
+            PlayMultiLayerClip(ref _goldCoinClip, "af_sfx_gold_coin", 0.20f, 0.38f, noiseMix: 0.02f,
+                new SynthLayer { StartFreqHz = 987f, EndFreqHz = 987f, Amplitude = 0.58f, DecayPower = 2.2f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 1318f, EndFreqHz = 1318f, Amplitude = 0.62f, DelayFraction = 0.38f, DecayPower = 2.4f, HarmonicMetallic = true });
+        }
+
+        public static void PlayMorningChime()
+        {
+            PlayMultiLayerClip(ref _morningChimeClip, "af_sfx_morning_chime", 0.48f, 0.40f, noiseMix: 0.02f,
+                new SynthLayer { StartFreqHz = 523f, EndFreqHz = 523f, Amplitude = 0.50f, DecayPower = 1.6f },
+                new SynthLayer { StartFreqHz = 659f, EndFreqHz = 659f, Amplitude = 0.52f, DelayFraction = 0.28f, DecayPower = 1.6f },
+                new SynthLayer { StartFreqHz = 784f, EndFreqHz = 784f, Amplitude = 0.60f, DelayFraction = 0.56f, DecayPower = 1.5f });
+        }
+
+        public static void PlayEndingFanfare()
+        {
+            PlayMultiLayerClip(ref _endingFanfareClip, "af_sfx_ending_fanfare", 0.72f, 0.50f, noiseMix: 0.04f,
+                new SynthLayer { StartFreqHz = 523f, EndFreqHz = 523f, Amplitude = 0.55f, DecayPower = 1.4f },
+                new SynthLayer { StartFreqHz = 659f, EndFreqHz = 659f, Amplitude = 0.55f, DelayFraction = 0.20f, DecayPower = 1.4f },
+                new SynthLayer { StartFreqHz = 784f, EndFreqHz = 784f, Amplitude = 0.60f, DelayFraction = 0.40f, DecayPower = 1.4f },
+                new SynthLayer { StartFreqHz = 1046f, EndFreqHz = 1046f, Amplitude = 0.75f, DelayFraction = 0.60f, DecayPower = 1.2f, HarmonicMetallic = true });
         }
 
         private static void PlayMultiLayerClip(

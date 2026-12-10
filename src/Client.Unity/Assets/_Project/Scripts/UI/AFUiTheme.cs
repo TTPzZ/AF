@@ -172,6 +172,8 @@ namespace AF.Client.UI
             root.AddComponent<RpgMenuController>();
             root.AddComponent<HomesteadBuildBarUI>();
             root.AddComponent<FishingMinigameUI>();
+            root.AddComponent<FarmSeedQuickbarUI>();
+            root.AddComponent<FarmHubModalUI>();
 
             EnsureControllersBuilt(root);
             return root;
@@ -179,17 +181,29 @@ namespace AF.Client.UI
 
         private static void EnsureControllersBuilt(GameObject root)
         {
-            var hud = root.GetComponent<GameplayHudController>() ?? root.AddComponent<GameplayHudController>();
+            var hud = root.GetComponent<GameplayHudController>();
+            if (hud == null) hud = root.AddComponent<GameplayHudController>();
             hud.EnsureBuilt();
 
-            var rpg = root.GetComponent<RpgMenuController>() ?? root.AddComponent<RpgMenuController>();
+            var rpg = root.GetComponent<RpgMenuController>();
+            if (rpg == null) rpg = root.AddComponent<RpgMenuController>();
             rpg.EnsureBuilt();
 
-            var buildBar = root.GetComponent<HomesteadBuildBarUI>() ?? root.AddComponent<HomesteadBuildBarUI>();
+            var buildBar = root.GetComponent<HomesteadBuildBarUI>();
+            if (buildBar == null) buildBar = root.AddComponent<HomesteadBuildBarUI>();
             buildBar.EnsureBuilt();
 
-            var fishing = root.GetComponent<FishingMinigameUI>() ?? root.AddComponent<FishingMinigameUI>();
+            var fishing = root.GetComponent<FishingMinigameUI>();
+            if (fishing == null) fishing = root.AddComponent<FishingMinigameUI>();
             fishing.EnsureBuilt();
+
+            var seedBar = root.GetComponent<FarmSeedQuickbarUI>();
+            if (seedBar == null) seedBar = root.AddComponent<FarmSeedQuickbarUI>();
+            seedBar.EnsureBuilt();
+
+            var farmHub = root.GetComponent<FarmHubModalUI>();
+            if (farmHub == null) farmHub = root.AddComponent<FarmHubModalUI>();
+            farmHub.EnsureBuilt();
         }
 
         public static RectTransform CreateRect(Transform parent, string name)

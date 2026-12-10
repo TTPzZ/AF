@@ -193,6 +193,62 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<HomesteadDto>> FertilizePlotAsync(int plotIndex, string fertilizerId, CancellationToken ct = default) =>
+            SendAsync<FertilizePlotRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/fertilize",
+                new FertilizePlotRequest { PlotIndex = plotIndex, FertilizerId = fertilizerId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> SellFarmItemAsync(string itemId, int quantity, bool immediate, CancellationToken ct = default) =>
+            SendAsync<FarmSellRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/sell",
+                new FarmSellRequest { ItemId = itemId, Quantity = quantity, Immediate = immediate },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> BuyFarmShopItemAsync(string itemId, int quantity, CancellationToken ct = default) =>
+            SendAsync<FarmShopBuyRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/shop/buy",
+                new FarmShopBuyRequest { ItemId = itemId, Quantity = quantity },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> CompleteVillageOrderAsync(string orderId, CancellationToken ct = default) =>
+            SendAsync<CompleteOrderRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/orders/complete",
+                new CompleteOrderRequest { OrderId = orderId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<SleepDayResponseDto>> SleepHomesteadDayAsync(CancellationToken ct = default) =>
+            SendAsync<object, SleepDayResponseDto>(
+                "POST",
+                "/api/homestead/me/sleep",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> UnlockSkinAsync(string skinId, CancellationToken ct = default) =>
+            SendAsync<UnlockSkinRequest, PlayerProfileDto>(
+                "POST",
+                "/api/homestead/me/skins/unlock",
+                new UnlockSkinRequest { SkinId = skinId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> EquipSkinAsync(string skinId, CancellationToken ct = default) =>
+            SendAsync<EquipSkinRequest, PlayerProfileDto>(
+                "POST",
+                "/api/homestead/me/skins/equip",
+                new EquipSkinRequest { SkinId = skinId },
+                includeAuth: true,
+                ct);
+
         // Trade
         public Task<BackendApiResult<TradeSessionDto>> CreateTradeAsync(Guid targetPlayerId, CancellationToken ct = default) =>
             SendAsync<CreateTradeRequest, TradeSessionDto>(

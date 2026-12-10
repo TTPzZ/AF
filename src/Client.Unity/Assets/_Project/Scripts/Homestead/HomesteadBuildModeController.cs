@@ -193,6 +193,7 @@ namespace AF.Client.Homestead
         private static bool IsUiBlockingHotkeys()
         {
             if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return true;
+            if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return true;
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
@@ -323,6 +324,7 @@ namespace AF.Client.Homestead
 
                     if (res.Success && res.Data != null)
                     {
+                        bool wasEnded = session.MyHomestead?.FarmProgress?.FarmEndingCompleted ?? false;
                         session.SetMyHomestead(res.Data);
                         var profRes = await client.GetMyProfileAsync();
                         if (profRes.Success && profRes.Data != null)
@@ -332,6 +334,13 @@ namespace AF.Client.Homestead
                         string msg = LocalizationManager.Format("status.PLACED", LocalizationManager.GetStructureName(type), gridX, gridY);
                         session.SetStatus(msg);
                         AudioSettingsManager.PlayCraftSuccess();
+                        if (!wasEnded && (res.Data.FarmProgress?.FarmEndingCompleted ?? false))
+                        {
+                            var (wx, wz) = HomesteadGridMath.GridToWorldCenter(gridX, gridY);
+                            FarmFeedbackVfx.SpawnFireworks(new Vector3(wx, 0.5f, wz));
+                            AudioSettingsManager.PlayEndingFanfare();
+                            session.TriggerFarmEndingCelebration();
+                        }
                         return true;
                     }
 
@@ -380,7 +389,21 @@ namespace AF.Client.Homestead
                 LinkedPlotIndex = linkedPlot,
                 PlacedAtUtc = DateTime.UtcNow
             });
+            if (type == HomesteadStructureType.Sprinkler)
+            {
+                session.WaterPlotsUnderSprinklersOffline(homestead, DateTime.UtcNow);
+            }
             session.SetMyHomestead(homestead);
+            if (type == HomesteadStructureType.GloryMonument)
+            {
+                session.ReevaluateOfflineMilestones(triggerEndingEvent: true);
+                if (homestead.FarmProgress != null && homestead.FarmProgress.FarmEndingCompleted)
+                {
+                    var (wx, wz) = HomesteadGridMath.GridToWorldCenter(gridX, gridY);
+                    FarmFeedbackVfx.SpawnFireworks(new Vector3(wx, 0.5f, wz));
+                    AudioSettingsManager.PlayEndingFanfare();
+                }
+            }
             session.SetStatus(LocalizationManager.Format("status.PLACED", LocalizationManager.GetStructureName(type), gridX, gridY));
             AudioSettingsManager.PlayCraftSuccess();
             return true;
@@ -566,17 +589,22 @@ namespace AF.Client.Homestead
             }
 
             var session = GameSessionState.Instance;
+            if (def.GoldCost > 0 && (session.Profile == null || session.Profile.Gold < def.GoldCost))
+            {
+                return false;
+            }
             if (!session.IsAuthenticated && (session.Profile == null || session.Profile.Inventory.Count == 0))
             {
                 // Offline starter allowance before explicit materials are gathered
-                return true;
+                return def.GoldCost <= 0;
             }
 
             for (int i = 0; i < def.BuildCosts.Count; i++)
             {
                 var cost = def.BuildCosts[i];
                 if (cost == null || cost.Quantity <= 0) continue;
-                if (GetOwnedQuantity(cost.ItemId) < cost.Quantity)
+                int owned = GetOwnedQuantityIncludingCropQuality(cost.ItemId);
+                if (owned < cost.Quantity)
                 {
                     return false;
                 }
@@ -592,6 +620,10 @@ namespace AF.Client.Homestead
             }
 
             var session = GameSessionState.Instance;
+            if (def.GoldCost > 0 && (session.Profile == null || session.Profile.Gold < def.GoldCost))
+            {
+                return false;
+            }
             if (session.Profile == null || session.Profile.Inventory.Count == 0)
             {
                 // Seed starter offline materials on first offline build
@@ -604,22 +636,38 @@ namespace AF.Client.Homestead
             for (int i = 0; i < def.BuildCosts.Count; i++)
             {
                 var cost = def.BuildCosts[i];
-                if (cost != null && cost.Quantity > 0 && GetOwnedQuantity(cost.ItemId) < cost.Quantity)
+                if (cost != null && cost.Quantity > 0 && GetOwnedQuantityIncludingCropQuality(cost.ItemId) < cost.Quantity)
                 {
                     return false;
                 }
             }
 
+            if (def.GoldCost > 0)
+            {
+                session.Profile.Gold -= def.GoldCost;
+            }
             for (int i = 0; i < def.BuildCosts.Count; i++)
             {
                 var cost = def.BuildCosts[i];
                 if (cost != null && cost.Quantity > 0)
                 {
-                    session.AddLocalInventory(cost.ItemId, -cost.Quantity);
+                    session.TryConsumeItemOrQualityOffline(cost.ItemId, cost.Quantity);
                 }
             }
 
             return true;
+        }
+
+        private static int GetOwnedQuantityIncludingCropQuality(string itemId)
+        {
+            int total = GetOwnedQuantity(itemId);
+            if (GameCatalog.Items.TryGetValue(itemId, out var def) &&
+                def.Category == ItemCategory.Crop &&
+                def.CropQuality == CropQuality.Normal)
+            {
+                total += GetOwnedQuantity(itemId + "_silver") + GetOwnedQuantity(itemId + "_gold");
+            }
+            return total;
         }
 
         private static int GetOwnedQuantity(string itemId)
@@ -766,6 +814,13 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.Chest: return "Mesh_Chest";
                 case HomesteadStructureType.Lantern: return "Mesh_Lantern";
                 case HomesteadStructureType.Fence: return "Mesh_Fence";
+                case HomesteadStructureType.Sprinkler: return "Mesh_Sprinkler";
+                case HomesteadStructureType.StonePath: return "Mesh_StonePath";
+                case HomesteadStructureType.FlowerBed: return "Mesh_FlowerBed";
+                case HomesteadStructureType.GardenArch: return "Mesh_GardenArch";
+                case HomesteadStructureType.Fountain: return "Mesh_Fountain";
+                case HomesteadStructureType.BedCottage: return "Mesh_BedCottage";
+                case HomesteadStructureType.GloryMonument: return "Mesh_GloryMonument";
                 default: return "Mesh_FarmPlot";
             }
         }

@@ -56,6 +56,8 @@ namespace AF.Client.UI
         private TextMeshProUGUI _statusCurrentText;
         private TextMeshProUGUI _toastFeedText;
         private TextMeshProUGUI _openRpgBtnLabel;
+        private GameObject _openFarmBtn;
+        private TextMeshProUGUI _openFarmBtnLabel;
 
         // Bottom-Left Hotkeys Legend
         private TextMeshProUGUI _hotkeysText;
@@ -179,6 +181,14 @@ namespace AF.Client.UI
             }
 
             _statusHeaderTitle = _hudRoot.Find("StatusFeedPanel/HeaderRow/Title")?.GetComponent<TextMeshProUGUI>();
+            _openFarmBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenFarmButton")?.gameObject;
+            _openFarmBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenFarmButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var farmBtn = _openFarmBtn != null ? _openFarmBtn.GetComponent<Button>() : null;
+            if (farmBtn != null)
+            {
+                farmBtn.onClick.RemoveAllListeners();
+                farmBtn.onClick.AddListener(OnOpenFarmClicked);
+            }
             _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
             var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
             if (openBtn != null)
@@ -344,6 +354,10 @@ namespace AF.Client.UI
             _statusHeaderTitle = AFUiTheme.CreateText(headerRow, "Title", "Status", 14f, true, AFUiTheme.TextGold);
             _statusHeaderTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
+            var (farmBtn, farmBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFarmButton", "Farm [G]", AFUiTheme.ButtonSuccess, OnOpenFarmClicked, width: 122f, height: 28f, fontSize: 12.5f);
+            _openFarmBtn = farmBtn.gameObject;
+            _openFarmBtnLabel = farmBtnLbl;
+
             var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 112f, height: 28f, fontSize: 13f);
             _openRpgBtnLabel = btnLabel;
 
@@ -373,6 +387,12 @@ namespace AF.Client.UI
         {
             AudioSettingsManager.PlayClick();
             RpgMenuController.Instance?.Toggle();
+        }
+
+        private void OnOpenFarmClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            FarmHubModalUI.Instance?.Toggle();
         }
 
         private void OnLanguageChanged(GameLanguage _)
@@ -419,6 +439,10 @@ namespace AF.Client.UI
             if (_openRpgBtnLabel != null)
             {
                 _openRpgBtnLabel.text = "[Tab] RPG";
+            }
+            if (_openFarmBtnLabel != null)
+            {
+                _openFarmBtnLabel.text = LocalizationManager.Get("ui.farm_hub_btn");
             }
             if (_hotkeysText != null)
             {
@@ -493,7 +517,21 @@ namespace AF.Client.UI
 
             if (_playerHeaderText != null)
             {
-                _playerHeaderText.text = $"{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
+                string clockPrefix = string.Empty;
+                if (sceneName == AFSceneNames.HomesteadScene && HomesteadDayNightController.Instance != null)
+                {
+                    int day = session.MyHomestead != null ? Mathf.Max(1, session.MyHomestead.FarmDay) : 1;
+                    string clock = HomesteadDayNightController.Instance.FormattedClock;
+                    string phase = LocalizationManager.Get(HomesteadDayNightController.Instance.DayPhaseKey);
+                    clockPrefix = LocalizationManager.Format("ui.day_clock", day, clock, phase) + "  •  ";
+                }
+                _playerHeaderText.text = $"{clockPrefix}{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
+            }
+
+            if (_openFarmBtn != null)
+            {
+                bool showFarmBtn = sceneName == AFSceneNames.HomesteadScene;
+                if (_openFarmBtn.activeSelf != showFarmBtn) _openFarmBtn.SetActive(showFarmBtn);
             }
 
             if (_networkBadgeText != null)

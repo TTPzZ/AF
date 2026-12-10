@@ -24,7 +24,8 @@ namespace AF.Backend.Data
                     await db.Database.EnsureCreatedAsync(cancellationToken);
                     await ApplyMilestone2SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone3SchemaAndBackfillAsync(db, cancellationToken);
-                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3 schema migrations.");
+                    await ApplyMilestone6SchemaAndBackfillAsync(db, cancellationToken);
+                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6 schema migrations.");
                     return;
                 }
                 catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested)
@@ -91,6 +92,21 @@ namespace AF.Backend.Data
                     ELSE 'PrimaryWeapon'
                 END
                 WHERE ""IsEquipped"" = TRUE AND ""EquippedSlot"" = 'None';";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
+        }
+
+        private static async Task ApplyMilestone6SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""EquippedSkinId"" varchar(64) NOT NULL DEFAULT 'skin_classic_farmer';
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""UnlockedSkinsJson"" text NOT NULL DEFAULT '[""skin_classic_farmer""]';
+
+                ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""FarmDay"" integer NOT NULL DEFAULT 1;
+                ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""PendingShipmentJson"" text NOT NULL DEFAULT '[]';
+                ALTER TABLE ""Homesteads"" ADD COLUMN IF NOT EXISTS ""FarmProgressJson"" text NOT NULL DEFAULT '{{}}';
+
+                ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""FertilizerId"" varchar(64) NULL;";
 
             await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }

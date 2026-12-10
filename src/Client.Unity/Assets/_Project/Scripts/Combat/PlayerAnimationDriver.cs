@@ -288,7 +288,8 @@ namespace AF.Client.Combat
                 float torsoTwist = _attackTimer > 0f
                     ? (_comboIndex == 1 ? 22f : -22f)
                     : (_isParrying ? 16f : (_isCharging ? -14f : Mathf.Sin(_walkPhase) * 5f));
-                _spine.localRotation = Quaternion.Euler(0f, torsoTwist, 0f);
+                float sprintLean = (_moveSpeed > 8.5f && _attackTimer <= 0f && !_isParrying && !_isCharging && !_isDrinkingFlask) ? 14f : 0f;
+                _spine.localRotation = Quaternion.Euler(sprintLean, torsoTwist, 0f);
             }
         }
 

@@ -170,7 +170,7 @@ namespace AF.Shared.Localization
             Add("ui.interact_prefix", "[E] ", "[E] ");
             Add("ui.build_mode", "Chế độ Xây dựng [B]", "Build Mode [B]");
             Add("ui.build_mode_active", "ĐANG XÂY DỰNG CĂN CỨ", "HOMESTEAD BUILD MODE");
-            Add("ui.hotkeys_hint", "[Tab] RPG | [Q/Cuộn] Đổi vũ khí | [F] Bình máu | [Giữ LMB] Tụ lực | [RMB] Parry | [Space] Né", "[Tab] RPG | [Q/Scroll] Swap Weapon | [F] Flask | [Hold LMB] Charge | [RMB] Parry | [Space] Dodge");
+            Add("ui.hotkeys_hint", "[Tab] RPG | [Q/Cuộn] Đổi vũ khí | [F] Bình máu | [Shift] Chạy nhanh | [Giữ LMB] Tụ lực | [RMB] Parry | [Space] Né", "[Tab] RPG | [Q/Scroll] Swap Weapon | [F] Flask | [Shift] Sprint | [Hold LMB] Charge | [RMB] Parry | [Space] Dodge");
             Add("ui.gold", "Vàng", "Gold");
             Add("ui.trip_loot", "Chiến lợi phẩm", "Trip Loot");
             Add("ui.scene_homestead", "Căn Cứ", "Homestead");

@@ -137,6 +137,8 @@ namespace AF.Shared.Math
         public const float StaminaRegenDelaySec = 0.55f;
         public const float DodgeStaminaCost = 15f;
         public const float DodgeIFrameDurationSec = 0.35f;
+        public const float SprintStaminaPerSec = 14f;
+        public const float SprintSpeedMultiplier = 1.50f;
         public const float AttackStaminaCost = 18f;
         public const float ParryStaminaCost = 15f;
         public const float ParryWindowDurationSec = 0.22f;

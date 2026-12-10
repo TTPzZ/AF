@@ -52,7 +52,9 @@ namespace AF.Client.Combat
         private InputAction _interactAction;
         private InputAction _swapWeaponAction;
         private InputAction _useFlaskAction;
+        private InputAction _sprintAction;
         private Vector2 _moveInput;
+        private bool _wantsSprint;
         private Vector3 _facingDirection = Vector3.forward;
 
         private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
@@ -71,6 +73,7 @@ namespace AF.Client.Combat
         private Vector3 _dashDirection = Vector3.forward;
         private float _dashElapsed;
         private int _dashAfterimageStage;
+        private float _sprintDustTimer;
         private float _hitFlashTimer;
         private Vector3 _knockbackVelocity;
         private bool _bossCollisionsIgnored;
@@ -194,6 +197,7 @@ namespace AF.Client.Combat
             _interactAction = map.FindAction("Interact", false);
             _swapWeaponAction = map.FindAction("SwapWeapon", false);
             _useFlaskAction = map.FindAction("UseFlask", false);
+            _sprintAction = map.FindAction("Sprint", false);
         }
 
         private void EnableInputActions(bool enable)
@@ -406,7 +410,9 @@ namespace AF.Client.Combat
             if (IsModalBlockingInput())
             {
                 _moveInput = Vector2.zero;
+                _wantsSprint = false;
                 CombatModel.CancelCharge();
+                CombatModel.UpdateSprint(false, false, 0f);
                 return;
             }
 
@@ -420,6 +426,10 @@ namespace AF.Client.Combat
                 float y = (Keyboard.current.wKey.isPressed ? 1f : 0f) - (Keyboard.current.sKey.isPressed ? 1f : 0f);
                 _moveInput = new Vector2(x, y).normalized;
             }
+
+            bool sprintActionPressed = _sprintAction != null && _sprintAction.IsPressed();
+            bool shiftKeyPressed = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
+            _wantsSprint = sprintActionPressed || shiftKeyPressed;
 
             UpdateAimDirection();
 
@@ -526,6 +536,8 @@ namespace AF.Client.Combat
         {
             if (CombatModel.IsInvulnerable)
             {
+                CombatModel.UpdateSprint(false, false, Time.deltaTime);
+                _sprintDustTimer = 0f;
                 SetBossCollisionIgnored(true);
                 _dashElapsed += Time.deltaTime;
                 float dashT = Mathf.Clamp01(_dashElapsed / CombatMath.DodgeIFrameDurationSec);
@@ -556,9 +568,33 @@ namespace AF.Client.Combat
             Vector3 moveDir = new Vector3(_moveInput.x, 0f, _moveInput.y);
             if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
 
+            bool isMoving = moveDir.sqrMagnitude > 0.01f;
+            bool isSprinting = CombatModel.UpdateSprint(_wantsSprint, isMoving, Time.deltaTime);
+            if (isSprinting)
+            {
+                _sprintDustTimer -= Time.deltaTime;
+                if (_sprintDustTimer <= 0f)
+                {
+                    _sprintDustTimer = 0.18f;
+                    CombatFeedbackManager.SpawnImpactBurst(
+                        transform.position + Vector3.up * 0.08f,
+                        new Color(0.76f, 0.72f, 0.64f, 0.55f),
+                        0.55f,
+                        0.20f);
+                }
+            }
+            else
+            {
+                _sprintDustTimer = 0f;
+            }
+
             float targetMaxSpeed = CombatModel.IsDrinkingFlask
                 ? moveSpeed * 0.45f
-                : (CombatModel.IsCharging ? moveSpeed * 0.55f : (CombatModel.IsAttackLocked ? moveSpeed * 0.30f : moveSpeed));
+                : (CombatModel.IsCharging
+                    ? moveSpeed * 0.55f
+                    : (CombatModel.IsAttackLocked
+                        ? moveSpeed * 0.30f
+                        : (isSprinting ? moveSpeed * CombatMath.SprintSpeedMultiplier : moveSpeed)));
 
             Vector3 desiredVel = moveDir * targetMaxSpeed;
             if (moveDir.sqrMagnitude > 0.01f && _currentMoveVelocity.sqrMagnitude < 0.04f)

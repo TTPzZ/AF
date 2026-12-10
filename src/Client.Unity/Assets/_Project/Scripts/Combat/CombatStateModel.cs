@@ -51,6 +51,7 @@ namespace AF.Client.Combat
         public bool IsCharging { get; private set; }
         public float ChargeElapsed { get; private set; }
         public bool IsChargeReady => IsCharging && ChargeElapsed >= CombatMath.GreatswordChargeThresholdSec;
+        public bool IsSprinting { get; private set; }
 
         public int MaxFlaskCharges { get; private set; } = CombatMath.MaxFlaskCharges;
         public int FlaskCharges { get; private set; } = CombatMath.MaxFlaskCharges;
@@ -125,6 +126,7 @@ namespace AF.Client.Combat
             InputBufferTimer = 0f;
             IsCharging = false;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             FlaskDrinkTimer = 0f;
             FlaskCompletedThisTick = false;
             FlaskInterruptedThisTick = false;
@@ -184,6 +186,7 @@ namespace AF.Client.Combat
 
             IsCharging = true;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             return true;
         }
 
@@ -213,6 +216,7 @@ namespace AF.Client.Combat
             AttackCooldownTimer = 0f;
             IsCharging = false;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             FlaskDrinkTimer = 0f;
             return true;
         }
@@ -233,7 +237,38 @@ namespace AF.Client.Combat
             AttackCooldownTimer = 0f;
             IsCharging = false;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             FlaskDrinkTimer = 0f;
+            return true;
+        }
+
+        public bool UpdateSprint(bool wantsSprint, bool isMoving, float deltaTime)
+        {
+            if (!wantsSprint || !isMoving || deltaTime <= 0f || IsDead ||
+                IsInvulnerable || IsParrying || IsInParryRecovery || IsAttackLocked || IsCharging || IsDrinkingFlask)
+            {
+                IsSprinting = false;
+                return false;
+            }
+
+            if (CurrentStamina <= 0f)
+            {
+                IsSprinting = false;
+                return false;
+            }
+
+            float cost = CombatMath.SprintStaminaPerSec * deltaTime;
+            StaminaRegenDelayTimer = CombatMath.StaminaRegenDelaySec;
+
+            if (CurrentStamina <= cost)
+            {
+                CurrentStamina = 0f;
+                IsSprinting = false;
+                return false;
+            }
+
+            CurrentStamina -= cost;
+            IsSprinting = true;
             return true;
         }
 
@@ -289,6 +324,7 @@ namespace AF.Client.Combat
             ComboResetTimer = profile.ComboResetSec;
             IsCharging = false;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             return true;
         }
 
@@ -307,6 +343,7 @@ namespace AF.Client.Combat
             FlaskDrinkTimer = CombatMath.FlaskDrinkDurationSec;
             IsCharging = false;
             ChargeElapsed = 0f;
+            IsSprinting = false;
             return true;
         }
 
@@ -436,7 +473,7 @@ namespace AF.Client.Combat
             {
                 StaminaRegenDelayTimer = Math.Max(0f, StaminaRegenDelayTimer - deltaTime);
             }
-            else if (!IsDead && !IsCharging && CurrentStamina < MaxStamina)
+            else if (!IsDead && !IsSprinting && !IsCharging && CurrentStamina < MaxStamina)
             {
                 float regen = CombatMath.StaminaRegenPerSec * StaminaRegenMultiplier * deltaTime;
                 CurrentStamina = Math.Min(MaxStamina, CurrentStamina + regen);

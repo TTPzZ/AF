@@ -86,5 +86,42 @@ namespace AF.Client.Tests.EditMode
             Assert.AreEqual(BossAttackKind.LeapSlam, boss.CurrentAttackKind);
             Assert.IsFalse(boss.IsCurrentAttackParryable);
         }
+
+        [Test]
+        public void CombatStateModel_SprintConsumesStaminaWhileMoving_AndStopsWhenDepleted()
+        {
+            var model = new CombatStateModel();
+            Assert.AreEqual(CombatMath.MaxStamina, model.CurrentStamina, 0.01f);
+
+            // Stationary while holding Sprint does not activate sprint or consume stamina
+            Assert.IsFalse(model.UpdateSprint(wantsSprint: true, isMoving: false, deltaTime: 0.5f));
+            Assert.IsFalse(model.IsSprinting);
+            Assert.AreEqual(CombatMath.MaxStamina, model.CurrentStamina, 0.01f);
+
+            // Moving while holding Sprint consumes SprintStaminaPerSec * dt
+            Assert.IsTrue(model.UpdateSprint(wantsSprint: true, isMoving: true, deltaTime: 0.5f));
+            Assert.IsTrue(model.IsSprinting);
+            Assert.AreEqual(CombatMath.MaxStamina - CombatMath.SprintStaminaPerSec * 0.5f, model.CurrentStamina, 0.05f);
+
+            // Tick while sprinting does not regenerate stamina
+            float staminaBeforeTick = model.CurrentStamina;
+            model.Tick(0.2f);
+            Assert.AreEqual(staminaBeforeTick, model.CurrentStamina, 0.01f);
+
+            // Drain stamina until depleted
+            for (int i = 0; i < 20; i++)
+            {
+                model.UpdateSprint(wantsSprint: true, isMoving: true, deltaTime: 0.5f);
+            }
+
+            Assert.IsFalse(model.IsSprinting);
+            Assert.AreEqual(0f, model.CurrentStamina, 0.01f);
+
+            // Releasing Sprint allows stamina to regenerate after StaminaRegenDelaySec
+            Assert.IsFalse(model.UpdateSprint(wantsSprint: false, isMoving: true, deltaTime: 0.1f));
+            model.Tick(CombatMath.StaminaRegenDelaySec + 0.05f);
+            model.Tick(0.25f);
+            Assert.Greater(model.CurrentStamina, 0f);
+        }
     }
 }

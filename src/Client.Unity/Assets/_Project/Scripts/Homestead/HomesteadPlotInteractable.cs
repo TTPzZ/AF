@@ -148,7 +148,8 @@ namespace AF.Client.Homestead
             {
                 var nextSoil = plot.SoilTier + 1;
                 var cost = FarmMath.GetSoilUpgradeCost(nextSoil);
-                mainPrompt += "  |  " + LocalizationManager.Format("prompt.upgrade_soil", LocalizationManager.Get($"soil.{nextSoil}"), cost.GoldCost);
+                string matsLabel = $"{LocalizationManager.GetItemName(cost.Mat1Id)} x{cost.Mat1Qty}, {LocalizationManager.GetItemName(cost.Mat2Id)} x{cost.Mat2Qty}";
+                mainPrompt += "  |  " + LocalizationManager.Format("prompt.upgrade_soil", LocalizationManager.Get($"soil.{nextSoil}"), cost.RequiredRank, cost.GoldCost, matsLabel);
             }
 
             return mainPrompt;
@@ -182,7 +183,7 @@ namespace AF.Client.Homestead
                 }
                 else
                 {
-                    string errMsg = res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code);
+                    string errMsg = FormatDetailedSoilUpgradeError(res.Error?.Code, res.Error?.Message, session, homestead);
                     session.SetStatus(errMsg);
                     session.PushToast(errMsg);
                 }
@@ -199,10 +200,41 @@ namespace AF.Client.Homestead
             }
             else
             {
-                string errMsg = LocalizationManager.GetErrorMessage(errCode);
+                string errMsg = FormatDetailedSoilUpgradeError(errCode, null, session, homestead);
                 session.SetStatus(errMsg);
                 session.PushToast(errMsg);
             }
+        }
+
+        private string FormatDetailedSoilUpgradeError(string errCode, string fallbackMessage, GameSessionState session, HomesteadDto homestead)
+        {
+            var plot = FindPlot(homestead);
+            if (plot != null && plot.SoilTier < SoilTier.CrystalGold)
+            {
+                var nextSoil = plot.SoilTier + 1;
+                var cost = FarmMath.GetSoilUpgradeCost(nextSoil);
+                if (errCode == "FARM_RANK_REQUIRED")
+                {
+                    int curRank = homestead?.FarmProgress != null ? Math.Max(1, homestead.FarmProgress.FarmRank) : 1;
+                    return LocalizationManager.Format("err.SOIL_RANK_DETAIL", cost.RequiredRank, curRank, LocalizationManager.Get($"soil.{nextSoil}"));
+                }
+                if (errCode == "INSUFFICIENT_MATERIALS")
+                {
+                    int curMat1 = session != null ? session.GetInventoryQuantity(cost.Mat1Id) : 0;
+                    int curMat2 = session != null ? session.GetInventoryQuantity(cost.Mat2Id) : 0;
+                    return LocalizationManager.Format(
+                        "err.SOIL_MATS_DETAIL",
+                        LocalizationManager.GetItemName(cost.Mat1Id),
+                        curMat1,
+                        cost.Mat1Qty,
+                        LocalizationManager.GetItemName(cost.Mat2Id),
+                        curMat2,
+                        cost.Mat2Qty);
+                }
+            }
+            return !string.IsNullOrEmpty(errCode)
+                ? LocalizationManager.GetErrorMessage(errCode)
+                : (fallbackMessage ?? string.Empty);
         }
 
         private async Task InteractAsync(GameObject interactor)

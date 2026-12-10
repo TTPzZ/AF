@@ -301,6 +301,7 @@ namespace AF.Client.UI
             ActiveTab = tab;
             IsOpen = true;
             _modalRoot.SetActive(true);
+            _modalRoot.transform.SetAsLastSibling();
             RefreshContent();
             if (FarmSeedQuickbarUI.Instance != null) FarmSeedQuickbarUI.Instance.RefreshVisibilityAndSlots();
         }

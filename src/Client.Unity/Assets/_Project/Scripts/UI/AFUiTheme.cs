@@ -527,10 +527,11 @@ namespace AF.Client.UI
             var scroll = rt.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.vertical = true;
-            scroll.scrollSensitivity = 32f;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 42f;
 
             var viewport = CreateRect(rt, "Viewport");
-            Stretch(viewport, 6f, 6f, 6f, 6f);
+            Stretch(viewport, 6f, 18f, 6f, 6f);
             viewport.gameObject.AddComponent<RectMask2D>();
 
             var content = CreateRect(viewport, "Content");
@@ -552,8 +553,29 @@ namespace AF.Client.UI
             csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            var sbRt = CreatePanel(rt, "ScrollbarVertical", BarTrack, true, BorderSubtle);
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.offsetMin = new Vector2(-14f, 6f);
+            sbRt.offsetMax = new Vector2(-4f, -6f);
+
+            var slidingArea = CreateRect(sbRt, "Sliding Area");
+            Stretch(slidingArea, 2f, 2f, 2f, 2f);
+
+            var handle = CreatePanel(slidingArea, "Handle", BorderGold, false);
+            Stretch(handle);
+
+            var scrollbar = sbRt.gameObject.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handle;
+            scrollbar.targetGraphic = handle.GetComponent<Image>();
+
             scroll.viewport = viewport;
             scroll.content = content;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            scroll.verticalScrollbarSpacing = 2f;
             return (scroll, content);
         }
 

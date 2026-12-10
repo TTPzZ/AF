@@ -135,5 +135,51 @@ namespace AF.Client.Tests.PlayMode
             while (!toggleBackTask.IsCompleted) yield return null;
             Assert.AreEqual(HomesteadWeather.Sunny, weatherCtrl.CurrentWeather);
         }
+
+        [UnityTest]
+        public IEnumerator RpgMenuSettingsScroll_HudFarmBannerAndSoilUpgradeAfterDevKits_Work()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+
+            var hud = GameplayHudController.Instance;
+            Assert.IsNotNull(hud);
+            Assert.IsNotNull(hud.transform.Find("HudRoot/TopLeftPanel/FarmBanner"), "TopLeftPanel/FarmBanner missing.");
+
+            var rpg = RpgMenuController.Instance;
+            Assert.IsNotNull(rpg);
+            rpg.OpenTab(RpgTab.Settings);
+            yield return null;
+
+            var scrollTr = rpg.transform.Find("RpgMenuModal/Window/Body/Content_Settings/SettingsScroll");
+            Assert.IsNotNull(scrollTr, "SettingsScroll missing in Settings tab.");
+            var scrollRect = scrollTr.GetComponent<UnityEngine.UI.ScrollRect>();
+            Assert.IsNotNull(scrollRect);
+            Assert.IsNotNull(scrollRect.verticalScrollbar, "SettingsScroll verticalScrollbar missing.");
+            Assert.IsNotNull(scrollRect.content.Find("DevAdminCard/DevKitRow7/DevToggleWeatherBtn"), "DevToggleWeatherBtn missing inside SettingsScroll content.");
+            rpg.SetOpen(false);
+            yield return null;
+
+            var session = GameSessionState.Instance;
+            session.ClearAuth();
+            var hs = session.EnsureOfflineStarterHomestead();
+            session.ApplyOfflineDevTestKit(DevTestKitType.FarmUnlockMilestones);
+            Assert.GreaterOrEqual(hs.FarmProgress.FarmRank, 4);
+            Assert.GreaterOrEqual(session.GetInventoryQuantity("mat_wood"), 20);
+
+            var plot = UnityEngine.Object.FindFirstObjectByType<HomesteadPlotInteractable>();
+            Assert.IsNotNull(plot);
+            plot.TryUpgradeSoilFromPlayer(null);
+            yield return null;
+            Assert.AreEqual(SoilTier.Fertile, hs.Plots[plot.PlotIndex].SoilTier);
+
+            session.ApplyOfflineDevTestKit(DevTestKitType.FarmGrantMysteryPouch);
+            Assert.AreEqual(5, hs.FarmProgress.FarmRank);
+            Assert.GreaterOrEqual(session.GetProfessionLevel(AF.Shared.Enums.ProfessionType.Farming), 6);
+            plot.TryUpgradeSoilFromPlayer(null);
+            yield return null;
+            Assert.AreEqual(SoilTier.CrystalGold, hs.Plots[plot.PlotIndex].SoilTier);
+        }
     }
 }

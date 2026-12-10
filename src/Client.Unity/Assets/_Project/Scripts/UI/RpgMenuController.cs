@@ -279,6 +279,7 @@ namespace AF.Client.UI
             if (_modalRoot != null)
             {
                 _modalRoot.SetActive(open);
+                if (open) _modalRoot.transform.SetAsLastSibling();
             }
             if (open)
             {
@@ -347,11 +348,20 @@ namespace AF.Client.UI
             var existing = transform.Find("RpgMenuModal")?.gameObject;
             if (existing != null)
             {
-                if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null)
+                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll") != null;
+                if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
                     return;
                 }
-                DestroyImmediate(existing);
+                if (Application.isPlaying)
+                {
+                    existing.name = "RpgMenuModal_Obsolete";
+                    Destroy(existing);
+                }
+                else
+                {
+                    DestroyImmediate(existing);
+                }
             }
 
             BuildLayout();
@@ -732,14 +742,17 @@ namespace AF.Client.UI
         private void BuildTabSettings(RectTransform body)
         {
             var root = CreateTabRoot(body, RpgTab.Settings).GetComponent<RectTransform>();
+            var (scroll, content) = AFUiTheme.CreateScrollView(root, "SettingsScroll");
+            scroll.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
 
-            var langCard = AFUiTheme.CreatePanel(root, "LanguageCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
+            var langCard = AFUiTheme.CreatePanel(content, "LanguageCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
             var langVlg = langCard.gameObject.AddComponent<VerticalLayoutGroup>();
             langVlg.padding = new RectOffset(14, 14, 12, 12);
             langVlg.spacing = 10f;
             langVlg.childControlWidth = true;
             langVlg.childControlHeight = true;
             langVlg.childForceExpandWidth = true;
+            langVlg.childForceExpandHeight = false;
 
             _settingsLangTitle = AFUiTheme.CreateText(langCard, "LangTitle", "Ngôn ngữ / Language", 17f, true, AFUiTheme.TextGold);
             _settingsLangTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
@@ -757,13 +770,14 @@ namespace AF.Client.UI
                 AudioSettingsManager.PlayClick();
             }, height: 40f, fontSize: 16f);
 
-            var audioCard = AFUiTheme.CreatePanel(root, "AudioCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
+            var audioCard = AFUiTheme.CreatePanel(content, "AudioCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
             var audioVlg = audioCard.gameObject.AddComponent<VerticalLayoutGroup>();
             audioVlg.padding = new RectOffset(14, 14, 12, 12);
             audioVlg.spacing = 10f;
             audioVlg.childControlWidth = true;
             audioVlg.childControlHeight = true;
             audioVlg.childForceExpandWidth = true;
+            audioVlg.childForceExpandHeight = false;
 
             var masterRow = CreateHorizontalRow(audioCard, "MasterRow", 32f);
             _masterVolLabel = AFUiTheme.CreateText(masterRow, "MasterLabel", "Master Volume", 15f, true, AFUiTheme.TextPrimary);
@@ -800,19 +814,20 @@ namespace AF.Client.UI
             }, width: 160f, height: 34f, fontSize: 14f);
             RefreshMusicToggleVisual();
 
-            var devCard = AFUiTheme.CreatePanel(root, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
+            var devCard = AFUiTheme.CreatePanel(content, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
             devVlg.spacing = 8f;
             devVlg.childControlWidth = true;
             devVlg.childControlHeight = true;
             devVlg.childForceExpandWidth = true;
+            devVlg.childForceExpandHeight = false;
 
             _devAdminTitle = AFUiTheme.CreateText(devCard, "DevAdminTitle", "Admin / Dev Test Kit [F9]", 16f, true, AFUiTheme.TextGold);
             _devAdminTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
 
             _devAdminHint = AFUiTheme.CreateText(devCard, "DevAdminHint", string.Empty, 13f, false, AFUiTheme.TextSecondary);
-            _devAdminHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            _devAdminHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
 
             var devRow = CreateHorizontalRow(devCard, "DevKitRow1", 38f);
             (_, _devKitWeaponsLabel, _) = AFUiTheme.CreateButton(devRow, "DevKitWeaponsBtn", "All Weapons", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.AllWeapons), height: 36f);

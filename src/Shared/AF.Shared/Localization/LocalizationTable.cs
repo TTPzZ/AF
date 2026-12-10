@@ -586,7 +586,7 @@ namespace AF.Shared.Localization
             Add("prompt.chop_tree", "Chặt Gỗ Thông ({0}/3)", "Chop Pine Tree ({0}/3)");
             Add("prompt.break_rock", "Đập Đá Thô ({0}/3)", "Break Boulder ({0}/3)");
             Add("prompt.resource_depleted", "Đang mọc lại ({0}s)", "Respawning ({0}s)");
-            Add("prompt.upgrade_soil", "[U] Nâng Cấp Đất → {0} ({1}g)", "[U] Upgrade Soil → {0} ({1}g)");
+            Add("prompt.upgrade_soil", "[U] Nâng Đất → {0} (Hạng {1} • {2}g • {3})", "[U] Upgrade Soil → {0} (Rank {1} • {2}g • {3})");
         }
 
         private static void RegisterStatuses()
@@ -750,6 +750,8 @@ namespace AF.Shared.Localization
             Add("err.SKIN_LOCKED", "Bạn chưa mở khóa ngoại hình này.", "You have not unlocked this skin yet.");
             Add("err.SKIN_REQUIRES_ENDING", "Cần hoàn thành Ending \"Bậc Thầy Trang Trại\" để mở khóa ngoại hình này.", "Complete the \"Master Homesteader\" Ending to unlock this skin.");
             Add("err.FARM_RANK_REQUIRED", "Hạng Nông Trại chưa đủ để mở khóa mục này.", "Your Farm Rank is not high enough for this yet.");
+            Add("err.SOIL_RANK_DETAIL", "Chưa đủ Hạng Nông Trại! Cần Hạng {0} (hiện tại Hạng {1}) để nâng {2}.", "Farm Rank too low! Requires Rank {0} (currently Rank {1}) to upgrade to {2}.");
+            Add("err.SOIL_MATS_DETAIL", "Thiếu nguyên liệu nâng đất! Cần {0} ({1}/{2}) và {3} ({4}/{5}).", "Not enough materials for soil upgrade! Need {0} ({1}/{2}) and {3} ({4}/{5}).");
             Add("err.SOIL_MAX_TIER", "Ô đất này đã đạt cấp tối đa.", "This plot soil is already at maximum tier.");
             Add("err.TOOL_MAX_TIER", "Nông cụ đã đạt cấp tối đa.", "Farm tool is already at maximum tier.");
             Add("err.ALMANAC_INCOMPLETE", "Cần sưu tập đủ 4 dạng đột biến của loài cây này trước.", "Discover all 4 mutations for this crop first.");

@@ -27,6 +27,7 @@ namespace AF.Client.UI
         private RectTransform _hudRoot;
 
         // Top-Left
+        private TextMeshProUGUI _farmBannerText;
         private TextMeshProUGUI _playerHeaderText;
         private TextMeshProUGUI _networkBadgeText;
         private Image _hpFill;
@@ -126,7 +127,7 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null)
                 {
                     return;
                 }
@@ -148,6 +149,7 @@ namespace AF.Client.UI
 
         private void BindExistingWidgets()
         {
+            _farmBannerText = _hudRoot.Find("TopLeftPanel/FarmBanner")?.GetComponent<TextMeshProUGUI>();
             _playerHeaderText = _hudRoot.Find("TopLeftPanel/PlayerHeader")?.GetComponent<TextMeshProUGUI>();
             _networkBadgeText = _hudRoot.Find("TopLeftPanel/NetworkBadge")?.GetComponent<TextMeshProUGUI>();
             _hpFill = _hudRoot.Find("TopLeftPanel/HpBar/Fill")?.GetComponent<Image>();
@@ -209,7 +211,7 @@ namespace AF.Client.UI
             panel.anchorMax = new Vector2(0f, 1f);
             panel.pivot = new Vector2(0f, 1f);
             panel.anchoredPosition = new Vector2(16f, -16f);
-            panel.sizeDelta = new Vector2(400f, 180f);
+            panel.sizeDelta = new Vector2(460f, 190f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -222,8 +224,20 @@ namespace AF.Client.UI
             var csf = panel.gameObject.AddComponent<ContentSizeFitter>();
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _playerHeaderText = AFUiTheme.CreateText(panel, "PlayerHeader", "Player | Gold: 0", 16f, bold: true, color: AFUiTheme.TextGold);
-            _playerHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            _farmBannerText = AFUiTheme.CreateText(panel, "FarmBanner", string.Empty, 13f, bold: true, color: AFUiTheme.TextGold);
+            _farmBannerText.textWrappingMode = TextWrappingModes.NoWrap;
+            _farmBannerText.enableAutoSizing = true;
+            _farmBannerText.fontSizeMin = 10f;
+            _farmBannerText.fontSizeMax = 13f;
+            _farmBannerText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            _farmBannerText.gameObject.SetActive(false);
+
+            _playerHeaderText = AFUiTheme.CreateText(panel, "PlayerHeader", "Player | Gold: 0", 15f, bold: true, color: AFUiTheme.TextGold);
+            _playerHeaderText.textWrappingMode = TextWrappingModes.NoWrap;
+            _playerHeaderText.enableAutoSizing = true;
+            _playerHeaderText.fontSizeMin = 11.5f;
+            _playerHeaderText.fontSizeMax = 15.5f;
+            _playerHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
 
             _networkBadgeText = AFUiTheme.CreateText(panel, "NetworkBadge", "Offline | SignalR: Off", 13f, bold: false, color: AFUiTheme.TextSecondary);
             _networkBadgeText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
@@ -515,10 +529,14 @@ namespace AF.Client.UI
                 : LocalizationManager.Get("ui.offline");
             long gold = session.Profile?.Gold ?? 0;
 
-            if (_playerHeaderText != null)
+            bool showFarmBanner = sceneName == AFSceneNames.HomesteadScene && HomesteadDayNightController.Instance != null;
+            if (_farmBannerText != null)
             {
-                string clockPrefix = string.Empty;
-                if (sceneName == AFSceneNames.HomesteadScene && HomesteadDayNightController.Instance != null)
+                if (_farmBannerText.gameObject.activeSelf != showFarmBanner)
+                {
+                    _farmBannerText.gameObject.SetActive(showFarmBanner);
+                }
+                if (showFarmBanner)
                 {
                     int day = session.MyHomestead != null ? Mathf.Max(1, session.MyHomestead.FarmDay) : 1;
                     string clock = HomesteadDayNightController.Instance.FormattedClock;
@@ -529,9 +547,13 @@ namespace AF.Client.UI
                     string weatherLabel = LocalizationManager.Get($"weather.{weather}");
                     int farmRank = session.MyHomestead?.FarmProgress != null ? Mathf.Clamp(session.MyHomestead.FarmProgress.FarmRank, 1, 5) : 1;
                     string rankLabel = LocalizationManager.Get($"rank.{farmRank}");
-                    clockPrefix = $"{LocalizationManager.Format("ui.day_clock", day, clock, phase)}  •  {weatherLabel}  •  {rankLabel}  •  ";
+                    _farmBannerText.text = $"{LocalizationManager.Format("ui.day_clock", day, clock, phase)}  •  {weatherLabel}  •  {rankLabel}";
                 }
-                _playerHeaderText.text = $"{clockPrefix}{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
+            }
+
+            if (_playerHeaderText != null)
+            {
+                _playerHeaderText.text = $"{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
             }
 
             if (_openFarmBtn != null)
@@ -738,6 +760,7 @@ namespace AF.Client.UI
             if (_interactPill == null || _interactText == null) return;
 
             bool modalBlocking = (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
+                                 || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
                                  || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen);
 
             if (modalBlocking || _cachedPlayer == null)

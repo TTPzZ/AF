@@ -1524,6 +1524,7 @@ namespace AF.Client.Core
             {
                 var homestead = EnsureOfflineStarterHomestead();
                 Profile.Gold = System.Math.Max(Profile.Gold, 6000);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.Farming, 6);
                 EnsureMinimumOfflineInventory("item_mystery_seed_pouch", 3);
                 EnsureMinimumOfflineInventory("mat_wood", 30);
                 EnsureMinimumOfflineInventory("mat_stone", 30);
@@ -1552,26 +1553,14 @@ namespace AF.Client.Core
             {
                 var homestead = EnsureOfflineStarterHomestead();
                 Profile.Gold = System.Math.Max(Profile.Gold, 3000);
-                int lv4Xp = ProfessionMath.GetXpRequiredForLevel(4);
-                ProfessionProgressDto farmProf = null;
-                for (int i = 0; i < Profile.Professions.Count; i++)
-                {
-                    if (Profile.Professions[i].Profession == ProfessionType.Farming) { farmProf = Profile.Professions[i]; break; }
-                }
-                if (farmProf == null)
-                {
-                    Profile.Professions.Add(new ProfessionProgressDto { Profession = ProfessionType.Farming, Level = 4, Xp = lv4Xp });
-                }
-                else if (farmProf.Level < 4)
-                {
-                    farmProf.Level = 4;
-                    farmProf.Xp = System.Math.Max(farmProf.Xp, lv4Xp);
-                }
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.Farming, 4);
+                EnsureMinimumOfflineInventory("mat_wood", 20);
                 EnsureMinimumOfflineInventory("mat_stone", 20);
                 EnsureMinimumOfflineInventory("ore_gold", 6);
                 EnsureMinimumOfflineInventory("crop_sunflower", 6);
 
                 homestead.FarmProgress ??= new FarmProgressDto();
+                homestead.FarmProgress.FarmRank = System.Math.Max(homestead.FarmProgress.FarmRank, 4);
                 homestead.FarmProgress.CompletedOrdersCount = System.Math.Max(homestead.FarmProgress.CompletedOrdersCount, FarmMath.RequiredOrdersForEnding);
                 homestead.FarmProgress.GoldenCropsHarvested = System.Math.Max(homestead.FarmProgress.GoldenCropsHarvested, 1);
                 homestead.FarmProgress.HarvestedBaseCropIds ??= new List<string>();
@@ -1592,6 +1581,25 @@ namespace AF.Client.Core
                 ActiveWeaponChanged?.Invoke();
             }
             ProfileUpdated?.Invoke();
+        }
+
+        private void EnsureMinimumOfflineProfessionLevel(ProfessionType profession, int minLevel)
+        {
+            int targetXp = ProfessionMath.GetXpRequiredForLevel(minLevel);
+            ProfessionProgressDto found = null;
+            for (int i = 0; i < Profile.Professions.Count; i++)
+            {
+                if (Profile.Professions[i].Profession == profession) { found = Profile.Professions[i]; break; }
+            }
+            if (found == null)
+            {
+                Profile.Professions.Add(new ProfessionProgressDto { Profession = profession, Level = minLevel, Xp = targetXp });
+            }
+            else if (found.Level < minLevel)
+            {
+                found.Level = minLevel;
+                found.Xp = System.Math.Max(found.Xp, targetXp);
+            }
         }
 
         private void EnsureMinimumOfflineInventory(string itemId, int minQty)

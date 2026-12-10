@@ -743,6 +743,19 @@ namespace AF.Backend.Services
             else if (kit == DevTestKitType.FarmGrantMysteryPouch)
             {
                 player.Gold = Math.Max(player.Gold, 6_000);
+                int lv6Xp = ProfessionMath.GetXpRequiredForLevel(6);
+                var farmProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+                if (farmProf == null)
+                {
+                    farmProf = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.Farming, Xp = lv6Xp, Level = 6 };
+                    player.Professions.Add(farmProf);
+                    _db.PlayerProfessions.Add(farmProf);
+                }
+                else if (farmProf.Level < 6)
+                {
+                    farmProf.Xp = Math.Max(farmProf.Xp, lv6Xp);
+                    farmProf.Level = 6;
+                }
                 EnsureMinimumInventory(player, "item_mystery_seed_pouch", 3);
                 EnsureMinimumInventory(player, "mat_wood", 30);
                 EnsureMinimumInventory(player, "mat_stone", 30);
@@ -793,6 +806,7 @@ namespace AF.Backend.Services
                     farmProf.Level = 4;
                 }
 
+                EnsureMinimumInventory(player, "mat_wood", 20);
                 EnsureMinimumInventory(player, "mat_stone", 20);
                 EnsureMinimumInventory(player, "ore_gold", 6);
                 EnsureMinimumInventory(player, "crop_sunflower", 6);
@@ -803,6 +817,7 @@ namespace AF.Backend.Services
                 if (homestead != null)
                 {
                     var progress = HomesteadService.DeserializeFarmProgress(homestead.FarmProgressJson);
+                    progress.FarmRank = Math.Max(progress.FarmRank, 4);
                     progress.CompletedOrdersCount = Math.Max(progress.CompletedOrdersCount, FarmMath.RequiredOrdersForEnding);
                     progress.GoldenCropsHarvested = Math.Max(progress.GoldenCropsHarvested, 1);
                     foreach (var baseCropId in FarmMath.AllBaseCropIds)

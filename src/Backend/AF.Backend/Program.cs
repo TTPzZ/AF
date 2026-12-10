@@ -42,6 +42,7 @@ builder.Services.AddScoped<LobbyService>();
 builder.Services.AddScoped<HomesteadService>();
 builder.Services.AddScoped<TradeService>();
 builder.Services.AddScoped<EscrowService>();
+builder.Services.AddScoped<FishingService>();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

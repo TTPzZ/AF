@@ -33,6 +33,7 @@ namespace AF.Client.Combat
         private float _farmActionTimer;
         private float _farmActionDuration = 0.30f;
         private int _farmActionType; // 0=Plant, 1=Water, 2=HarvestSweep, 3=Chop
+        private int _fishingAnimMode; // 0=None, 1=CastWindup, 2=WaitHold, 3=ReelStrain, 4=Celebrate
         private float _walkPhase;
         private bool _rigResolved;
 
@@ -125,6 +126,11 @@ namespace AF.Client.Combat
             {
                 _animator.SetBool(ParryHash, isParrying);
             }
+        }
+
+        public void SetFishingAnimMode(int mode)
+        {
+            _fishingAnimMode = Mathf.Clamp(mode, 0, 4);
         }
 
         public void TriggerDodge()
@@ -248,6 +254,14 @@ namespace AF.Client.Combat
                 {
                     _leftArm.localRotation = Quaternion.Euler(-84f, 12f, 8f);
                 }
+                else if (_fishingAnimMode == 3)
+                {
+                    _leftArm.localRotation = Quaternion.Euler(-70f + Mathf.Sin(Time.unscaledTime * 16f) * 7f, 22f, 12f);
+                }
+                else if (_fishingAnimMode == 4)
+                {
+                    _leftArm.localRotation = Quaternion.Euler(-150f, 0f, 18f);
+                }
                 else
                 {
                     _leftArm.localRotation = Quaternion.Euler(-swing * 0.7f, 0f, 8f);
@@ -310,6 +324,13 @@ namespace AF.Client.Combat
                         _rightArm.localRotation = Quaternion.Euler(-52f * arc, 12f, -6f);
                     }
                 }
+                else if (_fishingAnimMode > 0)
+                {
+                    if (_fishingAnimMode == 1) _rightArm.localRotation = Quaternion.Euler(-138f, 0f, -8f);
+                    else if (_fishingAnimMode == 2) _rightArm.localRotation = Quaternion.Euler(-58f + Mathf.Sin(Time.unscaledTime * 2.5f) * 3f, -8f, -6f);
+                    else if (_fishingAnimMode == 3) _rightArm.localRotation = Quaternion.Euler(-74f + Mathf.Sin(Time.unscaledTime * 18f) * 9f, -12f, -10f);
+                    else _rightArm.localRotation = Quaternion.Euler(-152f, 0f, -16f);
+                }
                 else
                 {
                     _rightArm.localRotation = Quaternion.Euler(swing * 0.7f - 10f, 0f, -8f);
@@ -321,10 +342,12 @@ namespace AF.Client.Combat
                 float torsoTwist = _attackTimer > 0f
                     ? (_comboIndex == 1 ? 22f : -22f)
                     : (_farmActionTimer > 0f ? (_farmActionType == 2 ? Mathf.Sin((1f - _farmActionTimer / _farmActionDuration) * Mathf.PI) * 28f : 0f)
-                        : (_isParrying ? 16f : (_isCharging ? -14f : Mathf.Sin(_walkPhase) * 5f)));
+                        : (_isParrying ? 16f : (_isCharging ? -14f : (_fishingAnimMode == 3 ? Mathf.Sin(Time.unscaledTime * 11f) * 6f : Mathf.Sin(_walkPhase) * 5f))));
                 float farmLean = _farmActionTimer > 0f ? Mathf.Sin((1f - _farmActionTimer / _farmActionDuration) * Mathf.PI) * 18f : 0f;
+                float fishLean = _fishingAnimMode == 3 ? -14f : (_fishingAnimMode == 1 ? -10f : 0f);
                 float sprintLean = (_moveSpeed > 8.5f && _attackTimer <= 0f && !_isParrying && !_isCharging && !_isDrinkingFlask) ? 14f : 0f;
-                _spine.localRotation = Quaternion.Euler(Mathf.Max(sprintLean, farmLean), torsoTwist, 0f);
+                float pitchLean = fishLean != 0f ? fishLean : Mathf.Max(sprintLean, farmLean);
+                _spine.localRotation = Quaternion.Euler(pitchLean, torsoTwist, 0f);
             }
         }
 

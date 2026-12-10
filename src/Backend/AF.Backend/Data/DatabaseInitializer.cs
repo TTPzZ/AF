@@ -26,7 +26,8 @@ namespace AF.Backend.Data
                     await ApplyMilestone3SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone6SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone6V2SchemaAndBackfillAsync(db, cancellationToken);
-                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6 schema migrations.");
+                    await ApplyMilestone7SchemaAndBackfillAsync(db, cancellationToken);
+                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6/M7 schema migrations.");
                     return;
                 }
                 catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested)
@@ -120,6 +121,16 @@ namespace AF.Backend.Data
 
                 ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""SoilTier"" text NOT NULL DEFAULT 'Normal';
                 ALTER TABLE ""HomesteadPlots"" ADD COLUMN IF NOT EXISTS ""Mutations"" integer NOT NULL DEFAULT 0;";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
+        }
+
+        private static async Task ApplyMilestone7SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""FishingProgressJson"" text NOT NULL DEFAULT '{{}}';
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ActiveBuffParryWindowBonusSeconds"" real NOT NULL DEFAULT 0;
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ActiveBuffChargedDamageMultiplier"" real NOT NULL DEFAULT 1;";
 
             await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }

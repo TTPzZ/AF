@@ -374,6 +374,377 @@ namespace AF.Shared.Math
         {
             return !float.IsNaN(timingAccuracy) && !float.IsInfinity(timingAccuracy) && timingAccuracy >= 0.85f;
         }
+
+        public const int MaxFishingRank = 5;
+        public const int MaxAquariumSlots = 6;
+        public const FishMutationFlags AllFishMutationMask =
+            FishMutationFlags.Giant | FishMutationFlags.Crystal | FishMutationFlags.Moonlit | FishMutationFlags.Golden;
+
+        public static readonly string[] AllFishSpeciesIds =
+        {
+            "fish_river",
+            "fish_sun_perch",
+            "fish_mud_catfish",
+            "fish_silver_dace",
+            "fish_abyssal",
+            "fish_rain_carp",
+            "fish_jade_snapper",
+            "fish_lantern_fish",
+            "fish_golden_koi",
+            "fish_storm_marlin",
+            "fish_moon_stingray",
+            "fish_crystal_arowana",
+            "fish_phoenix_betta",
+            "fish_leviathan_king"
+        };
+
+        public static FishingProgressDto EnsureNormalizedProgress(FishingProgressDto progress)
+        {
+            progress ??= new FishingProgressDto();
+            if (progress.FishingRank < 1) progress.FishingRank = 1;
+            if (progress.FishingRank > MaxFishingRank) progress.FishingRank = MaxFishingRank;
+            if (progress.OwnedRodTiers == null) progress.OwnedRodTiers = new List<FishingRodTier>();
+            if (!progress.OwnedRodTiers.Contains(FishingRodTier.Bamboo))
+            {
+                progress.OwnedRodTiers.Add(FishingRodTier.Bamboo);
+            }
+            if (!progress.OwnedRodTiers.Contains(progress.EquippedRodTier))
+            {
+                progress.EquippedRodTier = FishingRodTier.Bamboo;
+            }
+            progress.EquippedBaitId ??= string.Empty;
+            progress.Almanac ??= new List<FishAlmanacEntryDto>();
+            progress.CaughtFish ??= new List<CaughtFishInstanceDto>();
+            progress.ClaimedAlmanacMilestones ??= new List<int>();
+            return progress;
+        }
+
+        public static (int RequiredLevel, int RequiredCatches, int RequiredSpecies, int RequiredMutationsOrRecords, int GoldCost) GetFishingRankRequirements(int targetRank)
+        {
+            return targetRank switch
+            {
+                2 => (2, 6, 3, 1, 180),
+                3 => (4, 15, 6, 3, 550),
+                4 => (6, 28, 9, 6, 1300),
+                5 => (8, 45, 12, 10, 2800),
+                _ => (1, 0, 0, 0, 0)
+            };
+        }
+
+        public static int CountDiscoveredFishMutations(IEnumerable<FishAlmanacEntryDto> almanac)
+        {
+            int total = 0;
+            if (almanac == null) return 0;
+            foreach (var entry in almanac)
+            {
+                if (entry == null) continue;
+                int mask = (int)(entry.DiscoveredMutations & AllFishMutationMask);
+                while (mask != 0)
+                {
+                    total += mask & 1;
+                    mask >>= 1;
+                }
+            }
+            return total;
+        }
+
+        public static bool CanFishingRankUp(
+            int currentRank,
+            int fishingLevel,
+            int totalCaught,
+            int discoveredSpecies,
+            int mutationsAndRecords,
+            long playerGold)
+        {
+            if (currentRank < 1 || currentRank >= MaxFishingRank) return false;
+            var req = GetFishingRankRequirements(currentRank + 1);
+            return fishingLevel >= req.RequiredLevel
+                   && totalCaught >= req.RequiredCatches
+                   && discoveredSpecies >= req.RequiredSpecies
+                   && mutationsAndRecords >= req.RequiredMutationsOrRecords
+                   && playerGold >= req.GoldCost;
+        }
+
+        public static bool IsSpeciesEligible(
+            FishSpeciesDefinition spec,
+            FishingRodTier rodTier,
+            FishingCastZone zone,
+            HomesteadWeather weather,
+            bool isNight,
+            int fishingRank,
+            string baitId)
+        {
+            if (spec == null) return false;
+            bool highRodBypass = (int)rodTier >= (int)FishingRodTier.SeaGodLegendary || baitId == "bait_seagod_aura";
+            if ((int)rodTier < (int)spec.RequiredRodTier && zone != FishingCastZone.Whirlpool && fishingRank < 5)
+            {
+                return false;
+            }
+
+            if (spec.WeatherWindow == FishWeatherWindow.SunnyOnly && weather != HomesteadWeather.Sunny && !(zone == FishingCastZone.Whirlpool && highRodBypass))
+            {
+                return false;
+            }
+            if (spec.WeatherWindow == FishWeatherWindow.RainyOnly && weather != HomesteadWeather.Rainy && !(zone == FishingCastZone.Whirlpool && highRodBypass))
+            {
+                return false;
+            }
+            if (spec.TimeWindow == FishTimeWindow.DayOnly && isNight && !(zone == FishingCastZone.Whirlpool && highRodBypass))
+            {
+                return false;
+            }
+            if (spec.TimeWindow == FishTimeWindow.NightOnly && !isNight && !(zone == FishingCastZone.Whirlpool && highRodBypass))
+            {
+                return false;
+            }
+            if (spec.Rarity == FishRarity.Legendary && zone == FishingCastZone.Shallow && !highRodBypass)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static FishSpeciesDefinition RollFishSpecies(
+            FishingRodTier rodTier,
+            string baitId,
+            FishingCastZone zone,
+            HomesteadWeather weather,
+            bool isNight,
+            int fishingRank,
+            Func<double> rng)
+        {
+            GameCatalog.FishingRods.TryGetValue(rodTier, out var rod);
+            FishingBaitDefinition bait = null;
+            if (!string.IsNullOrEmpty(baitId))
+            {
+                GameCatalog.FishingBaits.TryGetValue(baitId, out bait);
+            }
+
+            var candidates = new List<(FishSpeciesDefinition Spec, double Weight)>();
+            double totalWeight = 0.0;
+
+            foreach (var kv in GameCatalog.FishSpecies)
+            {
+                var spec = kv.Value;
+                if (!IsSpeciesEligible(spec, rodTier, zone, weather, isNight, fishingRank, baitId))
+                {
+                    continue;
+                }
+
+                double w = spec.Rarity switch
+                {
+                    FishRarity.Common => 100.0,
+                    FishRarity.Rare => 38.0 + (rod != null ? rod.RareBonus * 140.0 : 0.0) + (bait != null ? bait.RareBonus * 160.0 : 0.0),
+                    FishRarity.Epic => 14.0 + (rod != null ? rod.RareBonus * 90.0 : 0.0) + (bait != null ? bait.EpicLegendaryBonus * 120.0 : 0.0),
+                    FishRarity.Legendary => 4.5 + (rod != null ? rod.RareBonus * 55.0 : 0.0) + (bait != null ? bait.EpicLegendaryBonus * 95.0 : 0.0),
+                    _ => 50.0
+                };
+
+                if (zone == FishingCastZone.Deep)
+                {
+                    if (spec.Rarity == FishRarity.Rare) w *= 1.35;
+                    else if (spec.Rarity == FishRarity.Epic) w *= 1.65;
+                    else if (spec.Rarity == FishRarity.Legendary) w *= 1.45;
+                }
+                else if (zone == FishingCastZone.Whirlpool)
+                {
+                    if (spec.Rarity == FishRarity.Common) w *= 0.35;
+                    else if (spec.Rarity == FishRarity.Rare) w *= 1.65;
+                    else if (spec.Rarity == FishRarity.Epic) w *= 2.60;
+                    else if (spec.Rarity == FishRarity.Legendary) w *= 4.20;
+                }
+
+                if (spec.PreferredZone == zone) w *= 1.25;
+                if (spec.WeatherWindow != FishWeatherWindow.Any) w *= 1.25;
+                if (spec.TimeWindow != FishTimeWindow.Any) w *= 1.20;
+
+                candidates.Add((spec, w));
+                totalWeight += w;
+            }
+
+            if (candidates.Count == 0 || totalWeight <= 0.0)
+            {
+                return GameCatalog.FishSpecies["fish_river"];
+            }
+
+            double roll = rng() * totalWeight;
+            double acc = 0.0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                acc += candidates[i].Weight;
+                if (roll <= acc)
+                {
+                    return candidates[i].Spec;
+                }
+            }
+
+            return candidates[candidates.Count - 1].Spec;
+        }
+
+        public static (float LengthCm, float WeightKg) RollFishMeasurements(
+            FishSpeciesDefinition spec,
+            string baitId,
+            float castPower,
+            FishMutationFlags mutations,
+            Func<double> rng)
+        {
+            if (spec == null) return (30f, 1.0f);
+
+            double sizeBoost = (baitId == "bait_herb_worm" ? 0.16 : (baitId == "bait_seagod_aura" ? 0.22 : 0.0))
+                               + System.Math.Max(0f, System.Math.Min(1f, castPower)) * 0.14;
+            double t = System.Math.Min(1.0, rng() * 0.85 + sizeBoost);
+            float length = spec.MinLengthCm + (float)((spec.MaxLengthCm - spec.MinLengthCm) * t);
+            if ((mutations & FishMutationFlags.Giant) != 0)
+            {
+                length *= 1.45f;
+            }
+
+            float mid = (spec.MinLengthCm + spec.MaxLengthCm) * 0.5f;
+            float ratio = mid > 0.1f ? length / mid : 1.0f;
+            float weight = spec.BaseWeightKg * ratio * ratio;
+
+            length = (float)System.Math.Round(length, 1);
+            weight = (float)System.Math.Round(System.Math.Max(0.1f, weight), 2);
+            return (length, weight);
+        }
+
+        public static FishMutationFlags RollFishMutations(
+            FishingRodTier rodTier,
+            string baitId,
+            FishingCastZone zone,
+            HomesteadWeather weather,
+            bool isNight,
+            float reelQuality,
+            Func<double> rng,
+            int catchStreak = 0)
+        {
+            GameCatalog.FishingRods.TryGetValue(rodTier, out var rod);
+            FishingBaitDefinition bait = null;
+            if (!string.IsNullOrEmpty(baitId))
+            {
+                GameCatalog.FishingBaits.TryGetValue(baitId, out bait);
+            }
+
+            int clampedStreak = System.Math.Max(0, System.Math.Min(10, catchStreak));
+            double baseBonus = (rod != null ? rod.MutationBonus : 0.0)
+                               + (bait != null ? bait.MutationBonus : 0.0)
+                               + (zone == FishingCastZone.Whirlpool ? 0.14 : (zone == FishingCastZone.Deep ? 0.05 : 0.0))
+                               + (reelQuality >= 0.85f ? 0.08 : 0.0)
+                               + clampedStreak * 0.025;
+
+            FishMutationFlags result = FishMutationFlags.None;
+            if (rng() < 0.08 + baseBonus * 0.70) result |= FishMutationFlags.Giant;
+            if (rng() < (weather == HomesteadWeather.Rainy ? 0.14 : 0.05) + baseBonus * 0.65) result |= FishMutationFlags.Crystal;
+            if (rng() < (isNight ? 0.16 : 0.04) + baseBonus * 0.65) result |= FishMutationFlags.Moonlit;
+            if (rng() < 0.035 + baseBonus * 0.50) result |= FishMutationFlags.Golden;
+            return result;
+        }
+
+        public static long ComputeFishSellPrice(
+            FishSpeciesDefinition spec,
+            float lengthCm,
+            FishMutationFlags mutations,
+            bool isRecord)
+        {
+            if (spec == null) return 30;
+            double mult = 1.0;
+            if ((mutations & FishMutationFlags.Giant) != 0) mult *= 2.2;
+            if ((mutations & FishMutationFlags.Crystal) != 0) mult *= 2.8;
+            if ((mutations & FishMutationFlags.Moonlit) != 0) mult *= 3.2;
+            if ((mutations & FishMutationFlags.Golden) != 0) mult *= 4.0;
+            if (isRecord) mult *= 1.25;
+
+            double sizeScale = spec.MaxLengthCm > 0f ? System.Math.Max(0.85, lengthCm / ((spec.MinLengthCm + spec.MaxLengthCm) * 0.5f)) : 1.0;
+            return System.Math.Max(1L, (long)System.Math.Round(spec.BaseSellPrice * sizeScale * mult));
+        }
+
+        public static float ComputeTreasureChance(FishingRodTier rodTier, string baitId, FishingCastZone zone)
+        {
+            GameCatalog.FishingRods.TryGetValue(rodTier, out var rod);
+            FishingBaitDefinition bait = null;
+            if (!string.IsNullOrEmpty(baitId)) GameCatalog.FishingBaits.TryGetValue(baitId, out bait);
+
+            float chance = 0.14f
+                           + (rod != null ? rod.TreasureBonus : 0f)
+                           + (bait != null ? bait.TreasureBonus : 0f)
+                           + (zone == FishingCastZone.Whirlpool ? 0.18f : (zone == FishingCastZone.Deep ? 0.07f : 0f));
+            return System.Math.Min(0.75f, chance);
+        }
+
+        public static (int MaxHpBonus, float StaminaRegenBonus, long DailyGold) ComputeAquariumPassiveBuffs(IEnumerable<CaughtFishInstanceDto> fishList)
+        {
+            int hp = 0;
+            float stamRegen = 0f;
+            long dailyGold = 0;
+            if (fishList == null) return (0, 0f, 0L);
+
+            int count = 0;
+            foreach (var fish in fishList)
+            {
+                if (fish == null || !fish.IsInAquarium) continue;
+                count++;
+                if (count > MaxAquariumSlots) break;
+
+                GameCatalog.FishSpecies.TryGetValue(fish.SpeciesId, out var spec);
+                FishRarity rarity = spec != null ? spec.Rarity : FishRarity.Common;
+                int mutCount = 0;
+                int m = (int)(fish.Mutations & AllFishMutationMask);
+                while (m != 0) { mutCount += m & 1; m >>= 1; }
+
+                hp += rarity switch
+                {
+                    FishRarity.Legendary => 14,
+                    FishRarity.Epic => 10,
+                    FishRarity.Rare => 6,
+                    _ => 3
+                } + mutCount * 3;
+
+                stamRegen += rarity switch
+                {
+                    FishRarity.Legendary => 0.06f,
+                    FishRarity.Epic => 0.04f,
+                    FishRarity.Rare => 0.025f,
+                    _ => 0.015f
+                } + mutCount * 0.01f;
+
+                long baseDaily = rarity switch
+                {
+                    FishRarity.Legendary => 160,
+                    FishRarity.Epic => 95,
+                    FishRarity.Rare => 50,
+                    _ => 25
+                };
+                dailyGold += baseDaily + mutCount * 35L;
+            }
+
+            return (hp, (float)System.Math.Round(stamRegen, 3), dailyGold);
+        }
+
+        public static (int MilestoneIndex, int RequiredSpecies, int GoldReward, string BonusItemId, int BonusQty, FishingRodTier? UnlocksRod)[] GetAlmanacMilestones()
+        {
+            return new (int, int, int, string, int, FishingRodTier?)[]
+            {
+                (0, 4, 400, "bait_crystal_dust", 5, null),
+                (1, 8, 1200, "bait_seagod_aura", 5, null),
+                (2, 12, 2500, "item_mystery_seed_pouch", 2, FishingRodTier.SeaGodLegendary)
+            };
+        }
+
+        public static int ComputeFishingV2Xp(FishSpeciesDefinition spec, FishMutationFlags mutations, float biteAcc, float reelQuality, bool isRecord, int catchStreak = 0)
+        {
+            int xp = spec != null ? spec.BaseXp : 15;
+            if (mutations != FishMutationFlags.None) xp = (int)System.Math.Round(xp * 1.45);
+            if (isRecord) xp += 20;
+            if (biteAcc >= 0.8f) xp += 10;
+            if (reelQuality >= 0.85f) xp += 12;
+            int clampedStreak = System.Math.Max(0, System.Math.Min(10, catchStreak));
+            if (clampedStreak > 0)
+            {
+                xp = (int)System.Math.Round(xp * (1.0 + clampedStreak * 0.10));
+            }
+            return xp;
+        }
     }
 
     public static class MiningMath

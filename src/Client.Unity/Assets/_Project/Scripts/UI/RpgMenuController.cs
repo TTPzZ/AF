@@ -166,6 +166,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devFarmMutationsLabel;
         private TextMeshProUGUI _devFarmPouchLabel;
         private TextMeshProUGUI _devToggleWeatherLabel;
+        private TextMeshProUGUI _devFishStarterLabel;
+        private TextMeshProUGUI _devFishMaxLabel;
+        private TextMeshProUGUI _devFishWhirlpoolLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -317,6 +320,10 @@ namespace AF.Client.UI
             {
                 return;
             }
+            if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
+            {
+                return;
+            }
 
             if (Keyboard.current.tabKey.wasPressedThisFrame && !IsAnyInputFocused())
             {
@@ -348,7 +355,7 @@ namespace AF.Client.UI
             var existing = transform.Find("RpgMenuModal")?.gameObject;
             if (existing != null)
             {
-                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll") != null;
+                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null;
                 if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
                     return;
@@ -853,6 +860,13 @@ namespace AF.Client.UI
 
             var devRow7 = CreateHorizontalRow(devCard, "DevKitRow7", 38f);
             (_, _devToggleWeatherLabel, _) = AFUiTheme.CreateButton(devRow7, "DevToggleWeatherBtn", "Toggle Farm Weather", AFUiTheme.ButtonDefault, () => _ = ToggleWeatherFromDevAsync(), height: 36f);
+
+            var devRow8 = CreateHorizontalRow(devCard, "DevKitRow8", 38f);
+            (_, _devFishStarterLabel, _) = AFUiTheme.CreateButton(devRow8, "DevFishStarterBtn", "Fish Starter", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.FishingStarterKit), height: 36f);
+            (_, _devFishMaxLabel, _) = AFUiTheme.CreateButton(devRow8, "DevFishMaxBtn", "Fish Max", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FishingUnlockAllMax), height: 36f);
+
+            var devRow9 = CreateHorizontalRow(devCard, "DevKitRow9", 38f);
+            (_, _devFishWhirlpoolLabel, _) = AFUiTheme.CreateButton(devRow9, "DevFishWhirlpoolBtn", "Spawn Whirlpool", AFUiTheme.ButtonDefault, () => FishingWorldVisualController.Instance?.ForceSpawnWhirlpool(), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -1004,6 +1018,9 @@ namespace AF.Client.UI
             if (_devFarmMutationsLabel != null) _devFarmMutationsLabel.text = LocalizationManager.Get("ui.dev_kit_farm_mutations");
             if (_devFarmPouchLabel != null) _devFarmPouchLabel.text = LocalizationManager.Get("ui.dev_kit_farm_pouch");
             if (_devToggleWeatherLabel != null) _devToggleWeatherLabel.text = LocalizationManager.Get("ui.dev_toggle_weather");
+            if (_devFishStarterLabel != null) _devFishStarterLabel.text = LocalizationManager.Get("ui.dev_fish_starter");
+            if (_devFishMaxLabel != null) _devFishMaxLabel.text = LocalizationManager.Get("ui.dev_fish_max");
+            if (_devFishWhirlpoolLabel != null) _devFishWhirlpoolLabel.text = LocalizationManager.Get("ui.dev_fish_whirlpool");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1830,11 +1847,13 @@ namespace AF.Client.UI
         private async Task GrantDevKitAsync(DevTestKitType kit)
         {
             bool applied = false;
-            bool isFarmKit = kit == DevTestKitType.FarmStarterRich
+            bool isLifeKit = kit == DevTestKitType.FarmStarterRich
                 || kit == DevTestKitType.FarmRipenAllCrops
                 || kit == DevTestKitType.FarmUnlockMilestones
                 || kit == DevTestKitType.FarmForceMutations
-                || kit == DevTestKitType.FarmGrantMysteryPouch;
+                || kit == DevTestKitType.FarmGrantMysteryPouch
+                || kit == DevTestKitType.FishingStarterKit
+                || kit == DevTestKitType.FishingUnlockAllMax;
 
             if (GameSessionState.Instance.IsAuthenticated)
             {
@@ -1843,7 +1862,11 @@ namespace AF.Client.UI
                 if (res.Success && res.Data != null)
                 {
                     GameSessionState.Instance.SetProfile(res.Data);
-                    if (isFarmKit)
+                    if (kit == DevTestKitType.FarmStarterRich
+                        || kit == DevTestKitType.FarmRipenAllCrops
+                        || kit == DevTestKitType.FarmUnlockMilestones
+                        || kit == DevTestKitType.FarmForceMutations
+                        || kit == DevTestKitType.FarmGrantMysteryPouch)
                     {
                         var hsRes = await client.GetMyHomesteadAsync();
                         if (hsRes.Success && hsRes.Data != null)
@@ -1866,7 +1889,7 @@ namespace AF.Client.UI
 
             if (!applied) return;
 
-            if (!isFarmKit) RefillLocalPlayerCombat();
+            if (!isLifeKit) RefillLocalPlayerCombat();
             string statusKey = kit switch
             {
                 DevTestKitType.AllWeapons => "status.DEV_KIT_WEAPONS",
@@ -1877,6 +1900,8 @@ namespace AF.Client.UI
                 DevTestKitType.FarmUnlockMilestones => "status.DEV_KIT_FARM_MILESTONES",
                 DevTestKitType.FarmForceMutations => "status.DEV_KIT_FARM_MUTATIONS",
                 DevTestKitType.FarmGrantMysteryPouch => "status.DEV_KIT_FARM_POUCH",
+                DevTestKitType.FishingStarterKit => "status.DEV_KIT_FISH_STARTER",
+                DevTestKitType.FishingUnlockAllMax => "status.DEV_KIT_FISH_MAX",
                 _ => "status.DEV_KIT_WEAPONS"
             };
             string msg = LocalizationManager.Get(statusKey);
@@ -1956,16 +1981,24 @@ namespace AF.Client.UI
                 }
                 if (GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outItem))
                 {
-                    session.AddLocalInventory(outItem.Id, recipe.OutputQuantity);
-                    session.Profile.ActiveBuff = new ActiveBuffDto
+                    if (outItem.Category == ItemCategory.Consumable)
                     {
-                        SourceItemId = outItem.Id,
-                        MaxHpBonus = outItem.BuffMaxHpBonus,
-                        MaxStaminaBonus = outItem.BuffMaxStaminaBonus,
-                        AttackDamageMultiplier = outItem.BuffAttackDamageMultiplier,
-                        StaminaRegenMultiplier = outItem.BuffStaminaRegenMultiplier,
-                        ExpiresAtUtc = DateTime.UtcNow.AddSeconds(outItem.BuffDurationSeconds)
-                    };
+                        session.Profile.ActiveBuff = new ActiveBuffDto
+                        {
+                            SourceItemId = outItem.Id,
+                            MaxHpBonus = outItem.BuffMaxHpBonus,
+                            MaxStaminaBonus = outItem.BuffMaxStaminaBonus,
+                            AttackDamageMultiplier = outItem.BuffAttackDamageMultiplier,
+                            StaminaRegenMultiplier = outItem.BuffStaminaRegenMultiplier,
+                            ParryWindowBonusSeconds = outItem.BuffParryWindowBonusSeconds,
+                            ChargedDamageMultiplier = outItem.BuffChargedDamageMultiplier,
+                            ExpiresAtUtc = DateTime.UtcNow.AddSeconds(outItem.BuffDurationSeconds)
+                        };
+                    }
+                    else
+                    {
+                        session.AddLocalInventory(outItem.Id, recipe.OutputQuantity);
+                    }
                 }
                 session.AddOfflineProfessionXp(ProfessionType.CookingAlchemy, recipe.XpReward);
                 session.SetMyHomestead(session.EnsureOfflineStarterHomestead());

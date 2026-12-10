@@ -295,6 +295,7 @@ namespace AF.Client.UI
             bool buildMode = _cachedBuildMode != null && _cachedBuildMode.IsBuildModeActive;
             bool modalOpen = (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
                              || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
+                             || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
                              || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen);
             bool visible = isHomestead && !buildMode && !modalOpen;
             if (_barRoot.activeSelf != visible)

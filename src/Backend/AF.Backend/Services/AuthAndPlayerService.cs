@@ -279,17 +279,33 @@ namespace AF.Backend.Services
             DbInventoryHelper.AddProfessionXp(prof, recipe.XpReward);
 
             var now = _timeProvider.GetUtcNow().UtcDateTime;
-            var buff = new ActiveBuffDto
+            ActiveBuffDto buff = null;
+            if (outputItem.Category == ItemCategory.Consumable)
             {
-                SourceItemId = outputItem.Id,
-                MaxHpBonus = outputItem.BuffMaxHpBonus,
-                MaxStaminaBonus = outputItem.BuffMaxStaminaBonus,
-                AttackDamageMultiplier = outputItem.BuffAttackDamageMultiplier,
-                StaminaRegenMultiplier = outputItem.BuffStaminaRegenMultiplier,
-                ExpiresAtUtc = DateTimeUtcHelper.EnsureUtc(now.AddSeconds(outputItem.BuffDurationSeconds))
-            };
+                buff = new ActiveBuffDto
+                {
+                    SourceItemId = outputItem.Id,
+                    MaxHpBonus = outputItem.BuffMaxHpBonus,
+                    MaxStaminaBonus = outputItem.BuffMaxStaminaBonus,
+                    AttackDamageMultiplier = outputItem.BuffAttackDamageMultiplier,
+                    StaminaRegenMultiplier = outputItem.BuffStaminaRegenMultiplier,
+                    ParryWindowBonusSeconds = outputItem.BuffParryWindowBonusSeconds,
+                    ChargedDamageMultiplier = outputItem.BuffChargedDamageMultiplier,
+                    ExpiresAtUtc = DateTimeUtcHelper.EnsureUtc(now.AddSeconds(outputItem.BuffDurationSeconds))
+                };
 
-            player.ActiveBuffJson = JsonSerializer.Serialize(buff, BackendJsonOptions.Default);
+                player.ActiveBuffJson = JsonSerializer.Serialize(buff, BackendJsonOptions.Default);
+                player.ActiveBuffParryWindowBonusSeconds = outputItem.BuffParryWindowBonusSeconds;
+                player.ActiveBuffChargedDamageMultiplier = outputItem.BuffChargedDamageMultiplier;
+            }
+            else
+            {
+                if (!DbInventoryHelper.CanAddItem(player.InventoryStacks, outputItem.Id, recipe.OutputQuantity))
+                {
+                    return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status409Conflict, "INVENTORY_OVERFLOW", "Inventory stack quantity would exceed maximum limit.");
+                }
+                DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, outputItem.Id, recipe.OutputQuantity);
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -586,6 +602,8 @@ namespace AF.Backend.Services
 
             bool buffCleared = !string.IsNullOrEmpty(player.ActiveBuffJson);
             player.ActiveBuffJson = null;
+            player.ActiveBuffParryWindowBonusSeconds = 0f;
+            player.ActiveBuffChargedDamageMultiplier = 1.0f;
 
             foreach (var eq in player.EquipmentInstances.Where(e => e.IsEquipped))
             {
@@ -838,6 +856,56 @@ namespace AF.Backend.Services
                     homestead.UpdatedAtUtc = now;
                 }
             }
+            else if (kit == DevTestKitType.FishingStarterKit)
+            {
+                player.Gold = Math.Max(player.Gold, 3_000);
+                EnsureMinimumInventory(player, "bait_wheat_bran", 10);
+                EnsureMinimumInventory(player, "bait_herb_worm", 10);
+                EnsureMinimumInventory(player, "bait_crystal_dust", 10);
+                EnsureMinimumInventory(player, "bait_seagod_aura", 10);
+                EnsureMinimumInventory(player, "mat_wood", 15);
+                EnsureMinimumInventory(player, "ore_iron", 10);
+                EnsureMinimumInventory(player, "ore_gold", 10);
+                EnsureMinimumInventory(player, "ore_mythril", 8);
+                EnsureMinimumInventory(player, "crop_herb", 5);
+                EnsureMinimumInventory(player, "crop_sunflower", 5);
+                EnsureMinimumInventory(player, "crop_crystal_lotus", 4);
+                EnsureMinimumInventory(player, "fish_abyssal", 3);
+                EnsureMinimumInventory(player, "fish_golden_koi", 3);
+            }
+            else if (kit == DevTestKitType.FishingUnlockAllMax)
+            {
+                player.Gold = Math.Max(player.Gold, 8_000);
+                int lv8Xp = ProfessionMath.GetXpRequiredForLevel(8);
+                var fishProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Fishing);
+                if (fishProf == null)
+                {
+                    fishProf = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.Fishing, Xp = lv8Xp, Level = 8 };
+                    player.Professions.Add(fishProf);
+                    _db.PlayerProfessions.Add(fishProf);
+                }
+                else if (fishProf.Level < 8)
+                {
+                    fishProf.Xp = Math.Max(fishProf.Xp, lv8Xp);
+                    fishProf.Level = 8;
+                }
+
+                EnsureMinimumInventory(player, "bait_seagod_aura", 15);
+                var fp = DeserializeFishingProgress(player.FishingProgressJson);
+                fp.FishingRank = FishingMath.MaxFishingRank;
+                foreach (FishingRodTier t in Enum.GetValues(typeof(FishingRodTier)))
+                {
+                    if (!fp.OwnedRodTiers.Contains(t)) fp.OwnedRodTiers.Add(t);
+                }
+                fp.EquippedRodTier = FishingRodTier.SeaGodLegendary;
+                fp.EquippedBaitId = "bait_seagod_aura";
+                fp.TotalFishCaught = Math.Max(fp.TotalFishCaught, 50);
+                fp.RecordCatchCount = Math.Max(fp.RecordCatchCount, 10);
+
+                FishingService.GrantDevTrophyFish(fp, "fish_crystal_arowana", FishMutationFlags.Crystal | FishMutationFlags.Golden, now);
+                FishingService.GrantDevTrophyFish(fp, "fish_leviathan_king", FishMutationFlags.Moonlit | FishMutationFlags.Giant, now);
+                player.FishingProgressJson = JsonSerializer.Serialize(fp, BackendJsonOptions.Default);
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -958,8 +1026,26 @@ namespace AF.Backend.Services
                 Equipment = player.EquipmentInstances
                     .OrderBy(e => e.CraftedAtUtc)
                     .Select(MapEquipment)
-                    .ToList()
+                    .ToList(),
+                FishingProgress = DeserializeFishingProgress(player.FishingProgressJson)
             };
+        }
+
+        public static FishingProgressDto DeserializeFishingProgress(string json)
+        {
+            FishingProgressDto fp = null;
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                try
+                {
+                    fp = JsonSerializer.Deserialize<FishingProgressDto>(json, BackendJsonOptions.Default);
+                }
+                catch
+                {
+                    fp = null;
+                }
+            }
+            return FishingMath.EnsureNormalizedProgress(fp);
         }
 
         public static List<string> DeserializeUnlockedSkins(string json)

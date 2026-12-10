@@ -11,12 +11,18 @@ namespace AF.Shared.Catalog
         private static readonly Dictionary<string, RecipeDefinition> _recipes = new Dictionary<string, RecipeDefinition>();
         private static readonly Dictionary<HomesteadStructureType, StructureDefinition> _structures = new Dictionary<HomesteadStructureType, StructureDefinition>();
         private static readonly Dictionary<string, CosmeticSkinDefinition> _skins = new Dictionary<string, CosmeticSkinDefinition>();
+        private static readonly Dictionary<string, FishSpeciesDefinition> _fishSpecies = new Dictionary<string, FishSpeciesDefinition>();
+        private static readonly Dictionary<FishingRodTier, FishingRodDefinition> _fishingRods = new Dictionary<FishingRodTier, FishingRodDefinition>();
+        private static readonly Dictionary<string, FishingBaitDefinition> _fishingBaits = new Dictionary<string, FishingBaitDefinition>();
 
         public static IReadOnlyDictionary<string, ItemDefinition> Items => _items;
         public static IReadOnlyDictionary<string, CropDefinition> Crops => _crops;
         public static IReadOnlyDictionary<string, RecipeDefinition> Recipes => _recipes;
         public static IReadOnlyDictionary<HomesteadStructureType, StructureDefinition> Structures => _structures;
         public static IReadOnlyDictionary<string, CosmeticSkinDefinition> Skins => _skins;
+        public static IReadOnlyDictionary<string, FishSpeciesDefinition> FishSpecies => _fishSpecies;
+        public static IReadOnlyDictionary<FishingRodTier, FishingRodDefinition> FishingRods => _fishingRods;
+        public static IReadOnlyDictionary<string, FishingBaitDefinition> FishingBaits => _fishingBaits;
 
         static GameCatalog()
         {
@@ -25,6 +31,7 @@ namespace AF.Shared.Catalog
             RegisterRecipes();
             RegisterStructures();
             RegisterSkins();
+            RegisterFishingCatalog();
         }
 
         public static bool TryGetCropBySeedOrCropId(string id, out CropDefinition crop)
@@ -93,6 +100,22 @@ namespace AF.Shared.Catalog
             AddItem(new ItemDefinition { Id = "fish_river", Name = "River Trout", Category = ItemCategory.Fish, SellPrice = 30 });
             AddItem(new ItemDefinition { Id = "fish_abyssal", Name = "Abyssal Eel", Category = ItemCategory.Fish, SellPrice = 75 });
             AddItem(new ItemDefinition { Id = "fish_golden_koi", Name = "Golden Koi", Category = ItemCategory.Fish, SellPrice = 180 });
+            AddItem(new ItemDefinition { Id = "fish_sun_perch", Name = "Sunburst Perch", Category = ItemCategory.Fish, SellPrice = 35 });
+            AddItem(new ItemDefinition { Id = "fish_mud_catfish", Name = "Dusk Catfish", Category = ItemCategory.Fish, SellPrice = 40 });
+            AddItem(new ItemDefinition { Id = "fish_silver_dace", Name = "Silver Dace", Category = ItemCategory.Fish, SellPrice = 32 });
+            AddItem(new ItemDefinition { Id = "fish_rain_carp", Name = "Raindrop Carp", Category = ItemCategory.Fish, SellPrice = 80 });
+            AddItem(new ItemDefinition { Id = "fish_jade_snapper", Name = "Jade Snapper", Category = ItemCategory.Fish, SellPrice = 95 });
+            AddItem(new ItemDefinition { Id = "fish_lantern_fish", Name = "Abyssal Lanternfish", Category = ItemCategory.Fish, SellPrice = 100 });
+            AddItem(new ItemDefinition { Id = "fish_storm_marlin", Name = "Storm Marlin", Category = ItemCategory.Fish, SellPrice = 220 });
+            AddItem(new ItemDefinition { Id = "fish_moon_stingray", Name = "Moonlit Stingray", Category = ItemCategory.Fish, SellPrice = 250 });
+            AddItem(new ItemDefinition { Id = "fish_crystal_arowana", Name = "Crystal Arowana", Category = ItemCategory.Fish, SellPrice = 420 });
+            AddItem(new ItemDefinition { Id = "fish_phoenix_betta", Name = "Phoenix Betta", Category = ItemCategory.Fish, SellPrice = 480 });
+            AddItem(new ItemDefinition { Id = "fish_leviathan_king", Name = "Abyssal Leviathan", Category = ItemCategory.Fish, SellPrice = 620 });
+
+            AddItem(new ItemDefinition { Id = "bait_wheat_bran", Name = "Wheat Bran Bait", Category = ItemCategory.Bait, BuyPrice = 25, SellPrice = 8, RequiredFarmRank = 1 });
+            AddItem(new ItemDefinition { Id = "bait_herb_worm", Name = "Herb Glowworm Bait", Category = ItemCategory.Bait, BuyPrice = 60, SellPrice = 20, RequiredFarmRank = 1 });
+            AddItem(new ItemDefinition { Id = "bait_crystal_dust", Name = "Crystal Shimmer Bait", Category = ItemCategory.Bait, BuyPrice = 140, SellPrice = 45, RequiredFarmRank = 2 });
+            AddItem(new ItemDefinition { Id = "bait_seagod_aura", Name = "Sea-God Aura Bait", Category = ItemCategory.Bait, BuyPrice = 300, SellPrice = 95, RequiredFarmRank = 4 });
 
             AddItem(new ItemDefinition { Id = "ore_iron", Name = "Iron Ore", Category = ItemCategory.Ore, SellPrice = 18 });
             AddItem(new ItemDefinition { Id = "ore_coal", Name = "Coal", Category = ItemCategory.Ore, SellPrice = 12 });
@@ -167,6 +190,76 @@ namespace AF.Shared.Catalog
                 BuffMaxStaminaBonus = 25,
                 BuffAttackDamageMultiplier = 1.15f,
                 BuffStaminaRegenMultiplier = 1.15f,
+                BuffDurationSeconds = 360
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_crystal_sashimi",
+                Name = "Crystal Sashimi",
+                Category = ItemCategory.Consumable,
+                SellPrice = 220,
+                BuffMaxHpBonus = 0,
+                BuffMaxStaminaBonus = 25,
+                BuffAttackDamageMultiplier = 1.0f,
+                BuffStaminaRegenMultiplier = 1.45f,
+                BuffDurationSeconds = 240
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_abyssal_parry_soup",
+                Name = "Abyssal Reflex Broth",
+                Category = ItemCategory.Consumable,
+                SellPrice = 260,
+                BuffMaxHpBonus = 30,
+                BuffMaxStaminaBonus = 0,
+                BuffAttackDamageMultiplier = 1.0f,
+                BuffStaminaRegenMultiplier = 1.10f,
+                BuffParryWindowBonusSeconds = 0.08f,
+                BuffDurationSeconds = 240
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_golden_ginger_koi",
+                Name = "Ginger Golden Koi",
+                Category = ItemCategory.Consumable,
+                SellPrice = 340,
+                BuffMaxHpBonus = 20,
+                BuffMaxStaminaBonus = 15,
+                BuffAttackDamageMultiplier = 1.15f,
+                BuffStaminaRegenMultiplier = 1.10f,
+                BuffChargedDamageMultiplier = 1.35f,
+                BuffDurationSeconds = 240
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_storm_marlin_steak",
+                Name = "Storm Marlin Steak",
+                Category = ItemCategory.Consumable,
+                SellPrice = 420,
+                BuffMaxHpBonus = 25,
+                BuffMaxStaminaBonus = 20,
+                BuffAttackDamageMultiplier = 1.25f,
+                BuffStaminaRegenMultiplier = 1.30f,
+                BuffChargedDamageMultiplier = 1.20f,
+                BuffDurationSeconds = 300
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_seagod_hotpot",
+                Name = "Sea-God Hotpot",
+                Category = ItemCategory.Consumable,
+                SellPrice = 650,
+                BuffMaxHpBonus = 50,
+                BuffMaxStaminaBonus = 35,
+                BuffAttackDamageMultiplier = 1.28f,
+                BuffStaminaRegenMultiplier = 1.40f,
+                BuffParryWindowBonusSeconds = 0.09f,
+                BuffChargedDamageMultiplier = 1.35f,
                 BuffDurationSeconds = 360
             });
 
@@ -465,6 +558,151 @@ namespace AF.Shared.Catalog
                     new RecipeIngredient { ItemId = "crop_pumpkin", Quantity = 2 },
                     new RecipeIngredient { ItemId = "crop_wheat", Quantity = 2 },
                     new RecipeIngredient { ItemId = "crop_herb", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_crystal_sashimi",
+                Name = "Crystal Sashimi",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "food_crystal_sashimi",
+                OutputQuantity = 1,
+                XpReward = 40,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_jade_snapper", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "fish_rain_carp", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_abyssal_parry_soup",
+                Name = "Abyssal Reflex Broth",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "food_abyssal_parry_soup",
+                OutputQuantity = 1,
+                XpReward = 55,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_abyssal", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "fish_lantern_fish", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_golden_ginger_koi",
+                Name = "Ginger Golden Koi",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 2,
+                OutputItemId = "food_golden_ginger_koi",
+                OutputQuantity = 1,
+                XpReward = 70,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_pumpkin", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_storm_marlin_steak",
+                Name = "Storm Marlin Steak",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 3,
+                OutputItemId = "food_storm_marlin_steak",
+                OutputQuantity = 1,
+                XpReward = 85,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_storm_marlin", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_wheat", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_seagod_hotpot",
+                Name = "Sea-God Hotpot",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 4,
+                OutputItemId = "food_seagod_hotpot",
+                OutputQuantity = 1,
+                XpReward = 120,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_moon_stingray", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_bait_wheat_bran",
+                Name = "Wheat Bran Bait",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "bait_wheat_bran",
+                OutputQuantity = 5,
+                XpReward = 15,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_wheat", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_bait_herb_worm",
+                Name = "Herb Glowworm Bait",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "bait_herb_worm",
+                OutputQuantity = 5,
+                XpReward = 25,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "crop_carrot", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_bait_crystal_dust",
+                Name = "Crystal Shimmer Bait",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 2,
+                OutputItemId = "bait_crystal_dust",
+                OutputQuantity = 5,
+                XpReward = 45,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_blueberry", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_bait_seagod_aura",
+                Name = "Sea-God Aura Bait",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 3,
+                OutputItemId = "bait_seagod_aura",
+                OutputQuantity = 5,
+                XpReward = 75,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_crystal_lotus", Quantity = 1 }
                 }
             });
 
@@ -845,6 +1083,131 @@ namespace AF.Shared.Catalog
         }
 
         private static void AddSkin(CosmeticSkinDefinition skin) => _skins[skin.Id] = skin;
+
+        private static void RegisterFishingCatalog()
+        {
+            void AddFish(FishSpeciesDefinition spec) => _fishSpecies[spec.ItemId] = spec;
+            void AddRod(FishingRodDefinition rod) => _fishingRods[rod.Tier] = rod;
+            void AddBait(FishingBaitDefinition bait) => _fishingBaits[bait.ItemId] = bait;
+
+            // 4 Common
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_river", Rarity = FishRarity.Common, MinLengthCm = 24f, MaxLengthCm = 54f, BaseWeightKg = 0.8f, BaseSellPrice = 30, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Shallow, AiSpeed = 0.42f, AiErraticness = 0.18f, BaseXp = 15 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_sun_perch", Rarity = FishRarity.Common, MinLengthCm = 18f, MaxLengthCm = 42f, BaseWeightKg = 0.6f, BaseSellPrice = 35, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.SunnyOnly, TimeWindow = FishTimeWindow.DayOnly, PreferredZone = FishingCastZone.Shallow, AiSpeed = 0.48f, AiErraticness = 0.22f, BaseXp = 18 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_mud_catfish", Rarity = FishRarity.Common, MinLengthCm = 35f, MaxLengthCm = 75f, BaseWeightKg = 1.6f, BaseSellPrice = 40, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.NightOnly, PreferredZone = FishingCastZone.Shallow, AiSpeed = 0.46f, AiErraticness = 0.24f, BaseXp = 20 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_silver_dace", Rarity = FishRarity.Common, MinLengthCm = 16f, MaxLengthCm = 36f, BaseWeightKg = 0.45f, BaseSellPrice = 32, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Shallow, AiSpeed = 0.50f, AiErraticness = 0.20f, BaseXp = 16 });
+
+            // 4 Rare
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_abyssal", Rarity = FishRarity.Rare, MinLengthCm = 55f, MaxLengthCm = 120f, BaseWeightKg = 3.2f, BaseSellPrice = 75, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.NightOnly, PreferredZone = FishingCastZone.Deep, AiSpeed = 0.68f, AiErraticness = 0.42f, BaseXp = 35 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_rain_carp", Rarity = FishRarity.Rare, MinLengthCm = 40f, MaxLengthCm = 85f, BaseWeightKg = 2.4f, BaseSellPrice = 80, RequiredRodTier = FishingRodTier.Bamboo, WeatherWindow = FishWeatherWindow.RainyOnly, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Shallow, AiSpeed = 0.64f, AiErraticness = 0.36f, BaseXp = 38 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_jade_snapper", Rarity = FishRarity.Rare, MinLengthCm = 38f, MaxLengthCm = 80f, BaseWeightKg = 2.1f, BaseSellPrice = 95, RequiredRodTier = FishingRodTier.IronRiver, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.DayOnly, PreferredZone = FishingCastZone.Deep, AiSpeed = 0.72f, AiErraticness = 0.44f, BaseXp = 42 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_lantern_fish", Rarity = FishRarity.Rare, MinLengthCm = 28f, MaxLengthCm = 62f, BaseWeightKg = 1.4f, BaseSellPrice = 100, RequiredRodTier = FishingRodTier.IronRiver, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.NightOnly, PreferredZone = FishingCastZone.Deep, AiSpeed = 0.74f, AiErraticness = 0.46f, BaseXp = 45 });
+
+            // 3 Epic
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_golden_koi", Rarity = FishRarity.Epic, MinLengthCm = 50f, MaxLengthCm = 105f, BaseWeightKg = 4.2f, BaseSellPrice = 180, RequiredRodTier = FishingRodTier.IronRiver, WeatherWindow = FishWeatherWindow.SunnyOnly, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Deep, AiSpeed = 0.88f, AiErraticness = 0.62f, BaseXp = 70 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_storm_marlin", Rarity = FishRarity.Epic, MinLengthCm = 110f, MaxLengthCm = 220f, BaseWeightKg = 12.5f, BaseSellPrice = 220, RequiredRodTier = FishingRodTier.MoonCrystal, WeatherWindow = FishWeatherWindow.RainyOnly, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Deep, AiSpeed = 0.94f, AiErraticness = 0.68f, BaseXp = 85 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_moon_stingray", Rarity = FishRarity.Epic, MinLengthCm = 90f, MaxLengthCm = 175f, BaseWeightKg = 8.4f, BaseSellPrice = 250, RequiredRodTier = FishingRodTier.MoonCrystal, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.NightOnly, PreferredZone = FishingCastZone.Whirlpool, AiSpeed = 0.96f, AiErraticness = 0.70f, BaseXp = 92 });
+
+            // 3 Legendary
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_crystal_arowana", Rarity = FishRarity.Legendary, MinLengthCm = 120f, MaxLengthCm = 240f, BaseWeightKg = 15.0f, BaseSellPrice = 420, RequiredRodTier = FishingRodTier.MoonCrystal, WeatherWindow = FishWeatherWindow.RainyOnly, TimeWindow = FishTimeWindow.Any, PreferredZone = FishingCastZone.Whirlpool, AiSpeed = 1.12f, AiErraticness = 0.82f, BaseXp = 140 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_phoenix_betta", Rarity = FishRarity.Legendary, MinLengthCm = 75f, MaxLengthCm = 155f, BaseWeightKg = 6.8f, BaseSellPrice = 480, RequiredRodTier = FishingRodTier.EpicCoral, WeatherWindow = FishWeatherWindow.SunnyOnly, TimeWindow = FishTimeWindow.DayOnly, PreferredZone = FishingCastZone.Whirlpool, AiSpeed = 1.18f, AiErraticness = 0.85f, BaseXp = 160 });
+            AddFish(new FishSpeciesDefinition { ItemId = "fish_leviathan_king", Rarity = FishRarity.Legendary, MinLengthCm = 180f, MaxLengthCm = 360f, BaseWeightKg = 42.0f, BaseSellPrice = 620, RequiredRodTier = FishingRodTier.EpicCoral, WeatherWindow = FishWeatherWindow.Any, TimeWindow = FishTimeWindow.NightOnly, PreferredZone = FishingCastZone.Whirlpool, AiSpeed = 1.24f, AiErraticness = 0.90f, BaseXp = 210 });
+
+            // 5 Rods
+            AddRod(new FishingRodDefinition
+            {
+                Tier = FishingRodTier.Bamboo,
+                Id = "rod_bamboo",
+                RequiredFishingRank = 1,
+                GoldCost = 0,
+                GreenBarWidth = 0.24f,
+                CatchFillSpeed = 0.26f,
+                LineDecayMultiplier = 1.0f,
+                RareBonus = 0f,
+                MutationBonus = 0f,
+                TreasureBonus = 0f
+            });
+            AddRod(new FishingRodDefinition
+            {
+                Tier = FishingRodTier.IronRiver,
+                Id = "rod_iron",
+                RequiredFishingRank = 1,
+                GoldCost = 250,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 6 },
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 4 }
+                },
+                GreenBarWidth = 0.29f,
+                CatchFillSpeed = 0.29f,
+                LineDecayMultiplier = 0.88f,
+                RareBonus = 0.06f,
+                MutationBonus = 0.03f,
+                TreasureBonus = 0.04f
+            });
+            AddRod(new FishingRodDefinition
+            {
+                Tier = FishingRodTier.MoonCrystal,
+                Id = "rod_crystal",
+                RequiredFishingRank = 2,
+                GoldCost = 750,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 8 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 4 }
+                },
+                GreenBarWidth = 0.34f,
+                CatchFillSpeed = 0.33f,
+                LineDecayMultiplier = 0.78f,
+                RareBonus = 0.12f,
+                MutationBonus = 0.08f,
+                TreasureBonus = 0.08f
+            });
+            AddRod(new FishingRodDefinition
+            {
+                Tier = FishingRodTier.EpicCoral,
+                Id = "rod_coral",
+                RequiredFishingRank = 4,
+                GoldCost = 1800,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "fish_abyssal", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "crop_sunflower", Quantity = 3 }
+                },
+                GreenBarWidth = 0.39f,
+                CatchFillSpeed = 0.37f,
+                LineDecayMultiplier = 0.68f,
+                RareBonus = 0.20f,
+                MutationBonus = 0.15f,
+                TreasureBonus = 0.14f
+            });
+            AddRod(new FishingRodDefinition
+            {
+                Tier = FishingRodTier.SeaGodLegendary,
+                Id = "rod_seagod",
+                RequiredFishingRank = 5,
+                GoldCost = 3500,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 6 },
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "crop_crystal_lotus", Quantity = 2 }
+                },
+                GreenBarWidth = 0.45f,
+                CatchFillSpeed = 0.42f,
+                LineDecayMultiplier = 0.55f,
+                RareBonus = 0.30f,
+                MutationBonus = 0.24f,
+                TreasureBonus = 0.22f
+            });
+
+            // 4 Baits
+            AddBait(new FishingBaitDefinition { ItemId = "bait_wheat_bran", RequiredFishingRank = 1, BuyPrice = 25, BiteTimeMultiplier = 0.68f, RareBonus = 0.03f, SizeBonus = 0.04f, MutationBonus = 0f, TreasureBonus = 0.03f, EpicLegendaryBonus = 0f });
+            AddBait(new FishingBaitDefinition { ItemId = "bait_herb_worm", RequiredFishingRank = 1, BuyPrice = 60, BiteTimeMultiplier = 0.80f, RareBonus = 0.14f, SizeBonus = 0.16f, MutationBonus = 0.04f, TreasureBonus = 0.06f, EpicLegendaryBonus = 0.05f });
+            AddBait(new FishingBaitDefinition { ItemId = "bait_crystal_dust", RequiredFishingRank = 2, BuyPrice = 140, BiteTimeMultiplier = 0.78f, RareBonus = 0.18f, SizeBonus = 0.12f, MutationBonus = 0.18f, TreasureBonus = 0.18f, EpicLegendaryBonus = 0.10f });
+            AddBait(new FishingBaitDefinition { ItemId = "bait_seagod_aura", RequiredFishingRank = 4, BuyPrice = 300, BiteTimeMultiplier = 0.72f, RareBonus = 0.26f, SizeBonus = 0.22f, MutationBonus = 0.24f, TreasureBonus = 0.22f, EpicLegendaryBonus = 0.28f });
+        }
 
         private static void AddItem(ItemDefinition item) => _items[item.Id] = item;
 

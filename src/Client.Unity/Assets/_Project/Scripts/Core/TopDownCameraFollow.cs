@@ -6,6 +6,8 @@ namespace AF.Client.Core
 {
     public class TopDownCameraFollow : MonoBehaviour
     {
+        public static TopDownCameraFollow Instance { get; private set; }
+
         [SerializeField] private Transform target;
         [SerializeField] private Vector3 offset = new Vector3(0f, 15.5f, -11.5f);
         [SerializeField] private float followSpeed = 9f;
@@ -23,6 +25,26 @@ namespace AF.Client.Core
         private float _smoothedDistanceScale = 1f;
         private BossTelegraphAI _cachedBoss;
         private float _nextBossScanTime;
+        private bool _fishingFocusActive;
+        private Vector3 _fishingFocusPoint;
+
+        public bool IsFishingFocusActive => _fishingFocusActive;
+
+        private void Awake()
+        {
+            if (Instance == null) Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public void SetFishingFocus(bool active, Vector3 worldFocusPoint = default)
+        {
+            _fishingFocusActive = active;
+            _fishingFocusPoint = worldFocusPoint;
+        }
 
         public Transform Target
         {
@@ -75,8 +97,15 @@ namespace AF.Client.Core
             Vector3 desiredAnchorOffset = Vector3.zero;
             float targetDistScale = 1f;
 
-            // 1. Cursor look-ahead (clamped smoothly in world XZ)
-            if (!Application.isBatchMode && Mouse.current != null && TryGetComponent<Camera>(out var cam))
+            // 1. Fishing scenic focus (overrides look-ahead & zooms cleanly closer to pier + pond)
+            if (_fishingFocusActive)
+            {
+                Vector3 toPond = _fishingFocusPoint - target.position;
+                toPond.y = 0f;
+                desiredAnchorOffset = Vector3.ClampMagnitude(toPond * 0.55f, 5.5f);
+                targetDistScale = 0.62f;
+            }
+            else if (!Application.isBatchMode && Mouse.current != null && TryGetComponent<Camera>(out var cam))
             {
                 Vector2 mousePos = Mouse.current.position.ReadValue();
                 if (mousePos.x >= 0f && mousePos.y >= 0f && mousePos.x <= Screen.width && mousePos.y <= Screen.height)
@@ -93,7 +122,7 @@ namespace AF.Client.Core
             }
 
             // 2. Boss encounter dynamic framing: bias slightly toward Boss & pull camera back to see telegraphs clearly
-            if (_cachedBoss != null && _cachedBoss.gameObject.activeInHierarchy && _cachedBoss.Model != null && !_cachedBoss.Model.IsDefeated)
+            if (!_fishingFocusActive && _cachedBoss != null && _cachedBoss.gameObject.activeInHierarchy && _cachedBoss.Model != null && !_cachedBoss.Model.IsDefeated)
             {
                 Vector3 toBoss = _cachedBoss.transform.position - target.position;
                 toBoss.y = 0f;

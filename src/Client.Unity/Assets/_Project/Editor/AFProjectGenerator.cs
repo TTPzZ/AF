@@ -814,6 +814,7 @@ namespace AF.Client.Editor
             uiRoot.AddComponent<FishingMinigameUI>();
             uiRoot.AddComponent<FarmSeedQuickbarUI>();
             uiRoot.AddComponent<FarmHubModalUI>();
+            uiRoot.AddComponent<FishingHubModalUI>();
             uiRoot.AddComponent<SignalRWebSocketClient>();
             uiRoot.AddComponent<BackendTerminalUI>();
 
@@ -850,21 +851,47 @@ namespace AF.Client.Editor
             homesteadMgrObj.AddComponent<HomesteadWeatherController>();
             homesteadMgrObj.AddComponent<CozyFarmBgmPlayer>();
 
-            // Fishing Spot cleanly outside [-20, +20]
+            // Fishing Spot cleanly outside [-20, +20] with expanded pond + 3D visual controller
             var fish = new GameObject("FishingSpot");
             fish.tag = "Interactable";
-            fish.transform.position = new Vector3(-24f, 0.05f, 0f);
+            fish.transform.position = new Vector3(-25.8f, 0.05f, 0f);
             var waterPlane = GameObject.CreatePrimitive(PrimitiveType.Cube);
             waterPlane.name = "PondWater";
             waterPlane.transform.SetParent(fish.transform, false);
-            waterPlane.transform.localScale = new Vector3(4.5f, 0.10f, 6.5f);
+            waterPlane.transform.localScale = new Vector3(7.5f, 0.10f, 10.5f);
             waterPlane.GetComponent<Renderer>().sharedMaterial = matWater;
             UnityEngine.Object.DestroyImmediate(waterPlane.GetComponent<Collider>());
-            CreateMeshPart("PierVisual", fish.transform, meshes["Mesh_FishingPier"], matWood, new Vector3(1.8f, 0f, 0f));
+            var deepPlane = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            deepPlane.name = "DeepWater";
+            deepPlane.transform.SetParent(fish.transform, false);
+            deepPlane.transform.localPosition = new Vector3(-1.8f, 0.015f, 0f);
+            deepPlane.transform.localScale = new Vector3(3.6f, 0.10f, 6.2f);
+            deepPlane.GetComponent<Renderer>().sharedMaterial = CreateOrUpdateMaterial("Mat_DeepWater", new Color(0.06f, 0.24f, 0.54f), 0.85f);
+            UnityEngine.Object.DestroyImmediate(deepPlane.GetComponent<Collider>());
+            CreateMeshPart("PierVisual", fish.transform, meshes["Mesh_FishingPier"], matWood, new Vector3(3.4f, 0f, 0f));
             var fishCol = fish.AddComponent<BoxCollider>();
-            fishCol.center = new Vector3(0.5f, 0.35f, 0f);
-            fishCol.size = new Vector3(5.2f, 0.8f, 6.5f);
+            fishCol.center = new Vector3(2.8f, 0.35f, 0f);
+            fishCol.size = new Vector3(6.2f, 0.9f, 7.5f);
+            fish.AddComponent<FishingWorldVisualController>();
             fish.AddComponent<FishingSpotInteractable>();
+
+            // Trophy Aquarium Pond beside the fishing dock cleanly outside [-20, +20]
+            var aquarium = new GameObject("TrophyAquarium");
+            aquarium.tag = "Interactable";
+            aquarium.transform.position = new Vector3(-24.2f, 0.05f, -8.2f);
+            CreateMeshPart("AquariumBasin", aquarium.transform, meshes["Mesh_AquariumBasin"], matRock, Vector3.zero);
+            var aqWater = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            aqWater.name = "AquariumWater";
+            aqWater.transform.SetParent(aquarium.transform, false);
+            aqWater.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            aqWater.transform.localScale = new Vector3(3.75f, 0.08f, 3.45f);
+            aqWater.GetComponent<Renderer>().sharedMaterial = matWater;
+            UnityEngine.Object.DestroyImmediate(aqWater.GetComponent<Collider>());
+            var aqCol = aquarium.AddComponent<BoxCollider>();
+            aqCol.center = new Vector3(0.4f, 0.4f, 0f);
+            aqCol.size = new Vector3(4.8f, 1.0f, 4.4f);
+            aquarium.AddComponent<TrophyAquariumController>();
+            aquarium.AddComponent<TrophyAquariumInteractable>();
 
             // Backend Terminal Kiosk cleanly outside [-20, +20]
             var kiosk = new GameObject("BackendTerminalKiosk");

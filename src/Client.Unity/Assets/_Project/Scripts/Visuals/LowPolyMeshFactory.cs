@@ -59,7 +59,14 @@ namespace AF.Client.Visuals
                 ["Mesh_Hat_Leafy"] = CreateHatLeafy(),
                 ["Mesh_Hat_Chef"] = CreateHatChef(),
                 ["Mesh_Hat_CrownHelm"] = CreateHatCrownHelm(),
-                ["Mesh_Hat_MasterCrown"] = CreateHatMasterCrown()
+                ["Mesh_Hat_MasterCrown"] = CreateHatMasterCrown(),
+                // Milestone 7: Fishing 2.0 Meshes
+                ["Mesh_Fish_Common"] = CreateFishCommon(),
+                ["Mesh_Fish_Rare"] = CreateFishRare(),
+                ["Mesh_Fish_Legendary"] = CreateFishLegendary(),
+                ["Mesh_FishingRod"] = CreateFishingRod(),
+                ["Mesh_FishingBobber"] = CreateFishingBobber(),
+                ["Mesh_AquariumBasin"] = CreateAquariumBasin()
             };
             return dict;
         }
@@ -117,6 +124,12 @@ namespace AF.Client.Visuals
                 case "Mesh_Hat_Chef": return CreateHatChef();
                 case "Mesh_Hat_CrownHelm": return CreateHatCrownHelm();
                 case "Mesh_Hat_MasterCrown": return CreateHatMasterCrown();
+                case "Mesh_Fish_Common": return CreateFishCommon();
+                case "Mesh_Fish_Rare": return CreateFishRare();
+                case "Mesh_Fish_Legendary": return CreateFishLegendary();
+                case "Mesh_FishingRod": return CreateFishingRod();
+                case "Mesh_FishingBobber": return CreateFishingBobber();
+                case "Mesh_AquariumBasin": return CreateAquariumBasin();
                 default: return CreateRockChipMesh();
             }
         }
@@ -724,6 +737,74 @@ namespace AF.Client.Visuals
             b.AddOctahedron(new Vector3(0.24f, 0.84f, -0.14f), new Vector3(0.22f, 0.34f, 0.22f), new Vector3(-12f, 30f, -18f));
             b.AddOctahedron(new Vector3(0f, 0.96f, 0.04f), new Vector3(0.26f, 0.38f, 0.26f), new Vector3(0f, 45f, 0f));
             return b.ToFlatShadedMesh("Mesh_Crop_CrystalFruit");
+        }
+
+        private static Mesh CreateFishCommon()
+        {
+            var b = new MeshBuilder();
+            // Streamlined trout body facing +Z, tail at -Z
+            b.AddOctahedron(Vector3.zero, new Vector3(0.11f, 0.14f, 0.32f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 0f, -0.34f), new Vector3(0.04f, 0.22f, 0.18f), 0.7f, 1.2f, Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.14f, -0.02f), new Vector3(0.03f, 0.09f, 0.16f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Fish_Common");
+        }
+
+        private static Mesh CreateFishRare()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(Vector3.zero, new Vector3(0.13f, 0.18f, 0.38f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 0f, -0.42f), new Vector3(0.04f, 0.28f, 0.22f), 0.8f, 1.3f, Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.19f, 0f), new Vector3(0.03f, 0.14f, 0.24f), new Vector3(-12f, 0f, 0f));
+            b.AddBox(new Vector3(0.14f, -0.04f, 0.05f), new Vector3(0.12f, 0.03f, 0.14f), new Vector3(0f, -20f, -15f));
+            b.AddBox(new Vector3(-0.14f, -0.04f, 0.05f), new Vector3(0.12f, 0.03f, 0.14f), new Vector3(0f, 20f, 15f));
+            return b.ToFlatShadedMesh("Mesh_Fish_Rare");
+        }
+
+        private static Mesh CreateFishLegendary()
+        {
+            var b = new MeshBuilder();
+            // Crowned Leviathan/Arowana silhouette
+            b.AddOctahedron(new Vector3(0f, 0f, 0.06f), new Vector3(0.16f, 0.22f, 0.46f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 0.02f, -0.48f), new Vector3(0.05f, 0.38f, 0.28f), 0.7f, 1.3f, new Vector3(10f, 0f, 0f));
+            b.AddBox(new Vector3(0f, 0.24f, -0.02f), new Vector3(0.04f, 0.18f, 0.36f), new Vector3(-8f, 0f, 0f));
+            b.AddOctahedron(new Vector3(0f, 0.16f, 0.32f), new Vector3(0.09f, 0.12f, 0.09f), Vector3.zero);
+            b.AddBox(new Vector3(0.18f, -0.03f, 0.10f), new Vector3(0.18f, 0.03f, 0.22f), new Vector3(0f, -28f, -18f));
+            b.AddBox(new Vector3(-0.18f, -0.03f, 0.10f), new Vector3(0.18f, 0.03f, 0.22f), new Vector3(0f, 28f, 18f));
+            return b.ToFlatShadedMesh("Mesh_Fish_Legendary");
+        }
+
+        private static Mesh CreateFishingRod()
+        {
+            var b = new MeshBuilder();
+            // Handle + tapered shaft along +Y/+Z forward angle
+            b.AddCylinder(new Vector3(0f, 0.18f, 0f), 0.035f, 0.028f, 0.36f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.92f, 0.18f), 0.024f, 0.009f, 1.35f, 6, new Vector3(15f, 0f, 0f));
+            b.AddBox(new Vector3(0f, 0.34f, 0.06f), new Vector3(0.06f, 0.08f, 0.08f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_FishingRod");
+        }
+
+        private static Mesh CreateFishingBobber()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(Vector3.zero, new Vector3(0.10f, 0.13f, 0.10f), Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.16f, 0f), 0.02f, 0.015f, 0.14f, 5, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_FishingBobber");
+        }
+
+        private static Mesh CreateAquariumBasin()
+        {
+            var b = new MeshBuilder();
+            // Decorative stone rimmed pond basin (water plane sits inside)
+            b.AddBox(new Vector3(0f, 0.10f, -1.85f), new Vector3(4.3f, 0.36f, 0.34f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.10f,  1.85f), new Vector3(4.3f, 0.36f, 0.34f), Vector3.zero);
+            b.AddBox(new Vector3(-2.0f, 0.10f, 0f), new Vector3(0.34f, 0.36f, 3.4f), Vector3.zero);
+            b.AddBox(new Vector3( 2.0f, 0.10f, 0f), new Vector3(0.34f, 0.36f, 3.4f), Vector3.zero);
+            // Corner lanterns/posts
+            b.AddCylinder(new Vector3(-1.95f, 0.42f, -1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3( 1.95f, 0.42f, -1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(-1.95f, 0.42f,  1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3( 1.95f, 0.42f,  1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_AquariumBasin");
         }
 
         private sealed class MeshBuilder

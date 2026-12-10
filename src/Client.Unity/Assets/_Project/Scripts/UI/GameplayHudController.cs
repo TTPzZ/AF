@@ -59,6 +59,7 @@ namespace AF.Client.UI
         private TextMeshProUGUI _openRpgBtnLabel;
         private GameObject _openFarmBtn;
         private TextMeshProUGUI _openFarmBtnLabel;
+        private TextMeshProUGUI _openFishBtnLabel;
 
         // Bottom-Left Hotkeys Legend
         private TextMeshProUGUI _hotkeysText;
@@ -127,7 +128,7 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null)
                 {
                     return;
                 }
@@ -190,6 +191,13 @@ namespace AF.Client.UI
             {
                 farmBtn.onClick.RemoveAllListeners();
                 farmBtn.onClick.AddListener(OnOpenFarmClicked);
+            }
+            _openFishBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenFishButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var fishBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenFishButton")?.GetComponent<Button>();
+            if (fishBtn != null)
+            {
+                fishBtn.onClick.RemoveAllListeners();
+                fishBtn.onClick.AddListener(OnOpenFishClicked);
             }
             _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
             var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
@@ -344,7 +352,7 @@ namespace AF.Client.UI
             panel.anchorMax = new Vector2(1f, 1f);
             panel.pivot = new Vector2(1f, 1f);
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            panel.sizeDelta = new Vector2(390f, 160f);
+            panel.sizeDelta = new Vector2(460f, 160f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -368,11 +376,14 @@ namespace AF.Client.UI
             _statusHeaderTitle = AFUiTheme.CreateText(headerRow, "Title", "Status", 14f, true, AFUiTheme.TextGold);
             _statusHeaderTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            var (farmBtn, farmBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFarmButton", "Farm [G]", AFUiTheme.ButtonSuccess, OnOpenFarmClicked, width: 122f, height: 28f, fontSize: 12.5f);
+            var (farmBtn, farmBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFarmButton", "Farm [G]", AFUiTheme.ButtonSuccess, OnOpenFarmClicked, width: 108f, height: 28f, fontSize: 12f);
             _openFarmBtn = farmBtn.gameObject;
             _openFarmBtnLabel = farmBtnLbl;
 
-            var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 112f, height: 28f, fontSize: 13f);
+            var (_, fishBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFishButton", "Fishing [K]", AFUiTheme.ButtonDefault, OnOpenFishClicked, width: 102f, height: 28f, fontSize: 12f);
+            _openFishBtnLabel = fishBtnLbl;
+
+            var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 100f, height: 28f, fontSize: 12.5f);
             _openRpgBtnLabel = btnLabel;
 
             _statusCurrentText = AFUiTheme.CreateText(panel, "CurrentStatus", "Ready", 14f, false, AFUiTheme.TextPrimary);
@@ -407,6 +418,12 @@ namespace AF.Client.UI
         {
             AudioSettingsManager.PlayClick();
             FarmHubModalUI.Instance?.Toggle();
+        }
+
+        private void OnOpenFishClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            FishingHubModalUI.Instance?.Toggle();
         }
 
         private void OnLanguageChanged(GameLanguage _)
@@ -457,6 +474,10 @@ namespace AF.Client.UI
             if (_openFarmBtnLabel != null)
             {
                 _openFarmBtnLabel.text = LocalizationManager.Get("ui.farm_hub_btn");
+            }
+            if (_openFishBtnLabel != null)
+            {
+                _openFishBtnLabel.text = LocalizationManager.Get("ui.fish_hub_btn");
             }
             if (_hotkeysText != null)
             {
@@ -761,6 +782,7 @@ namespace AF.Client.UI
 
             bool modalBlocking = (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
                                  || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
+                                 || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
                                  || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen);
 
             if (modalBlocking || _cachedPlayer == null)

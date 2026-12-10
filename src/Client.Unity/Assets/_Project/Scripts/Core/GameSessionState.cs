@@ -780,6 +780,13 @@ namespace AF.Client.Core
             homestead.FarmProgress.DailyOrders = FarmMath.GenerateDailyOrders(homestead.OwnerPlayerId, homestead.FarmDay);
             homestead.UpdatedAtUtc = now;
 
+            var fp = EnsureOfflineFishingProgress();
+            var aq = FishingMath.ComputeAquariumPassiveBuffs(fp.CaughtFish);
+            if (aq.DailyGold > 0)
+            {
+                fp.AquariumPendingGold += aq.DailyGold;
+            }
+
             ReevaluateOfflineMilestones(triggerEndingEvent: false);
             ProfileUpdated?.Invoke();
             SetMyHomestead(homestead);
@@ -1346,9 +1353,29 @@ namespace AF.Client.Core
                     atkMult = buff.AttackDamageMultiplier > 0f ? buff.AttackDamageMultiplier : 1.0f;
                     stamRegenMult = buff.StaminaRegenMultiplier > 0f ? buff.StaminaRegenMultiplier : 1.0f;
                 }
+
+                var fp = Profile.FishingProgress;
+                if (fp != null && fp.CaughtFish != null)
+                {
+                    var aq = FishingMath.ComputeAquariumPassiveBuffs(fp.CaughtFish);
+                    maxHp += aq.MaxHpBonus;
+                    stamRegenMult += aq.StaminaRegenBonus;
+                }
             }
 
             return (maxHp, maxStamina, atk, def, atkMult, stamRegenMult);
+        }
+
+        public (float ParryWindowBonusSeconds, float ChargedDamageMultiplier) GetEffectiveFishingCombatBonuses()
+        {
+            var buff = Profile != null ? Profile.ActiveBuff : null;
+            if (buff != null && !string.IsNullOrEmpty(buff.SourceItemId) && buff.ExpiresAtUtc > DateTime.UtcNow)
+            {
+                float parry = System.Math.Max(0f, buff.ParryWindowBonusSeconds);
+                float charged = buff.ChargedDamageMultiplier > 0f ? buff.ChargedDamageMultiplier : 1.0f;
+                return (parry, charged);
+            }
+            return (0f, 1.0f);
         }
 
         public static ProfessionType GetProfessionForItem(string itemId)
@@ -1574,6 +1601,41 @@ namespace AF.Client.Core
                 ReevaluateOfflineMilestones(triggerEndingEvent: true);
                 SetMyHomestead(homestead);
             }
+            else if (kit == DevTestKitType.FishingStarterKit)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 3000);
+                EnsureMinimumOfflineInventory("bait_wheat_bran", 10);
+                EnsureMinimumOfflineInventory("bait_herb_worm", 10);
+                EnsureMinimumOfflineInventory("bait_crystal_dust", 10);
+                EnsureMinimumOfflineInventory("bait_seagod_aura", 10);
+                EnsureMinimumOfflineInventory("mat_wood", 15);
+                EnsureMinimumOfflineInventory("ore_iron", 10);
+                EnsureMinimumOfflineInventory("ore_gold", 10);
+                EnsureMinimumOfflineInventory("ore_mythril", 8);
+                EnsureMinimumOfflineInventory("crop_herb", 5);
+                EnsureMinimumOfflineInventory("crop_sunflower", 5);
+                EnsureMinimumOfflineInventory("crop_crystal_lotus", 4);
+                EnsureMinimumOfflineInventory("fish_abyssal", 3);
+                EnsureMinimumOfflineInventory("fish_golden_koi", 3);
+            }
+            else if (kit == DevTestKitType.FishingUnlockAllMax)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 8000);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.Fishing, 8);
+                EnsureMinimumOfflineInventory("bait_seagod_aura", 15);
+                var fp = EnsureOfflineFishingProgress();
+                fp.FishingRank = FishingMath.MaxFishingRank;
+                foreach (FishingRodTier t in Enum.GetValues(typeof(FishingRodTier)))
+                {
+                    if (!fp.OwnedRodTiers.Contains(t)) fp.OwnedRodTiers.Add(t);
+                }
+                fp.EquippedRodTier = FishingRodTier.SeaGodLegendary;
+                fp.EquippedBaitId = "bait_seagod_aura";
+                fp.TotalFishCaught = System.Math.Max(fp.TotalFishCaught, 50);
+                fp.RecordCatchCount = System.Math.Max(fp.RecordCatchCount, 10);
+                GrantOfflineTrophyFish(fp, "fish_crystal_arowana", FishMutationFlags.Crystal | FishMutationFlags.Golden, now);
+                GrantOfflineTrophyFish(fp, "fish_leviathan_king", FishMutationFlags.Moonlit | FishMutationFlags.Giant, now);
+            }
 
             if (isCombatKit)
             {
@@ -1652,6 +1714,372 @@ namespace AF.Client.Core
                 existing.IsEquipped = slot != EquippedSlotKind.None;
                 existing.EquippedSlot = slot;
             }
+        }
+
+        // ====== Milestone 7: Fishing 2.0 Offline Parity ======
+
+        public FishingProgressDto EnsureOfflineFishingProgress()
+        {
+            if (Profile == null) Profile = new PlayerProfileDto();
+            Profile.FishingProgress = FishingMath.EnsureNormalizedProgress(Profile.FishingProgress);
+            return Profile.FishingProgress;
+        }
+
+        private static void GrantOfflineTrophyFish(FishingProgressDto fp, string speciesId, FishMutationFlags mutations, DateTime now)
+        {
+            if (!GameCatalog.FishSpecies.TryGetValue(speciesId, out var spec)) return;
+            float len = (float)System.Math.Round(spec.MaxLengthCm * ((mutations & FishMutationFlags.Giant) != 0 ? 1.4f : 0.95f), 1);
+            float wt = (float)System.Math.Round(spec.BaseWeightKg * 1.8f, 2);
+            long price = FishingMath.ComputeFishSellPrice(spec, len, mutations, isRecord: true);
+
+            FishAlmanacEntryDto entry = null;
+            for (int i = 0; i < fp.Almanac.Count; i++)
+            {
+                if (fp.Almanac[i].SpeciesId == speciesId) { entry = fp.Almanac[i]; break; }
+            }
+            if (entry == null)
+            {
+                entry = new FishAlmanacEntryDto { SpeciesId = speciesId };
+                fp.Almanac.Add(entry);
+            }
+            entry.CaughtCount = System.Math.Max(entry.CaughtCount, 1);
+            entry.BestLengthCm = System.Math.Max(entry.BestLengthCm, len);
+            entry.BestWeightKg = System.Math.Max(entry.BestWeightKg, wt);
+            entry.DiscoveredMutations |= mutations;
+
+            bool exists = false;
+            for (int i = 0; i < fp.CaughtFish.Count; i++)
+            {
+                if (fp.CaughtFish[i].SpeciesId == speciesId && fp.CaughtFish[i].Mutations == mutations)
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists)
+            {
+                int aqCount = 0;
+                for (int i = 0; i < fp.CaughtFish.Count; i++)
+                {
+                    if (fp.CaughtFish[i].IsInAquarium) aqCount++;
+                }
+                fp.CaughtFish.Add(new CaughtFishInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    SpeciesId = speciesId,
+                    LengthCm = len,
+                    WeightKg = wt,
+                    Mutations = mutations,
+                    IsRecordSize = true,
+                    IsInAquarium = aqCount < FishingMath.MaxAquariumSlots,
+                    SellPrice = price,
+                    CaughtAtUtc = now
+                });
+            }
+        }
+
+        public FishingCatchV2ResponseDto CatchFishV2Offline(FishingCatchV2Request req)
+        {
+            if (req == null) req = new FishingCatchV2Request();
+            var fp = EnsureOfflineFishingProgress();
+            var now = DateTime.UtcNow;
+
+            string activeBaitId = fp.EquippedBaitId;
+            if (!string.IsNullOrEmpty(activeBaitId))
+            {
+                if (!TryConsumeItemOrQualityOffline(activeBaitId, 1))
+                {
+                    activeBaitId = string.Empty;
+                    fp.EquippedBaitId = string.Empty;
+                }
+                else if (GetInventoryQuantity(activeBaitId) <= 0)
+                {
+                    fp.EquippedBaitId = string.Empty;
+                }
+            }
+
+            double Rng() => UnityEngine.Random.value;
+            int streak = System.Math.Max(0, System.Math.Min(10, req.CatchStreak));
+            var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, Rng);
+            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, Rng, streak);
+            var (lengthCm, weightKg) = FishingMath.RollFishMeasurements(spec, activeBaitId, req.CastPower, mutations, Rng);
+
+            FishAlmanacEntryDto entry = null;
+            for (int i = 0; i < fp.Almanac.Count; i++)
+            {
+                if (fp.Almanac[i].SpeciesId == spec.ItemId) { entry = fp.Almanac[i]; break; }
+            }
+            bool isNewSpecies = entry == null || entry.CaughtCount == 0;
+            bool isNewRecord = entry == null || lengthCm > entry.BestLengthCm;
+
+            if (entry == null)
+            {
+                entry = new FishAlmanacEntryDto { SpeciesId = spec.ItemId };
+                fp.Almanac.Add(entry);
+            }
+            entry.CaughtCount++;
+            if (lengthCm > entry.BestLengthCm) entry.BestLengthCm = lengthCm;
+            if (weightKg > entry.BestWeightKg) entry.BestWeightKg = weightKg;
+            entry.DiscoveredMutations |= mutations;
+
+            fp.TotalFishCaught++;
+            if (isNewRecord) fp.RecordCatchCount++;
+
+            long sellPrice = FishingMath.ComputeFishSellPrice(spec, lengthCm, mutations, isNewRecord);
+            CaughtFishInstanceDto trophy = null;
+            if (mutations != FishMutationFlags.None)
+            {
+                trophy = new CaughtFishInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    SpeciesId = spec.ItemId,
+                    LengthCm = lengthCm,
+                    WeightKg = weightKg,
+                    Mutations = mutations,
+                    IsRecordSize = isNewRecord,
+                    IsInAquarium = false,
+                    SellPrice = sellPrice,
+                    CaughtAtUtc = now
+                };
+                fp.CaughtFish.Add(trophy);
+            }
+            else
+            {
+                AddLocalInventory(spec.ItemId, 1);
+            }
+
+            long recordBonusGold = isNewRecord ? System.Math.Max(25L, spec.BaseSellPrice / 2) : 0L;
+            Profile.Gold += recordBonusGold;
+            fp.TotalFishingGoldEarned += recordBonusGold;
+
+            string treasureItemId = string.Empty;
+            int treasureQty = 0;
+            long treasureGold = 0L;
+            if (req.TreasureClaimed)
+            {
+                fp.TotalTreasuresOpened++;
+                double tRoll = Rng();
+                treasureGold = 90 + UnityEngine.Random.Range(40, 180);
+                Profile.Gold += treasureGold;
+                fp.TotalFishingGoldEarned += treasureGold;
+                if (tRoll < 0.25) { treasureItemId = "item_mystery_seed_pouch"; treasureQty = 1; }
+                else if (tRoll < 0.52) { treasureItemId = "bait_seagod_aura"; treasureQty = 2; }
+                else if (tRoll < 0.78) { treasureItemId = "ore_gold"; treasureQty = 2; }
+                else { treasureItemId = "ore_mythril"; treasureQty = 1; }
+                AddLocalInventory(treasureItemId, treasureQty);
+            }
+
+            int xp = FishingMath.ComputeFishingV2Xp(spec, mutations, req.BiteReflexAccuracy, req.ReelQuality, isNewRecord, streak);
+            AddOfflineProfessionXp(ProfessionType.Fishing, xp);
+            ProfileUpdated?.Invoke();
+
+            return new FishingCatchV2ResponseDto
+            {
+                SpeciesId = spec.ItemId,
+                Rarity = spec.Rarity,
+                LengthCm = lengthCm,
+                WeightKg = weightKg,
+                Mutations = mutations,
+                IsNewSpecies = isNewSpecies,
+                IsNewRecord = isNewRecord,
+                RecordBonusGold = recordBonusGold,
+                XpGained = xp,
+                TrophyFish = trophy,
+                TreasureRewardItemId = treasureItemId,
+                TreasureRewardQuantity = treasureQty,
+                TreasureRewardGold = treasureGold,
+                MessageKey = isNewRecord ? "status.FISHING_V2_RECORD" : "status.FISHING_V2_CAUGHT",
+                Profile = Profile
+            };
+        }
+
+        public bool CraftFishingRodOffline(FishingRodTier tier, out string errorCode)
+        {
+            errorCode = string.Empty;
+            if (!GameCatalog.FishingRods.TryGetValue(tier, out var rod)) { errorCode = "INVALID_REQUEST"; return false; }
+            var fp = EnsureOfflineFishingProgress();
+            if (fp.OwnedRodTiers.Contains(tier)) { errorCode = "ROD_ALREADY_OWNED"; return false; }
+            if (fp.FishingRank < rod.RequiredFishingRank) { errorCode = "FISHING_RANK_REQUIRED"; return false; }
+            if (Profile.Gold < rod.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            for (int i = 0; i < rod.Ingredients.Count; i++)
+            {
+                if (GetInventoryQuantity(rod.Ingredients[i].ItemId) < rod.Ingredients[i].Quantity)
+                {
+                    errorCode = "INSUFFICIENT_MATERIALS";
+                    return false;
+                }
+            }
+            for (int i = 0; i < rod.Ingredients.Count; i++)
+            {
+                TryConsumeItemOrQualityOffline(rod.Ingredients[i].ItemId, rod.Ingredients[i].Quantity);
+            }
+            Profile.Gold -= rod.GoldCost;
+            fp.OwnedRodTiers.Add(tier);
+            fp.EquippedRodTier = tier;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool EquipFishingRodOffline(FishingRodTier tier, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var fp = EnsureOfflineFishingProgress();
+            if (!fp.OwnedRodTiers.Contains(tier)) { errorCode = "ROD_NOT_OWNED"; return false; }
+            fp.EquippedRodTier = tier;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool EquipBaitOffline(string baitId, out string errorCode)
+        {
+            errorCode = string.Empty;
+            baitId = baitId ?? string.Empty;
+            if (!string.IsNullOrEmpty(baitId) && !GameCatalog.FishingBaits.ContainsKey(baitId)) { errorCode = "INVALID_BAIT"; return false; }
+            if (!string.IsNullOrEmpty(baitId) && GetInventoryQuantity(baitId) <= 0) { errorCode = "INSUFFICIENT_ITEMS"; return false; }
+            var fp = EnsureOfflineFishingProgress();
+            fp.EquippedBaitId = baitId;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool RankUpFishingOffline(out int newRank, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var fp = EnsureOfflineFishingProgress();
+            newRank = fp.FishingRank;
+            int fishLv = GetProfessionLevel(ProfessionType.Fishing);
+            int discovered = 0;
+            for (int i = 0; i < fp.Almanac.Count; i++)
+            {
+                if (fp.Almanac[i].CaughtCount > 0) discovered++;
+            }
+            int mutAndRec = FishingMath.CountDiscoveredFishMutations(fp.Almanac) + fp.RecordCatchCount;
+            if (!FishingMath.CanFishingRankUp(fp.FishingRank, fishLv, fp.TotalFishCaught, discovered, mutAndRec, Profile.Gold))
+            {
+                errorCode = "RANK_CONDITIONS_NOT_MET";
+                return false;
+            }
+            var req = FishingMath.GetFishingRankRequirements(fp.FishingRank + 1);
+            Profile.Gold -= req.GoldCost;
+            fp.FishingRank++;
+            newRank = fp.FishingRank;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool ClaimFishingAlmanacMilestoneOffline(int milestoneIndex, out int goldReward, out string errorCode)
+        {
+            goldReward = 0;
+            errorCode = string.Empty;
+            var milestones = FishingMath.GetAlmanacMilestones();
+            if (milestoneIndex < 0 || milestoneIndex >= milestones.Length) { errorCode = "INVALID_REQUEST"; return false; }
+            var m = milestones[milestoneIndex];
+            var fp = EnsureOfflineFishingProgress();
+            if (fp.ClaimedAlmanacMilestones.Contains(milestoneIndex)) { errorCode = "ALMANAC_MILESTONE_CLAIMED"; return false; }
+            int discovered = 0;
+            for (int i = 0; i < fp.Almanac.Count; i++)
+            {
+                if (fp.Almanac[i].CaughtCount > 0) discovered++;
+            }
+            if (discovered < m.RequiredSpecies) { errorCode = "ALMANAC_MILESTONE_LOCKED"; return false; }
+
+            Profile.Gold += m.GoldReward;
+            goldReward = m.GoldReward;
+            if (!string.IsNullOrEmpty(m.BonusItemId) && m.BonusQty > 0)
+            {
+                AddLocalInventory(m.BonusItemId, m.BonusQty);
+            }
+            fp.ClaimedAlmanacMilestones.Add(milestoneIndex);
+            if (m.UnlocksRod.HasValue && !fp.OwnedRodTiers.Contains(m.UnlocksRod.Value))
+            {
+                fp.OwnedRodTiers.Add(m.UnlocksRod.Value);
+            }
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool ToggleAquariumFishOffline(Guid? caughtFishId, string inventorySpeciesId, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var fp = EnsureOfflineFishingProgress();
+            int inAq = 0;
+            for (int i = 0; i < fp.CaughtFish.Count; i++)
+            {
+                if (fp.CaughtFish[i].IsInAquarium) inAq++;
+            }
+
+            if (caughtFishId.HasValue)
+            {
+                CaughtFishInstanceDto fish = null;
+                for (int i = 0; i < fp.CaughtFish.Count; i++)
+                {
+                    if (fp.CaughtFish[i].Id == caughtFishId.Value) { fish = fp.CaughtFish[i]; break; }
+                }
+                if (fish == null) { errorCode = "FISH_NOT_FOUND"; return false; }
+                if (!fish.IsInAquarium && inAq >= FishingMath.MaxAquariumSlots) { errorCode = "AQUARIUM_FULL"; return false; }
+                fish.IsInAquarium = !fish.IsInAquarium;
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(inventorySpeciesId) || !GameCatalog.FishSpecies.TryGetValue(inventorySpeciesId, out var spec))
+                {
+                    errorCode = "INVALID_ITEM";
+                    return false;
+                }
+                if (inAq >= FishingMath.MaxAquariumSlots) { errorCode = "AQUARIUM_FULL"; return false; }
+                if (!TryConsumeItemOrQualityOffline(spec.ItemId, 1)) { errorCode = "INSUFFICIENT_ITEMS"; return false; }
+                fp.CaughtFish.Add(new CaughtFishInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    SpeciesId = spec.ItemId,
+                    LengthCm = (float)System.Math.Round((spec.MinLengthCm + spec.MaxLengthCm) * 0.6f, 1),
+                    WeightKg = spec.BaseWeightKg,
+                    Mutations = FishMutationFlags.None,
+                    IsRecordSize = false,
+                    IsInAquarium = true,
+                    SellPrice = spec.BaseSellPrice,
+                    CaughtAtUtc = DateTime.UtcNow
+                });
+            }
+
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool CollectAquariumRewardOffline(out long payout, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var fp = EnsureOfflineFishingProgress();
+            payout = fp.AquariumPendingGold;
+            if (payout <= 0) { errorCode = "NO_AQUARIUM_REWARD"; return false; }
+            Profile.Gold += payout;
+            fp.TotalFishingGoldEarned += payout;
+            fp.AquariumPendingGold = 0;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public bool SellCaughtFishOffline(Guid caughtFishId, out string speciesId, out long payout, out string errorCode)
+        {
+            speciesId = string.Empty;
+            payout = 0;
+            errorCode = string.Empty;
+            var fp = EnsureOfflineFishingProgress();
+            CaughtFishInstanceDto fish = null;
+            int idx = -1;
+            for (int i = 0; i < fp.CaughtFish.Count; i++)
+            {
+                if (fp.CaughtFish[i].Id == caughtFishId) { fish = fp.CaughtFish[i]; idx = i; break; }
+            }
+            if (fish == null) { errorCode = "FISH_NOT_FOUND"; return false; }
+
+            speciesId = fish.SpeciesId;
+            payout = System.Math.Max(1L, fish.SellPrice);
+            fp.CaughtFish.RemoveAt(idx);
+            Profile.Gold += payout;
+            fp.TotalFishingGoldEarned += payout;
+            ProfileUpdated?.Invoke();
+            return true;
         }
     }
 }

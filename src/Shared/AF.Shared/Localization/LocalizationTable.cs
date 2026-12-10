@@ -483,6 +483,56 @@ namespace AF.Shared.Localization
             Add("ui.fishing_archetype_darter", "Nhảy vọt", "Darter");
             Add("ui.fishing_archetype_sinker", "Ghì đáy", "Sinker");
             Add("ui.fishing_archetype_frenzy", "Cuồng nộ", "Frenzy");
+
+            // Milestone 8: Mining & Blacksmithing 2.0 UI
+            Add("ui.forge_hub_btn", "Lò Rèn & Mỏ [H]", "Forge & Mine [H]");
+            Add("ui.forge_hub_title", "LÒ RÈN BẬC THẦY & MỎ KHOÁNG SẢN 2.0", "MASTER BLACKSMITH FORGE & MINING 2.0");
+            Add("ui.forge_tab_craft", "Rèn Phôi & Phù Chú", "Blank Forge & Runes");
+            Add("ui.forge_tab_enhance", "Cường Hóa & Sửa Đồ", "Enhance & Repair");
+            Add("ui.forge_tab_gems", "Khảm Ngọc & Geode", "Gem Socket & Geodes");
+            Add("ui.forge_tab_mining", "Khai Khoáng & Cuốc", "Mining & Pickaxes");
+            Add("ui.forge_tab_almanac", "Sổ Tay Khoáng Sản", "Mineral Almanac");
+            Add("pickaxe.Wood", "Cuốc Gỗ Tân Thủ", "Wood Pickaxe");
+            Add("pickaxe.Iron", "Cuốc Sắt Cứng", "Iron Pickaxe");
+            Add("pickaxe.Gold", "Cuốc Vàng Tinh Luyện", "Gold Pickaxe");
+            Add("pickaxe.Mythril", "Cuốc Mythril Ánh Xanh", "Mythril Pickaxe");
+            Add("pickaxe.Void", "Cuốc Hư Không Huyền Thoại", "Void Legendary Pickaxe");
+            Add("minerank.1", "Hạng 1 • Thợ Đào Tập Sự", "Rank 1 • Quarry Novice");
+            Add("minerank.2", "Hạng 2 • Thợ Mỏ Lành Nghề", "Rank 2 • Ore Striker");
+            Add("minerank.3", "Hạng 3 • Thợ Săn Quặng Quý", "Rank 3 • Crystal Seeker");
+            Add("minerank.4", "Hạng 4 • Bậc Thầy Địa Chất", "Rank 4 • Master Prospector");
+            Add("minerank.5", "Hạng 5 • Chúa Tể Hầm Mỏ", "Rank 5 • Deep-Earth Lord");
+            Add("smithrank.1", "Hạng 1 • Thợ Rèn Tập Sự (Đồng cấp +2)", "Rank 1 • Apprentice Smith (Tier +2)");
+            Add("smithrank.2", "Hạng 2 • Thợ Rèn Lò Lửa (Đồng cấp +4)", "Rank 2 • Hearth Smith (Tier +4)");
+            Add("smithrank.3", "Hạng 3 • Nghệ Nhân Búa Thép (Đồng cấp +6)", "Rank 3 • Steel Artisan (Tier +6)");
+            Add("smithrank.4", "Hạng 4 • Đại Sư Rèn Đúc (Đồng cấp +8)", "Rank 4 • Master Forger (Tier +8)");
+            Add("smithrank.5", "Hạng 5 • Thần Rèn Huyền Thoại (Đồng cấp +10)", "Rank 5 • Mythic Forgemaster (Tier +10)");
+            Add("ui.forge_minigame_title", "RÈN BÚA NHỊP ĐỘ • NHỊP {0}/{1}", "FORGE HAMMER RHYTHM • STRIKE {0}/{1}");
+            Add("ui.forge_minigame_hint", "Giữ thanh nhiệt vùng Đỏ Cam và bấm [Space] / Đập Búa đúng vùng Vàng Hoàn Hảo!", "Keep heat in the Orange zone and press [Space] / Hammer inside the Gold Perfect zone!");
+            Add("ui.forge_hammer_btn", "Đập Búa! [Space]", "Strike Anvil! [Space]");
+            Add("ui.forge_blank_rune_label", "Gắn Phù Chú vào Phôi Rèn (Chỉ gắn được lúc rèn mới):", "Socket Blank Rune (Craft-time only):");
+            Add("ui.forge_no_rune", "Không gắn Phù Chú", "No Rune");
+            Add("ui.forge_use_protection", "Dùng Bùa Bảo Hiểm (Còn x{0}) — Chống mất 5% chỉ số & chống vỡ", "Use Protection Charm (x{0} left) — Prevents -5% loss & shatter");
+            Add("ui.forge_buy_charm", "Mua Bùa Bảo Hiểm ({0}g)", "Buy Protection Charm ({0}g)");
+            Add("ui.forge_enhance_btn", "Cường Hóa +{0} (Tỉ lệ: {1}%)", "Enhance to +{0} ({1}%)");
+            Add("ui.forge_repair_btn", "Sửa Đầy Độ Bền ({0}g)", "Full Repair ({0}g)");
+            Add("ui.forge_dismantle_btn", "Phân Rã (Thu hồi Ngọc & Quặng)", "Dismantle (Recover Gems & Ores)");
+            Add("ui.forge_socket_gem_btn", "Khảm {0}", "Socket {0}");
+            Add("ui.forge_crack_geode_btn", "Đập Búa Mở Geode", "Crack Geode with Hammer");
+            Add("ui.forge_craft_pickaxe", "Rèn Cuốc ({0}g)", "Craft Pickaxe ({0}g)");
+            Add("ui.forge_equip_pickaxe", "Cầm Cuốc Này", "Equip Pickaxe");
+            Add("ui.forge_rank_header", "Hạng Thợ Rèn: {0}  •  Điểm lên hạng: {1}/{2}  •  Vượt cấp: {3}/3  •  Đại Thành Công: {4}", "Blacksmith Rank: {0}  •  Points: {1}/{2}  •  Over-tier: {3}/3  •  Great: {4}");
+            Add("ui.mine_rank_header", "Hạng Thợ Mỏ: {0}  •  Cuốc: {1}  •  Mỏ: {2}  •  Điểm Yếu: {3}  •  Geode: {4}", "Mining Rank: {0}  •  Pickaxe: {1}  •  Mined: {2}  •  Sweet-Spots: {3}  •  Geodes: {4}");
+            Add("ui.mine_rank_req", "Cần Đào {0}/{1} • Điểm Yếu {2}/{3} • Geode {4}/{5} • Khoáng sản {6}/{7} • Cuốc: {8}", "Needs Mined {0}/{1} • Sweet-Spots {2}/{3} • Geodes {4}/{5} • Minerals {6}/{7} • Pickaxe: {8}");
+            Add("ui.forge_rank_req", "Cần Điểm Thành Công {0}/{1} (đồng cấp +1, vượt k cấp +2^k) • Vượt Cấp {2}/3", "Needs Success Points {0}/{1} (same +1, over k +2^k) • Over-tier {2}/3");
+            Add("ui.guard_name", "Vệ Binh Hắc Thiết", "Obsidian Sentinel Guard");
+            Add("ui.elite_guard_name", "Tinh Anh Thủ Đền", "Elite Shrine Warden");
+            Add("ui.combat_crit", "BẠO KÍCH! -{0}", "CRIT! -{0}");
+            Add("ui.combat_lifesteal", "+{0} HP (Hút máu)", "+{0} HP (Lifesteal)");
+            Add("ui.mine_sweet_spot", "ĐIỂM YẾU x2!", "SWEET SPOT x2!");
+            Add("ui.dev_m8_starter", "Mỏ & Rèn 2.0: +Cuốc, Geode, Ngọc, Phù Chú & Bùa", "Mine & Forge 2.0: +Pickaxe, Geodes, Gems, Runes & Charms");
+            Add("ui.dev_m8_max", "Mỏ & Rèn 2.0: Full Hạng 5 + Cuốc Hư Không + Đủ Đá", "Mine & Forge 2.0: Rank 5 + Void Pickaxe + Full Gems/Mats");
+            Add("ui.equip_meta_detail", "Cường hóa +{0} • Xịt: {1}/3 • Đại TC: +{2}% • Phù chú: {3} • Ngọc ({4}/2): {5}", "Enhance +{0} • Fails: {1}/3 • Great: +{2}% • Rune: {3} • Gems ({4}/2): {5}");
         }
 
         private static void RegisterItems()
@@ -543,9 +593,31 @@ namespace AF.Shared.Localization
             Add("item.ore_coal", "Than Đá", "Coal");
             Add("item.ore_gold", "Quặng Vàng", "Gold Ore");
             Add("item.ore_mythril", "Quặng Mythril", "Mythril Ore");
+            Add("item.ore_ancient_crystal", "Khoáng Thạch Cổ Đại", "Ancient Crystal Ore");
+
+            Add("item.geode_rough", "Đá Geode Thô", "Rough Geode");
+            Add("item.geode_crystal", "Đá Geode Pha Lê", "Crystal Geode");
 
             Add("item.mat_wood", "Gỗ Thông", "Pine Wood");
             Add("item.mat_stone", "Đá Thô", "Rough Stone");
+            Add("item.mat_legendary_blank", "Phôi Khoáng Thạch Huyền Thoại", "Legendary Ore Blank");
+            Add("item.charm_forge_protection", "Bùa Bảo Hiểm Lò Rèn", "Forge Protection Charm");
+
+            Add("item.gem_ruby", "Ngọc Hồng Lựu (+10 Công)", "Crimson Ruby (+10 ATK)");
+            Add("item.gem_sapphire", "Ngọc Lam (+15 TL, +12% Tụ Lực)", "Azure Sapphire (+15 Stam, +12% Charge)");
+            Add("item.gem_emerald", "Ngọc Lục Bảo (+30 Máu, +8 Thủ)", "Verdant Emerald (+30 HP, +8 DEF)");
+            Add("item.gem_topaz", "Ngọc Hoàng Ngọc (+0.06s Parry)", "Sunlit Topaz (+0.06s Parry)");
+            Add("item.gem_obsidian", "Ngọc Hắc Diện (+12% Chí Mạng)", "Shadow Obsidian (+12% Crit)");
+            Add("item.gem_aquamarine", "Ngọc Hải Lam (+12% May Mắn Câu Cá)", "Tide Aquamarine (+12% Fish Luck)");
+            Add("item.gem_amber", "Ngọc Hổ Phách (+10% Đột Biến, +15% Sản Lượng)", "Verdant Amber (+10% Mut, +15% Yield)");
+            Add("item.gem_citrine", "Ngọc Hoàng Tinh (+18% Rớt Khoáng/Geode)", "Deep Citrine (+18% Mine Drop)");
+
+            Add("item.rune_lifesteal", "Phù Chú Huyết Thực (8% Hút Máu)", "Bloodthirst Rune (8% Lifesteal)");
+            Add("item.rune_crit_surge", "Phù Chú Đoạt Mệnh (+15% Crit, +35% ST Crit)", "Precision Surge Rune (+15% Crit, +35% Crit DMG)");
+            Add("item.rune_stamina_siphon", "Phù Chú Cuồng Phong (+8 Thể Lực/Đòn)", "Wind Siphon Rune (+8 Stam/Hit)");
+            Add("item.rune_charged_mastery", "Phù Chú Cự Thần (+30% ST Tụ Lực)", "Titan Charge Rune (+30% Charged DMG)");
+            Add("item.rune_parry_execution", "Phù Chú Phản Sát (+35% ST Riposte, +0.04s Parry)", "Riposte Edge Rune (+35% Riposte, +0.04s Parry)");
+            Add("item.rune_iron_bulwark", "Phù Chú Thiết Bích (+14 Thủ, -12% Sát Thương)", "Iron Bulwark Rune (+14 DEF, -12% DMG Taken)");
 
             Add("item.drop_beast_fang", "Nanh Quái Thú", "Beast Fang");
             Add("item.drop_boss_core", "Lõi Vệ Binh", "Sentinel Core");
@@ -568,6 +640,9 @@ namespace AF.Shared.Localization
             Add("item.equip_mythril_aegis", "Khiên Giáp Mythril", "Mythril Aegis");
             Add("item.equip_hunter_bow", "Cung Thợ Săn", "Hunter's Bow");
             Add("item.equip_arcane_staff", "Trượng Cổ Ngữ", "Arcane Staff");
+            Add("item.equip_legend_sunblade", "[Huyền Thoại] Thần Kiếm Thái Dương", "[Legendary] Solaris Dawnblade");
+            Add("item.equip_legend_leviathan_greatsword", "[Huyền Thoại] Đại Kiếm Hải Long", "[Legendary] Leviathan Abyssbreaker");
+            Add("item.equip_legend_astral_staff", "[Huyền Thoại] Tinh Tú Nguyệt Trượng", "[Legendary] Astral Moonspire Staff");
         }
 
         private static void RegisterRecipes()
@@ -593,6 +668,10 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_mythril_aegis", "Khiên Giáp Mythril", "Mythril Aegis");
             Add("recipe.recipe_hunter_bow", "Cung Thợ Săn", "Hunter's Bow");
             Add("recipe.recipe_arcane_staff", "Trượng Cổ Ngữ", "Arcane Staff");
+            Add("recipe.recipe_charm_protection", "Bùa Bảo Hiểm Lò Rèn", "Forge Protection Charm");
+            Add("recipe.recipe_legend_sunblade", "[Huyền Thoại] Thần Kiếm Thái Dương", "[Legendary] Solaris Dawnblade");
+            Add("recipe.recipe_legend_leviathan_greatsword", "[Huyền Thoại] Đại Kiếm Hải Long", "[Legendary] Leviathan Abyssbreaker");
+            Add("recipe.recipe_legend_astral_staff", "[Huyền Thoại] Tinh Tú Nguyệt Trượng", "[Legendary] Astral Moonspire Staff");
         }
 
         private static void RegisterProfessions()
@@ -660,12 +739,10 @@ namespace AF.Shared.Localization
             Add("prompt.plot_visitor_water", "Tưới giúp bạn ({0})", "Help Water ({0})");
             Add("prompt.plot_visitor_steal", "Trộm vặt hạt giống ({0})", "Steal Seed ({0})");
             Add("prompt.cooking", "Mở Bếp Nấu", "Use Cooking Station");
-            Add("prompt.forge", "Mở Lò Rèn", "Use Forge");
-            Add("prompt.chest", "Mở Rương Đồ", "Open Chest");
-            Add("prompt.fishing", "Câu cá", "Fish");
-            Add("prompt.aquarium", "Xem Hồ Cá Trưng Bày [K]", "Open Trophy Aquarium [K]");
             Add("prompt.mining_hits", "Đập quặng ({0}/{1} nhịp)", "Mine Ore ({0}/{1} hits)");
             Add("prompt.mining_depleted", "Mỏ đang hồi phục ({0}s)", "Ore depleted ({0}s)");
+            Add("prompt.mining_pickaxe_locked", "Cần {0} để đào {1}", "Requires {0} to mine {1}");
+            Add("prompt.forge", "Mở Lò Rèn 2.0 [H]", "Open Forge 2.0 [H]");
             Add("prompt.terminal", "Mở Bảng Quản Lý RPG", "Open RPG Terminal");
             Add("prompt.loot_bag", "Nhặt túi chiến lợi phẩm", "Recover Loot Bag");
             Add("prompt.portal_boss", "Vào Đấu Trường Boss", "Enter Boss Arena");
@@ -769,6 +846,29 @@ namespace AF.Shared.Localization
             Add("status.WHIRLPOOL_SPAWNED", "✨ Xoáy Nước Cá Hiếm vừa xuất hiện trên mặt hồ!", "✨ A Rare Fish Whirlpool appeared on the pond!");
             Add("status.DEV_KIT_FISH_STARTER", "[Admin] Đã cấp 4 loại Mồi, Gỗ/Quặng & cá nền để chế Cần Câu!", "[Admin] Granted all 4 Baits, Wood/Ores & fish for Rod crafting!");
             Add("status.DEV_KIT_FISH_MAX", "[Admin] Đã mở Hạng 5, Cần Thần Biển & 2 Cá Huyền Thoại Đột Biến!", "[Admin] Unlocked Rank 5, Sea-God Rod & 2 Mutated Legendaries!");
+
+            // Milestone 8: Mining & Blacksmithing 2.0 Statuses
+            Add("status.MINING_SWEET_SPOT", "CHUẨN ĐIỂM YẾU! Mỏ vỡ cực mạnh → {0} x{1}!", "SWEET SPOT HIT! Crushed vein → {0} x{1}!");
+            Add("status.PICKAXE_CRAFTED", "Đã rèn & cầm {0}!", "Forged & equipped {0}!");
+            Add("status.PICKAXE_EQUIPPED", "Đã cầm {0}.", "Equipped {0}.");
+            Add("status.MINING_RANK_UP", "THĂNG HẠNG THỢ MỎ: {0}!", "MINING PROMOTION: {0}!");
+            Add("status.BLACKSMITH_RANK_UP", "THĂNG HẠNG THỢ RÈN: {0}!", "BLACKSMITH PROMOTION: {0}!");
+            Add("status.GEODE_CRACKED", "Đập Geode mở ra {0}!", "Cracked Geode → {0}!");
+            Add("status.MINERAL_ALMANAC_CLAIMED", "Đã nhận thưởng Mốc Khoáng Sản (+{0}g & {1} x{2})!", "Claimed Mineral Milestone (+{0}g & {1} x{2})!");
+            Add("status.FORGED_GREAT", "ĐẠI THÀNH CÔNG! Rèn {0} [{1}] (+{2}% Chỉ số)!", "GREAT SUCCESS! Forged {0} [{1}] (+{2}% Stats)!");
+            Add("status.ENHANCE_SUCCESS", "Cường hóa {0} lên +{1} thành công! (+{2} điểm Hạng)", "Enhanced {0} to +{1}! (+{2} Rank pts)");
+            Add("status.ENHANCE_GREAT", "ĐẠI THÀNH CÔNG! {0} đạt +{1} và nhận thêm +{2}% toàn bộ chỉ số!", "GREAT SUCCESS! {0} reached +{1} (+{2}% all stats)!");
+            Add("status.ENHANCE_FAIL_PROTECTED", "Đập xịt! Bùa Bảo Hiểm đã đỡ hoàn toàn thiệt hại cho {0}.", "Enhance failed! Protection Charm shielded {0} completely.");
+            Add("status.ENHANCE_FAIL_DAMAGED", "Đập xịt! {0} bị giảm 5% chỉ số ({1}/3 lần xịt — xịt 3 lần sẽ vỡ đồ!).", "Enhance failed! {0} lost 5% stats ({1}/3 fails — shatters at 3!).");
+            Add("status.ENHANCE_SHATTERED", "VỠ NÁT! {0} đã nát sau 3 lần xịt — trả lại {1} Ngọc đã khảm!", "SHATTERED! {0} broke after 3 unprotected fails — returned {1} socketed gem(s)!");
+            Add("status.GEM_SOCKETED", "Đã khảm {0} vào {1}!", "Socketed {0} into {1}!");
+            Add("status.EQUIPMENT_REPAIRED", "Đã sửa đầy độ bền cho {0}!", "Fully repaired {0}!");
+            Add("status.EQUIPMENT_DISMANTLED", "Đã phân rã {0}: thu hồi {1} Ngọc, quặng & +{2}g!", "Dismantled {0}: recovered {1} gem(s), ores & +{2}g!");
+            Add("status.CHARM_BOUGHT", "Đã mua {0} x{1}!", "Purchased {0} x{1}!");
+            Add("status.MONSTER_DROP_RUNE", "Nhặt chiến lợi phẩm quái: {0}!", "Monster dropped {0}!");
+            Add("status.MONSTER_DROP_WEAPON", "QUÁI RỚT VŨ KHÍ CÓ PHÙ CHÚ! {0} [{1}]!", "MONSTER DROPPED RUNE WEAPON! {0} [{1}]!");
+            Add("status.DEV_KIT_M8_STARTER", "[Admin] Đã cấp Cuốc Vàng, Geode, 8 loại Ngọc, 6 Phù Chú, Bùa Bảo Hiểm & Quặng!", "[Admin] Granted Gold Pickaxe, Geodes, all 8 Gems, 6 Runes, Charms & Ores!");
+            Add("status.DEV_KIT_M8_MAX", "[Admin] Đã mở Thợ Mỏ & Thợ Rèn Hạng 5, Cuốc Hư Không & Khoáng Thạch Huyền Thoại!", "[Admin] Unlocked Mining & Blacksmith Rank 5, Void Pickaxe & Legendary Blanks!");
         }
 
         private static void RegisterErrors()
@@ -885,6 +985,20 @@ namespace AF.Shared.Localization
             Add("err.ALMANAC_MILESTONE_CLAIMED", "Bạn đã nhận mốc Bách Khoa Cá này rồi.", "Almanac milestone already claimed.");
             Add("err.FISH_NOT_FOUND", "Không tìm thấy con cá này trong kho trưng bày.", "Caught fish instance not found.");
             Add("err.INVALID_FISHING_ACTION", "Thông số quăng/kéo cần không hợp lệ.", "Invalid fishing cast or reel values.");
+
+            // Milestone 8: Mining & Blacksmithing 2.0 Errors
+            Add("err.PICKAXE_TIER_REQUIRED", "Cuốc hiện tại chưa đủ cứng để đào loại khoáng sản này.", "Your current pickaxe tier is too weak for this ore.");
+            Add("err.MINING_RANK_REQUIRED", "Hạng Thợ Mỏ chưa đủ để chế tạo cuốc này.", "Your Mining Rank is too low for this pickaxe.");
+            Add("err.PICKAXE_ALREADY_OWNED", "Bạn đã sở hữu chiếc cuốc này rồi.", "You already own this pickaxe.");
+            Add("err.PICKAXE_NOT_OWNED", "Bạn chưa mở khóa chiếc cuốc này.", "You do not own this pickaxe.");
+            Add("err.INVALID_GEODE", "Loại Geode không hợp lệ.", "Invalid geode item.");
+            Add("err.MINERAL_MILESTONE_LOCKED", "Chưa tìm đủ khoáng sản để nhận mốc Sổ Tay này.", "Discover more minerals to unlock this milestone.");
+            Add("err.MINERAL_MILESTONE_CLAIMED", "Bạn đã nhận mốc Sổ Tay Khoáng Sản này rồi.", "Mineral Almanac milestone already claimed.");
+            Add("err.INVALID_RUNE", "Phù chú không hợp lệ hoặc chỉ được gắn từ phôi khi rèn mới.", "Invalid rune, or runes can only be imbued during blank forging.");
+            Add("err.MAX_ENHANCE_REACHED", "Trang bị đã đạt cường hóa tối đa (+10).", "Equipment has reached maximum enhancement (+10).");
+            Add("err.GEM_SLOTS_FULL", "Trang bị đã kín tối đa 2 lỗ ngọc (hãy phân rã để thu hồi ngọc).", "Equipment gem slots are full (max 2; dismantle to recover gems).");
+            Add("err.INVALID_GEM", "Loại ngọc khảm không hợp lệ.", "Invalid gem item.");
+            Add("err.ALREADY_FULL_DURABILITY", "Trang bị đã đầy độ bền rồi.", "Equipment is already at full durability.");
         }
     }
 }

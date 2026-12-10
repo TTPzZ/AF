@@ -196,6 +196,8 @@ namespace AF.Client.Homestead
             if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return true;
             if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen) return true;
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
+            if (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen) return true;
+            if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
         }

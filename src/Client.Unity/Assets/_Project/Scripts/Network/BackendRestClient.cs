@@ -396,6 +396,49 @@ namespace AF.Client.Network
         public Task<BackendApiResult<FishingActionResponseDto>> SellCaughtFishAsync(Guid caughtFishId, CancellationToken ct = default) =>
             SendAsync<FishingSellFishRequest, FishingActionResponseDto>("POST", "/api/fishing/sell", new FishingSellFishRequest { CaughtFishId = caughtFishId }, includeAuth: true, ct);
 
+        // Milestone 8: Mining & Blacksmithing 2.0
+        public Task<BackendApiResult<MineStrikeV2ResponseDto>> MineStrikeV2Async(MineStrikeV2Request request, CancellationToken ct = default) =>
+            SendAsync<MineStrikeV2Request, MineStrikeV2ResponseDto>("POST", "/api/smithing/mine/strike", request, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> CraftPickaxeAsync(PickaxeTier tier, CancellationToken ct = default) =>
+            SendAsync<PickaxeCraftRequest, PlayerProfileDto>("POST", "/api/smithing/pickaxe/craft", new PickaxeCraftRequest { Tier = tier }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> EquipPickaxeAsync(PickaxeTier tier, CancellationToken ct = default) =>
+            SendAsync<PickaxeEquipRequest, PlayerProfileDto>("POST", "/api/smithing/pickaxe/equip", new PickaxeEquipRequest { Tier = tier }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> MiningRankUpAsync(CancellationToken ct = default) =>
+            SendAsync<object, PlayerProfileDto>("POST", "/api/smithing/mine/rank-up", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<CrackGeodeResponseDto>> CrackGeodeAsync(string geodeItemId, float hammerAccuracy, CancellationToken ct = default) =>
+            SendAsync<CrackGeodeRequest, CrackGeodeResponseDto>("POST", "/api/smithing/geode/crack", new CrackGeodeRequest { GeodeItemId = geodeItemId, HammerAccuracy = hammerAccuracy }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<ClaimMineralMilestoneResponseDto>> ClaimMineralMilestoneAsync(int milestoneIndex, CancellationToken ct = default) =>
+            SendAsync<ClaimMineralMilestoneRequest, ClaimMineralMilestoneResponseDto>("POST", "/api/smithing/mineral-almanac/claim", new ClaimMineralMilestoneRequest { MilestoneIndex = milestoneIndex }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<ForgeV2ResponseDto>> ForgeV2Async(ForgeV2Request request, CancellationToken ct = default) =>
+            SendAsync<ForgeV2Request, ForgeV2ResponseDto>("POST", "/api/smithing/forge", request, includeAuth: true, ct);
+
+        public Task<BackendApiResult<EnhanceEquipmentResponseDto>> EnhanceEquipmentAsync(EnhanceEquipmentRequest request, CancellationToken ct = default) =>
+            SendAsync<EnhanceEquipmentRequest, EnhanceEquipmentResponseDto>("POST", "/api/smithing/enhance", request, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> BlacksmithRankUpAsync(CancellationToken ct = default) =>
+            SendAsync<object, PlayerProfileDto>("POST", "/api/smithing/blacksmith/rank-up", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> SocketGemAsync(Guid equipmentId, string gemItemId, CancellationToken ct = default) =>
+            SendAsync<SocketGemRequest, PlayerProfileDto>("POST", "/api/smithing/gem/socket", new SocketGemRequest { EquipmentId = equipmentId, GemItemId = gemItemId }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> RepairEquipmentAsync(Guid equipmentId, CancellationToken ct = default) =>
+            SendAsync<RepairEquipmentRequest, PlayerProfileDto>("POST", "/api/smithing/repair", new RepairEquipmentRequest { EquipmentId = equipmentId }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<DismantleEquipmentResponseDto>> DismantleEquipmentAsync(Guid equipmentId, CancellationToken ct = default) =>
+            SendAsync<DismantleEquipmentRequest, DismantleEquipmentResponseDto>("POST", "/api/smithing/dismantle", new DismantleEquipmentRequest { EquipmentId = equipmentId }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> BuyProtectionCharmAsync(int quantity = 1, CancellationToken ct = default) =>
+            SendAsync<BuyProtectionCharmRequest, PlayerProfileDto>("POST", "/api/smithing/charm/buy", new BuyProtectionCharmRequest { Quantity = quantity }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<MonsterDropResponseDto>> ClaimMonsterDropAsync(bool isBoss, bool isNightmare, CancellationToken ct = default) =>
+            SendAsync<MonsterDropRequest, MonsterDropResponseDto>("POST", "/api/smithing/monster/drop", new MonsterDropRequest { IsBoss = isBoss, IsNightmare = isNightmare }, includeAuth: true, ct);
+
         private async Task<BackendApiResult<TResponse>> SendAsync<TRequest, TResponse>(
             string method,
             string path,

@@ -14,6 +14,10 @@ namespace AF.Shared.Catalog
         private static readonly Dictionary<string, FishSpeciesDefinition> _fishSpecies = new Dictionary<string, FishSpeciesDefinition>();
         private static readonly Dictionary<FishingRodTier, FishingRodDefinition> _fishingRods = new Dictionary<FishingRodTier, FishingRodDefinition>();
         private static readonly Dictionary<string, FishingBaitDefinition> _fishingBaits = new Dictionary<string, FishingBaitDefinition>();
+        private static readonly Dictionary<PickaxeTier, PickaxeDefinition> _pickaxes = new Dictionary<PickaxeTier, PickaxeDefinition>();
+        private static readonly Dictionary<string, GemDefinition> _gems = new Dictionary<string, GemDefinition>();
+        private static readonly Dictionary<string, RuneDefinition> _runes = new Dictionary<string, RuneDefinition>();
+        private static readonly Dictionary<string, MineralAlmanacDefinition> _minerals = new Dictionary<string, MineralAlmanacDefinition>();
 
         public static IReadOnlyDictionary<string, ItemDefinition> Items => _items;
         public static IReadOnlyDictionary<string, CropDefinition> Crops => _crops;
@@ -23,6 +27,10 @@ namespace AF.Shared.Catalog
         public static IReadOnlyDictionary<string, FishSpeciesDefinition> FishSpecies => _fishSpecies;
         public static IReadOnlyDictionary<FishingRodTier, FishingRodDefinition> FishingRods => _fishingRods;
         public static IReadOnlyDictionary<string, FishingBaitDefinition> FishingBaits => _fishingBaits;
+        public static IReadOnlyDictionary<PickaxeTier, PickaxeDefinition> Pickaxes => _pickaxes;
+        public static IReadOnlyDictionary<string, GemDefinition> Gems => _gems;
+        public static IReadOnlyDictionary<string, RuneDefinition> Runes => _runes;
+        public static IReadOnlyDictionary<string, MineralAlmanacDefinition> Minerals => _minerals;
 
         static GameCatalog()
         {
@@ -32,6 +40,7 @@ namespace AF.Shared.Catalog
             RegisterStructures();
             RegisterSkins();
             RegisterFishingCatalog();
+            RegisterMiningAndBlacksmithCatalog();
         }
 
         public static bool TryGetCropBySeedOrCropId(string id, out CropDefinition crop)
@@ -121,9 +130,31 @@ namespace AF.Shared.Catalog
             AddItem(new ItemDefinition { Id = "ore_coal", Name = "Coal", Category = ItemCategory.Ore, SellPrice = 12 });
             AddItem(new ItemDefinition { Id = "ore_gold", Name = "Gold Ore", Category = ItemCategory.Ore, SellPrice = 55 });
             AddItem(new ItemDefinition { Id = "ore_mythril", Name = "Mythril Ore", Category = ItemCategory.Ore, SellPrice = 95 });
+            AddItem(new ItemDefinition { Id = "ore_ancient_crystal", Name = "Ancient Crystal Ore", Category = ItemCategory.Ore, SellPrice = 140 });
+
+            AddItem(new ItemDefinition { Id = "geode_rough", Name = "Rough Geode", Category = ItemCategory.Geode, SellPrice = 65 });
+            AddItem(new ItemDefinition { Id = "geode_crystal", Name = "Crystal Geode", Category = ItemCategory.Geode, SellPrice = 180 });
 
             AddItem(new ItemDefinition { Id = "mat_wood", Name = "Pine Wood", Category = ItemCategory.Material, BuyPrice = 15, SellPrice = 6 });
             AddItem(new ItemDefinition { Id = "mat_stone", Name = "Rough Stone", Category = ItemCategory.Material, BuyPrice = 18, SellPrice = 8 });
+            AddItem(new ItemDefinition { Id = "mat_legendary_blank", Name = "Legendary Ore Blank", Category = ItemCategory.Material, BuyPrice = 0, SellPrice = 300 });
+            AddItem(new ItemDefinition { Id = "charm_forge_protection", Name = "Forge Protection Charm", Category = ItemCategory.ProtectionCharm, BuyPrice = 260, SellPrice = 100 });
+
+            AddItem(new ItemDefinition { Id = "gem_ruby", Name = "Crimson Ruby", Category = ItemCategory.Gem, SellPrice = 160 });
+            AddItem(new ItemDefinition { Id = "gem_sapphire", Name = "Azure Sapphire", Category = ItemCategory.Gem, SellPrice = 160 });
+            AddItem(new ItemDefinition { Id = "gem_emerald", Name = "Verdant Emerald", Category = ItemCategory.Gem, SellPrice = 160 });
+            AddItem(new ItemDefinition { Id = "gem_topaz", Name = "Sunlit Topaz", Category = ItemCategory.Gem, SellPrice = 175 });
+            AddItem(new ItemDefinition { Id = "gem_obsidian", Name = "Shadow Obsidian", Category = ItemCategory.Gem, SellPrice = 190 });
+            AddItem(new ItemDefinition { Id = "gem_aquamarine", Name = "Tide Aquamarine", Category = ItemCategory.Gem, SellPrice = 155 });
+            AddItem(new ItemDefinition { Id = "gem_amber", Name = "Verdant Amber", Category = ItemCategory.Gem, SellPrice = 155 });
+            AddItem(new ItemDefinition { Id = "gem_citrine", Name = "Deep Citrine", Category = ItemCategory.Gem, SellPrice = 155 });
+
+            AddItem(new ItemDefinition { Id = "rune_lifesteal", Name = "Bloodthirst Rune", Category = ItemCategory.Rune, SellPrice = 220 });
+            AddItem(new ItemDefinition { Id = "rune_crit_surge", Name = "Precision Surge Rune", Category = ItemCategory.Rune, SellPrice = 220 });
+            AddItem(new ItemDefinition { Id = "rune_stamina_siphon", Name = "Wind Siphon Rune", Category = ItemCategory.Rune, SellPrice = 210 });
+            AddItem(new ItemDefinition { Id = "rune_charged_mastery", Name = "Titan Charge Rune", Category = ItemCategory.Rune, SellPrice = 230 });
+            AddItem(new ItemDefinition { Id = "rune_parry_execution", Name = "Riposte Edge Rune", Category = ItemCategory.Rune, SellPrice = 240 });
+            AddItem(new ItemDefinition { Id = "rune_iron_bulwark", Name = "Iron Bulwark Rune", Category = ItemCategory.Rune, SellPrice = 220 });
 
             AddItem(new ItemDefinition { Id = "drop_beast_fang", Name = "Beast Fang", Category = ItemCategory.BossDrop });
             AddItem(new ItemDefinition { Id = "drop_boss_core", Name = "Sentinel Core", Category = ItemCategory.BossDrop });
@@ -343,6 +374,45 @@ namespace AF.Shared.Catalog
                 BaseAttack = 40,
                 BaseDefense = 0,
                 MaxDurability = 125
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "equip_legend_sunblade",
+                Name = "Solaris Dawnblade",
+                Category = ItemCategory.Equipment,
+                Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.LightSword,
+                BaseAttack = 62,
+                BaseDefense = 8,
+                MaxDurability = 180,
+                IsLegendaryEquipment = true
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "equip_legend_leviathan_greatsword",
+                Name = "Leviathan Abyssbreaker",
+                Category = ItemCategory.Equipment,
+                Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.HeavyGreatsword,
+                BaseAttack = 88,
+                BaseDefense = 10,
+                MaxDurability = 210,
+                IsLegendaryEquipment = true
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "equip_legend_astral_staff",
+                Name = "Astral Moonspire Staff",
+                Category = ItemCategory.Equipment,
+                Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.RangedBowStaff,
+                BaseAttack = 74,
+                BaseDefense = 6,
+                MaxDurability = 190,
+                IsLegendaryEquipment = true
             });
         }
 
@@ -824,6 +894,83 @@ namespace AF.Shared.Catalog
                     new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
                 }
             });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_charm_protection",
+                Name = "Forge Protection Charm",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 1,
+                OutputItemId = "charm_forge_protection",
+                OutputQuantity = 1,
+                XpReward = 45,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_coal", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_legend_sunblade",
+                Name = "Solaris Dawnblade",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 4,
+                OutputItemId = "equip_legend_sunblade",
+                OutputQuantity = 1,
+                XpReward = 220,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_legendary_blank", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 3 },
+                    new RecipeIngredient { ItemId = "crop_crystal_lotus", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_legend_leviathan_greatsword",
+                Name = "Leviathan Abyssbreaker",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 5,
+                OutputItemId = "equip_legend_leviathan_greatsword",
+                OutputQuantity = 1,
+                XpReward = 280,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_legendary_blank", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "fish_storm_marlin", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_sunflower", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_legend_astral_staff",
+                Name = "Astral Moonspire Staff",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 4,
+                OutputItemId = "equip_legend_astral_staff",
+                OutputQuantity = 1,
+                XpReward = 240,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_legendary_blank", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 3 },
+                    new RecipeIngredient { ItemId = "fish_moon_stingray", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_jade_grape", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
+                }
+            });
         }
 
         private static void RegisterStructures()
@@ -1220,5 +1367,122 @@ namespace AF.Shared.Catalog
         private static void AddRecipe(RecipeDefinition recipe) => _recipes[recipe.Id] = recipe;
 
         private static void AddStructure(StructureDefinition structure) => _structures[structure.Type] = structure;
+
+        private static void RegisterMiningAndBlacksmithCatalog()
+        {
+            void AddPickaxe(PickaxeDefinition p) => _pickaxes[p.Tier] = p;
+            void AddGem(GemDefinition g) => _gems[g.ItemId] = g;
+            void AddRune(RuneDefinition r) => _runes[r.ItemId] = r;
+            void AddMineral(MineralAlmanacDefinition m) => _minerals[m.ItemId] = m;
+
+            // 5 Pickaxes
+            AddPickaxe(new PickaxeDefinition
+            {
+                Tier = PickaxeTier.Wood,
+                Id = "pickaxe_wood",
+                RequiredMiningRank = 1,
+                GoldCost = 0,
+                MineDamage = 1,
+                RareBonus = 0f,
+                GeodeBonus = 0f
+            });
+            AddPickaxe(new PickaxeDefinition
+            {
+                Tier = PickaxeTier.Iron,
+                Id = "pickaxe_iron",
+                RequiredMiningRank = 1,
+                GoldCost = 220,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 5 }
+                },
+                MineDamage = 2,
+                RareBonus = 0.08f,
+                GeodeBonus = 0.06f
+            });
+            AddPickaxe(new PickaxeDefinition
+            {
+                Tier = PickaxeTier.Gold,
+                Id = "pickaxe_gold",
+                RequiredMiningRank = 2,
+                GoldCost = 650,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "ore_coal", Quantity = 4 }
+                },
+                MineDamage = 2,
+                RareBonus = 0.16f,
+                GeodeBonus = 0.14f
+            });
+            AddPickaxe(new PickaxeDefinition
+            {
+                Tier = PickaxeTier.Mythril,
+                Id = "pickaxe_mythril",
+                RequiredMiningRank = 3,
+                GoldCost = 1500,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 6 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 4 }
+                },
+                MineDamage = 3,
+                RareBonus = 0.25f,
+                GeodeBonus = 0.22f
+            });
+            AddPickaxe(new PickaxeDefinition
+            {
+                Tier = PickaxeTier.Void,
+                Id = "pickaxe_void",
+                RequiredMiningRank = 4,
+                GoldCost = 3200,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 8 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
+                },
+                MineDamage = 4,
+                RareBonus = 0.36f,
+                GeodeBonus = 0.32f
+            });
+
+            // 8 Socketable Gems
+            AddGem(new GemDefinition { ItemId = "gem_ruby", StatKind = GemStatKind.AttackBonus, PrimaryValue = 10f, SecondaryValue = 0f, SellPrice = 160, ColorHex = "#E53935" });
+            AddGem(new GemDefinition { ItemId = "gem_sapphire", StatKind = GemStatKind.StaminaAndCharged, PrimaryValue = 15f, SecondaryValue = 0.12f, SellPrice = 160, ColorHex = "#1E88E5" });
+            AddGem(new GemDefinition { ItemId = "gem_emerald", StatKind = GemStatKind.HpAndDefense, PrimaryValue = 30f, SecondaryValue = 8f, SellPrice = 160, ColorHex = "#43A047" });
+            AddGem(new GemDefinition { ItemId = "gem_topaz", StatKind = GemStatKind.ParryWindow, PrimaryValue = 0.06f, SecondaryValue = 0f, SellPrice = 175, ColorHex = "#FDD835" });
+            AddGem(new GemDefinition { ItemId = "gem_obsidian", StatKind = GemStatKind.CritChance, PrimaryValue = 0.12f, SecondaryValue = 0.20f, SellPrice = 190, ColorHex = "#7E57C2" });
+            AddGem(new GemDefinition { ItemId = "gem_aquamarine", StatKind = GemStatKind.FishingLuck, PrimaryValue = 0.12f, SecondaryValue = 0f, SellPrice = 155, ColorHex = "#00ACC1" });
+            AddGem(new GemDefinition { ItemId = "gem_amber", StatKind = GemStatKind.FarmMutationAndYield, PrimaryValue = 0.10f, SecondaryValue = 0.15f, SellPrice = 155, ColorHex = "#FB8C00" });
+            AddGem(new GemDefinition { ItemId = "gem_citrine", StatKind = GemStatKind.MiningDropRate, PrimaryValue = 0.18f, SecondaryValue = 0f, SellPrice = 155, ColorHex = "#FFD54F" });
+
+            // 6 Blank-Forge Runes (Dropped by Boss & Arena Guards)
+            AddRune(new RuneDefinition { ItemId = "rune_lifesteal", EffectKind = RuneEffectKind.Lifesteal, Value = 0.08f, SecondaryValue = 0f, SellPrice = 220, ColorHex = "#EF5350" });
+            AddRune(new RuneDefinition { ItemId = "rune_crit_surge", EffectKind = RuneEffectKind.CritSurge, Value = 0.15f, SecondaryValue = 0.35f, SellPrice = 220, ColorHex = "#FFA726" });
+            AddRune(new RuneDefinition { ItemId = "rune_stamina_siphon", EffectKind = RuneEffectKind.StaminaSiphon, Value = 8f, SecondaryValue = 0f, SellPrice = 210, ColorHex = "#4FC3F7" });
+            AddRune(new RuneDefinition { ItemId = "rune_charged_mastery", EffectKind = RuneEffectKind.ChargedMastery, Value = 0.30f, SecondaryValue = 0f, SellPrice = 230, ColorHex = "#FF7043" });
+            AddRune(new RuneDefinition { ItemId = "rune_parry_execution", EffectKind = RuneEffectKind.ParryExecution, Value = 0.35f, SecondaryValue = 0.04f, SellPrice = 240, ColorHex = "#FFEE58" });
+            AddRune(new RuneDefinition { ItemId = "rune_iron_bulwark", EffectKind = RuneEffectKind.IronBulwark, Value = 14f, SecondaryValue = 0.12f, SellPrice = 220, ColorHex = "#90A4AE" });
+
+            // 15 Almanac Minerals (5 Ores + 2 Geodes + 8 Gems)
+            AddMineral(new MineralAlmanacDefinition { ItemId = "ore_coal", MinPickaxeTier = PickaxeTier.Wood, IsGeodeDrop = false, Rarity = FishRarity.Common, BaseSellPrice = 12 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "ore_iron", MinPickaxeTier = PickaxeTier.Wood, IsGeodeDrop = false, Rarity = FishRarity.Common, BaseSellPrice = 18 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "ore_gold", MinPickaxeTier = PickaxeTier.Iron, IsGeodeDrop = false, Rarity = FishRarity.Rare, BaseSellPrice = 55 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "ore_mythril", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = false, Rarity = FishRarity.Epic, BaseSellPrice = 95 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "ore_ancient_crystal", MinPickaxeTier = PickaxeTier.Mythril, IsGeodeDrop = false, Rarity = FishRarity.Legendary, BaseSellPrice = 140 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "geode_rough", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = false, Rarity = FishRarity.Rare, BaseSellPrice = 65 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "geode_crystal", MinPickaxeTier = PickaxeTier.Mythril, IsGeodeDrop = false, Rarity = FishRarity.Legendary, BaseSellPrice = 180 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_ruby", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 160 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_sapphire", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 160 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_emerald", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 160 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_topaz", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Epic, BaseSellPrice = 175 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_obsidian", MinPickaxeTier = PickaxeTier.Mythril, IsGeodeDrop = true, Rarity = FishRarity.Epic, BaseSellPrice = 190 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_aquamarine", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_amber", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
+            AddMineral(new MineralAlmanacDefinition { ItemId = "gem_citrine", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
+        }
     }
 }

@@ -27,7 +27,8 @@ namespace AF.Backend.Data
                     await ApplyMilestone6SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone6V2SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone7SchemaAndBackfillAsync(db, cancellationToken);
-                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6/M7 schema migrations.");
+                    await ApplyMilestone8SchemaAndBackfillAsync(db, cancellationToken);
+                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6/M7/M8 schema migrations.");
                     return;
                 }
                 catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested)
@@ -131,6 +132,21 @@ namespace AF.Backend.Data
                 ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""FishingProgressJson"" text NOT NULL DEFAULT '{{}}';
                 ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ActiveBuffParryWindowBonusSeconds"" real NOT NULL DEFAULT 0;
                 ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ActiveBuffChargedDamageMultiplier"" real NOT NULL DEFAULT 1;";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
+        }
+
+        private static async Task ApplyMilestone8SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""MiningBlacksmithProgressJson"" text NOT NULL DEFAULT '{{}}';
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""EnhancementLevel"" integer NOT NULL DEFAULT 0;
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""FailCount"" integer NOT NULL DEFAULT 0;
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""GreatSuccessBonusPercent"" integer NOT NULL DEFAULT 0;
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""FailurePenaltyPercent"" integer NOT NULL DEFAULT 0;
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""RuneId"" varchar(64) NOT NULL DEFAULT '';
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""SocketedGemsJson"" text NOT NULL DEFAULT '[]';
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""IsMonsterDrop"" boolean NOT NULL DEFAULT FALSE;";
 
             await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }

@@ -53,6 +53,10 @@ namespace AF.Client.Core
         private static AudioClip _treasureOpenClip;
         private static AudioClip _bobberNibbleClip;
         private static AudioClip _lineStrainClip;
+        private static AudioClip _anvilStrikeClip;
+        private static AudioClip _sweetSpotMineClip;
+        private static AudioClip _itemShatterClip;
+        private static AudioClip _greatSuccessClip;
         private static readonly AudioClip[] _comboPopClips = new AudioClip[9];
 
         private struct SynthLayer
@@ -418,6 +422,53 @@ namespace AF.Client.Core
                 _pitchedSfxSource.pitch = Mathf.Lerp(0.86f, 1.54f, Mathf.Clamp01(progress01));
                 _pitchedSfxSource.PlayOneShot(_reelTickClip, _sfxVolume);
             }
+        }
+
+        public static void PlayAnvilStrikePitched(int strikeIndex, bool perfect)
+        {
+            EnsureInitialized();
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            if (_masterVolume <= 0.001f || _sfxVolume <= 0.001f) return;
+
+            EnsureAudioSource();
+            if (_pitchedSfxSource == null) return;
+            if (_anvilStrikeClip == null)
+            {
+                _anvilStrikeClip = CreateMultiLayerClip("af_sfx_anvil_strike", 0.24f, 0.52f, 0.14f,
+                    new[]
+                    {
+                        new SynthLayer { StartFreqHz = 1120f, EndFreqHz = 880f, Amplitude = 0.70f, DecayPower = 2.0f, HarmonicMetallic = true },
+                        new SynthLayer { StartFreqHz = 1860f, EndFreqHz = 1480f, Amplitude = 0.45f, DecayPower = 2.6f, HarmonicMetallic = true },
+                        new SynthLayer { StartFreqHz = 190f, EndFreqHz = 65f, Amplitude = 0.45f, DecayPower = 3.2f }
+                    });
+            }
+            if (_anvilStrikeClip != null)
+            {
+                _pitchedSfxSource.pitch = Mathf.Clamp(0.88f + strikeIndex * 0.11f + (perfect ? 0.16f : 0f), 0.8f, 1.55f);
+                _pitchedSfxSource.PlayOneShot(_anvilStrikeClip, _sfxVolume);
+            }
+        }
+
+        public static void PlaySweetSpotMineCrit()
+        {
+            PlayMultiLayerClip(ref _sweetSpotMineClip, "af_sfx_sweet_spot_mine", 0.22f, 0.52f, noiseMix: 0.20f,
+                new SynthLayer { StartFreqHz = 920f, EndFreqHz = 1520f, Amplitude = 0.65f, DecayPower = 2.2f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 160f, EndFreqHz = 55f, Amplitude = 0.60f, DecayPower = 2.8f });
+        }
+
+        public static void PlayItemShatter()
+        {
+            PlayMultiLayerClip(ref _itemShatterClip, "af_sfx_item_shatter", 0.42f, 0.56f, noiseMix: 0.58f,
+                new SynthLayer { StartFreqHz = 420f, EndFreqHz = 95f, Amplitude = 0.78f, DecayPower = 1.8f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 1280f, EndFreqHz = 360f, Amplitude = 0.42f, DelayFraction = 0.15f, DecayPower = 2.4f, HarmonicMetallic = true });
+        }
+
+        public static void PlayGreatSuccessFanfare()
+        {
+            PlayMultiLayerClip(ref _greatSuccessClip, "af_sfx_great_success", 0.60f, 0.52f, noiseMix: 0.04f,
+                new SynthLayer { StartFreqHz = 587f, EndFreqHz = 587f, Amplitude = 0.55f, DecayPower = 1.5f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 880f, EndFreqHz = 880f, Amplitude = 0.60f, DelayFraction = 0.20f, DecayPower = 1.4f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 1175f, EndFreqHz = 1480f, Amplitude = 0.75f, DelayFraction = 0.42f, DecayPower = 1.2f, HarmonicMetallic = true });
         }
 
         private static void PlayMultiLayerClip(

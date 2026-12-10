@@ -906,6 +906,84 @@ namespace AF.Backend.Services
                 FishingService.GrantDevTrophyFish(fp, "fish_leviathan_king", FishMutationFlags.Moonlit | FishMutationFlags.Giant, now);
                 player.FishingProgressJson = JsonSerializer.Serialize(fp, BackendJsonOptions.Default);
             }
+            else if (kit == DevTestKitType.MiningBlacksmithStarterKit)
+            {
+                player.Gold = Math.Max(player.Gold, 4_000);
+                EnsureMinimumInventory(player, "ore_coal", 20);
+                EnsureMinimumInventory(player, "ore_iron", 25);
+                EnsureMinimumInventory(player, "ore_gold", 16);
+                EnsureMinimumInventory(player, "ore_mythril", 12);
+                EnsureMinimumInventory(player, "ore_ancient_crystal", 8);
+                EnsureMinimumInventory(player, "geode_rough", 5);
+                EnsureMinimumInventory(player, "geode_crystal", 3);
+                EnsureMinimumInventory(player, "charm_forge_protection", 5);
+                EnsureMinimumInventory(player, "mat_wood", 20);
+                EnsureMinimumInventory(player, "crop_fiber", 10);
+                EnsureMinimumInventory(player, "drop_beast_fang", 4);
+                EnsureMinimumInventory(player, "drop_boss_core", 3);
+                foreach (var gemId in GameCatalog.Gems.Keys) EnsureMinimumInventory(player, gemId, 2);
+                foreach (var runeId in GameCatalog.Runes.Keys) EnsureMinimumInventory(player, runeId, 1);
+
+                var mbp = DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson);
+                if (!mbp.UnlockedPickaxeTiers.Contains(PickaxeTier.Iron)) mbp.UnlockedPickaxeTiers.Add(PickaxeTier.Iron);
+                if (!mbp.UnlockedPickaxeTiers.Contains(PickaxeTier.Gold)) mbp.UnlockedPickaxeTiers.Add(PickaxeTier.Gold);
+                mbp.EquippedPickaxeTier = PickaxeTier.Gold;
+                mbp.MiningRank = Math.Max(mbp.MiningRank, 2);
+                player.MiningBlacksmithProgressJson = JsonSerializer.Serialize(mbp, BackendJsonOptions.Default);
+            }
+            else if (kit == DevTestKitType.MiningBlacksmithUnlockAllMax)
+            {
+                player.Gold = Math.Max(player.Gold, 15_000);
+                foreach (var pType in new[] { ProfessionType.Mining, ProfessionType.Blacksmithing })
+                {
+                    int lv12Xp = ProfessionMath.GetXpRequiredForLevel(12);
+                    var prof = player.Professions.FirstOrDefault(p => p.ProfessionType == pType);
+                    if (prof == null)
+                    {
+                        prof = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = pType, Xp = lv12Xp, Level = 12 };
+                        player.Professions.Add(prof);
+                        _db.PlayerProfessions.Add(prof);
+                    }
+                    else if (prof.Level < 12)
+                    {
+                        prof.Xp = Math.Max(prof.Xp, lv12Xp);
+                        prof.Level = 12;
+                    }
+                }
+
+                EnsureMinimumInventory(player, "ore_iron", 30);
+                EnsureMinimumInventory(player, "ore_gold", 25);
+                EnsureMinimumInventory(player, "ore_mythril", 25);
+                EnsureMinimumInventory(player, "ore_ancient_crystal", 20);
+                EnsureMinimumInventory(player, "geode_crystal", 6);
+                EnsureMinimumInventory(player, "mat_legendary_blank", 3);
+                EnsureMinimumInventory(player, "charm_forge_protection", 12);
+                EnsureMinimumInventory(player, "crop_crystal_lotus", 3);
+                EnsureMinimumInventory(player, "crop_sunflower", 4);
+                EnsureMinimumInventory(player, "crop_jade_grape", 4);
+                EnsureMinimumInventory(player, "fish_golden_koi", 2);
+                EnsureMinimumInventory(player, "fish_storm_marlin", 2);
+                EnsureMinimumInventory(player, "fish_moon_stingray", 2);
+                EnsureMinimumInventory(player, "drop_boss_core", 5);
+                foreach (var gemId in GameCatalog.Gems.Keys) EnsureMinimumInventory(player, gemId, 3);
+                foreach (var runeId in GameCatalog.Runes.Keys) EnsureMinimumInventory(player, runeId, 2);
+
+                var mbp = DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson);
+                mbp.MiningRank = 5;
+                mbp.BlacksmithRank = 5;
+                mbp.RankEnhancePoints = 50;
+                mbp.RankOverLevelSuccesses = 3;
+                foreach (PickaxeTier tier in Enum.GetValues(typeof(PickaxeTier)))
+                {
+                    if (!mbp.UnlockedPickaxeTiers.Contains(tier)) mbp.UnlockedPickaxeTiers.Add(tier);
+                }
+                mbp.EquippedPickaxeTier = PickaxeTier.Void;
+                foreach (var mId in MiningMath.AllMineralAlmanacIds)
+                {
+                    if (!mbp.DiscoveredMineralIds.Contains(mId)) mbp.DiscoveredMineralIds.Add(mId);
+                }
+                player.MiningBlacksmithProgressJson = JsonSerializer.Serialize(mbp, BackendJsonOptions.Default);
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -1027,8 +1105,42 @@ namespace AF.Backend.Services
                     .OrderBy(e => e.CraftedAtUtc)
                     .Select(MapEquipment)
                     .ToList(),
-                FishingProgress = DeserializeFishingProgress(player.FishingProgressJson)
+                FishingProgress = DeserializeFishingProgress(player.FishingProgressJson),
+                MiningBlacksmithProgress = DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson)
             };
+        }
+
+        public static MiningBlacksmithProgressDto DeserializeMiningBlacksmithProgress(string json)
+        {
+            MiningBlacksmithProgressDto mbp = null;
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                try
+                {
+                    mbp = JsonSerializer.Deserialize<MiningBlacksmithProgressDto>(json, BackendJsonOptions.Default);
+                }
+                catch
+                {
+                    mbp = null;
+                }
+            }
+            return EnsureNormalizedMiningBlacksmithProgress(mbp);
+        }
+
+        public static MiningBlacksmithProgressDto EnsureNormalizedMiningBlacksmithProgress(MiningBlacksmithProgressDto p)
+        {
+            p ??= new MiningBlacksmithProgressDto();
+            p.MiningRank = Math.Clamp(p.MiningRank, 1, 5);
+            p.BlacksmithRank = Math.Clamp(p.BlacksmithRank, 1, 5);
+            p.UnlockedPickaxeTiers ??= new List<PickaxeTier>();
+            if (!p.UnlockedPickaxeTiers.Contains(PickaxeTier.Wood)) p.UnlockedPickaxeTiers.Add(PickaxeTier.Wood);
+            if (!Enum.IsDefined(typeof(PickaxeTier), p.EquippedPickaxeTier) || !p.UnlockedPickaxeTiers.Contains(p.EquippedPickaxeTier))
+            {
+                p.EquippedPickaxeTier = PickaxeTier.Wood;
+            }
+            p.DiscoveredMineralIds ??= new List<string>();
+            p.ClaimedMineralMilestones ??= new List<int>();
+            return p;
         }
 
         public static FishingProgressDto DeserializeFishingProgress(string json)
@@ -1108,6 +1220,20 @@ namespace AF.Backend.Services
 
         public static EquipmentInstanceDto MapEquipment(EquipmentInstanceEntity e)
         {
+            var gems = new List<string>();
+            if (!string.IsNullOrWhiteSpace(e.SocketedGemsJson))
+            {
+                try
+                {
+                    var parsed = JsonSerializer.Deserialize<List<string>>(e.SocketedGemsJson, BackendJsonOptions.Default);
+                    if (parsed != null) gems.AddRange(parsed.Where(g => !string.IsNullOrWhiteSpace(g)));
+                }
+                catch
+                {
+                    // ignore malformed json
+                }
+            }
+
             return new EquipmentInstanceDto
             {
                 Id = e.Id,
@@ -1121,7 +1247,14 @@ namespace AF.Backend.Services
                 EquippedSlot = ResolveEffectiveSlot(e),
                 CrafterPlayerId = e.CrafterPlayerId,
                 CrafterName = e.CrafterName,
-                CraftedAtUtc = DateTimeUtcHelper.EnsureUtc(e.CraftedAtUtc)
+                CraftedAtUtc = DateTimeUtcHelper.EnsureUtc(e.CraftedAtUtc),
+                EnhancementLevel = e.EnhancementLevel,
+                FailCount = e.FailCount,
+                GreatSuccessBonusPercent = e.GreatSuccessBonusPercent,
+                FailurePenaltyPercent = e.FailurePenaltyPercent,
+                RuneId = e.RuneId ?? string.Empty,
+                SocketedGemIds = gems,
+                IsMonsterDrop = e.IsMonsterDrop
             };
         }
     }

@@ -26,6 +26,12 @@ namespace AF.Client.Combat
                 boss.ResetEncounter(nextNightmare);
             }
 
+            var guards = FindObjectsByType<ArenaGuardAI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < guards.Length; i++)
+            {
+                if (guards[i] != null) guards[i].ResetGuard();
+            }
+
             if (interactor != null && interactor.TryGetComponent<PlayerCombatController>(out var player))
             {
                 player.CombatModel.ReviveFull();

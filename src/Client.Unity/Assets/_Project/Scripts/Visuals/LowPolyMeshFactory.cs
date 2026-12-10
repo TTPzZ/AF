@@ -66,7 +66,11 @@ namespace AF.Client.Visuals
                 ["Mesh_Fish_Legendary"] = CreateFishLegendary(),
                 ["Mesh_FishingRod"] = CreateFishingRod(),
                 ["Mesh_FishingBobber"] = CreateFishingBobber(),
-                ["Mesh_AquariumBasin"] = CreateAquariumBasin()
+                ["Mesh_AquariumBasin"] = CreateAquariumBasin(),
+                // Milestone 8: Mining & Arena Guard Meshes
+                ["Mesh_GeodeNode"] = CreateGeodeNode(),
+                ["Mesh_AncientCrystalNode"] = CreateAncientCrystalNode(),
+                ["Mesh_ArenaGuardBody"] = CreateArenaGuardBody()
             };
             return dict;
         }
@@ -130,6 +134,9 @@ namespace AF.Client.Visuals
                 case "Mesh_FishingRod": return CreateFishingRod();
                 case "Mesh_FishingBobber": return CreateFishingBobber();
                 case "Mesh_AquariumBasin": return CreateAquariumBasin();
+                case "Mesh_GeodeNode": return CreateGeodeNode();
+                case "Mesh_AncientCrystalNode": return CreateAncientCrystalNode();
+                case "Mesh_ArenaGuardBody": return CreateArenaGuardBody();
                 default: return CreateRockChipMesh();
             }
         }
@@ -805,6 +812,38 @@ namespace AF.Client.Visuals
             b.AddCylinder(new Vector3(-1.95f, 0.42f,  1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
             b.AddCylinder(new Vector3( 1.95f, 0.42f,  1.85f), 0.16f, 0.13f, 0.65f, 6, Vector3.zero);
             return b.ToFlatShadedMesh("Mesh_AquariumBasin");
+        }
+
+        private static Mesh CreateGeodeNode()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(new Vector3(0f, 0.48f, 0f), new Vector3(0.68f, 0.58f, 0.65f), new Vector3(12f, 20f, -8f));
+            b.AddOctahedron(new Vector3(-0.34f, 0.72f, 0.18f), new Vector3(0.22f, 0.42f, 0.22f), new Vector3(16f, 10f, 24f));
+            b.AddOctahedron(new Vector3(0.32f, 0.76f, -0.14f), new Vector3(0.20f, 0.38f, 0.20f), new Vector3(-14f, 35f, -20f));
+            b.AddOctahedron(new Vector3(0.05f, 0.88f, 0.06f), new Vector3(0.24f, 0.46f, 0.24f), new Vector3(6f, 45f, -5f));
+            return b.ToFlatShadedMesh("Mesh_GeodeNode");
+        }
+
+        private static Mesh CreateAncientCrystalNode()
+        {
+            var b = new MeshBuilder();
+            b.AddTaperedBox(new Vector3(0f, 0.22f, 0f), new Vector3(1.15f, 0.44f, 1.05f), 0.85f, 0.85f);
+            b.AddCylinder(new Vector3(0f, 0.85f, 0f), 0.28f, 0.04f, 1.10f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.38f, 0.68f, 0.22f), 0.20f, 0.03f, 0.82f, 5, new Vector3(14f, 20f, 18f));
+            b.AddCylinder(new Vector3(0.36f, 0.72f, -0.18f), 0.20f, 0.03f, 0.86f, 5, new Vector3(-12f, -15f, -18f));
+            return b.ToFlatShadedMesh("Mesh_AncientCrystalNode");
+        }
+
+        private static Mesh CreateArenaGuardBody()
+        {
+            var b = new MeshBuilder();
+            b.AddTaperedBox(new Vector3(0f, 0.12f, 0f), new Vector3(0.76f, 0.78f, 0.52f), 1.24f, 1.18f);
+            b.AddTaperedBox(new Vector3(-0.52f, 0.42f, 0f), new Vector3(0.30f, 0.28f, 0.46f), 0.85f, 0.85f, new Vector3(0f, 0f, 14f));
+            b.AddTaperedBox(new Vector3(0.52f, 0.42f, 0f), new Vector3(0.30f, 0.28f, 0.46f), 0.85f, 0.85f, new Vector3(0f, 0f, -14f));
+            b.AddTaperedBox(new Vector3(0f, 0.72f, 0.04f), new Vector3(0.34f, 0.36f, 0.34f), 0.88f, 0.88f);
+            b.AddTaperedBox(new Vector3(-0.22f, -0.52f, 0f), new Vector3(0.24f, 0.58f, 0.28f), 1.10f, 1.10f);
+            b.AddTaperedBox(new Vector3(0.22f, -0.52f, 0f), new Vector3(0.24f, 0.58f, 0.28f), 1.10f, 1.10f);
+            return b.ToFlatShadedMesh("Mesh_ArenaGuardBody");
         }
 
         private sealed class MeshBuilder

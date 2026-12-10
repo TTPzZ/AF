@@ -143,6 +143,22 @@ namespace AF.Client.Combat
                         Destroy(gameObject);
                         return;
                     }
+
+                    var guard = c.GetComponentInParent<ArenaGuardAI>();
+                    if (guard != null && !guard.IsDefeated)
+                    {
+                        if (_ownerPlayer != null)
+                        {
+                            _ownerPlayer.NotifyRangedProjectileHitGuard(guard, _damage, transform.position);
+                        }
+                        else
+                        {
+                            guard.ApplyPlayerHit(_damage);
+                        }
+                        CombatFeedbackManager.SpawnImpactBurst(transform.position, new Color(0.35f, 0.92f, 1f), 0.7f);
+                        Destroy(gameObject);
+                        return;
+                    }
                 }
                 else
                 {

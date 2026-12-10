@@ -218,14 +218,56 @@ namespace AF.Shared.Math
                 return (0, 0);
             }
 
-            if (gear.Durability > 0)
+            float atkF = gear.AttackBonus;
+            float defF = gear.DefenseBonus;
+
+            int enh = System.Math.Max(0, gear.EnhancementLevel);
+            if (enh > 0)
             {
-                return (gear.AttackBonus, gear.DefenseBonus);
+                if (atkF > 0f) atkF = atkF * (1f + enh * 0.12f) + enh * 2f;
+                if (defF > 0f) defF = defF * (1f + enh * 0.12f) + enh;
             }
 
-            int atk = gear.AttackBonus > 0 ? System.Math.Max(1, gear.AttackBonus / 2) : 0;
-            int def = gear.DefenseBonus > 0 ? System.Math.Max(1, gear.DefenseBonus / 2) : 0;
-            return (atk, def);
+            if (gear.GreatSuccessBonusPercent > 0)
+            {
+                float greatMult = 1f + gear.GreatSuccessBonusPercent / 100f;
+                atkF *= greatMult;
+                defF *= greatMult;
+            }
+
+            if (gear.FailurePenaltyPercent > 0)
+            {
+                float penMult = System.Math.Max(0.50f, 1f - gear.FailurePenaltyPercent / 100f);
+                atkF *= penMult;
+                defF *= penMult;
+            }
+
+            if (gear.SocketedGemIds != null)
+            {
+                for (int i = 0; i < gear.SocketedGemIds.Count; i++)
+                {
+                    string gid = gear.SocketedGemIds[i];
+                    if (gid == "gem_ruby") atkF += 10f;
+                    else if (gid == "gem_emerald") defF += 8f;
+                }
+            }
+
+            if (gear.RuneId == "rune_iron_bulwark")
+            {
+                defF += 14f;
+            }
+
+            int atk = gear.AttackBonus > 0 || atkF > 0.5f ? (int)System.Math.Round(atkF) : 0;
+            int def = gear.DefenseBonus > 0 || defF > 0.5f ? (int)System.Math.Round(defF) : 0;
+
+            if (gear.Durability > 0)
+            {
+                return (atk, def);
+            }
+
+            int brokenAtk = atk > 0 ? System.Math.Max(1, atk / 2) : 0;
+            int brokenDef = def > 0 ? System.Math.Max(1, def / 2) : 0;
+            return (brokenAtk, brokenDef);
         }
 
         public static SoftcoreDeathResult ApplySoftcoreDeath(
@@ -752,9 +794,174 @@ namespace AF.Shared.Math
         public const int NodeMaxHits = 3;
         public const float NodeRespawnSeconds = 12f;
 
+        public static readonly string[] AllMineralAlmanacIds =
+        {
+            "ore_coal", "ore_iron", "ore_gold", "ore_mythril", "ore_ancient_crystal",
+            "geode_rough", "geode_crystal",
+            "gem_ruby", "gem_sapphire", "gem_emerald", "gem_topaz",
+            "gem_obsidian", "gem_aquamarine", "gem_amber", "gem_citrine"
+        };
+
         public static float ComputeRareOreChance(int miningLevel)
         {
             return System.Math.Min(0.65f, 0.08f + System.Math.Max(0, miningLevel - 1) * 0.03f);
+        }
+
+        public static PickaxeTier GetRequiredPickaxeForOre(string oreItemId)
+        {
+            switch (oreItemId)
+            {
+                case "ore_gold":
+                    return PickaxeTier.Iron;
+                case "ore_mythril":
+                case "geode_rough":
+                    return PickaxeTier.Gold;
+                case "ore_ancient_crystal":
+                case "geode_crystal":
+                    return PickaxeTier.Mythril;
+                default:
+                    return PickaxeTier.Wood;
+            }
+        }
+
+        public static int GetBaseNodeHp(string oreItemId)
+        {
+            switch (oreItemId)
+            {
+                case "ore_gold": return 4;
+                case "ore_mythril":
+                case "geode_rough": return 5;
+                case "ore_ancient_crystal":
+                case "geode_crystal": return 7;
+                default: return NodeMaxHits;
+            }
+        }
+
+        public static int GetNodeMaxHits(string oreItemId, PickaxeTier pickaxe)
+        {
+            int dmg = GameCatalog.Pickaxes.TryGetValue(pickaxe, out var def) ? System.Math.Max(1, def.MineDamage) : 1;
+            int baseHp = GetBaseNodeHp(oreItemId);
+            return System.Math.Max(1, (baseHp + dmg - 1) / dmg);
+        }
+
+        public static int GetStrikeDamage(PickaxeTier pickaxe, bool hitSweetSpot)
+        {
+            int dmg = GameCatalog.Pickaxes.TryGetValue(pickaxe, out var def) ? System.Math.Max(1, def.MineDamage) : 1;
+            return hitSweetSpot ? dmg * 2 : dmg;
+        }
+
+        public static (int RequiredNodes, int RequiredSweetSpots, int RequiredGeodes, int RequiredMinerals, PickaxeTier RequiredPickaxe) GetMiningRankRequirements(int currentRank)
+        {
+            switch (currentRank)
+            {
+                case 1: return (4, 2, 0, 2, PickaxeTier.Wood);
+                case 2: return (10, 5, 1, 5, PickaxeTier.Iron);
+                case 3: return (18, 9, 3, 9, PickaxeTier.Gold);
+                case 4: return (30, 15, 6, 12, PickaxeTier.Mythril);
+                default: return (int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, PickaxeTier.Void);
+            }
+        }
+
+        public static bool CanMiningRankUp(MiningBlacksmithProgressDto p)
+        {
+            if (p == null || p.MiningRank >= 5) return false;
+            var req = GetMiningRankRequirements(p.MiningRank);
+            int minerals = p.DiscoveredMineralIds != null ? p.DiscoveredMineralIds.Count : 0;
+            return p.TotalNodesMined >= req.RequiredNodes
+                && p.TotalSweetSpotHits >= req.RequiredSweetSpots
+                && p.TotalGeodesCracked >= req.RequiredGeodes
+                && minerals >= req.RequiredMinerals
+                && p.EquippedPickaxeTier >= req.RequiredPickaxe;
+        }
+
+        public static (string GemItemId, string BonusItemId, int BonusQuantity) RollGeodeLoot(
+            string geodeItemId,
+            float hammerAccuracy,
+            Func<double> rng)
+        {
+            string[] commonCombatGems = { "gem_ruby", "gem_sapphire", "gem_emerald", "gem_aquamarine", "gem_amber", "gem_citrine" };
+            string[] rareGems = { "gem_topaz", "gem_obsidian" };
+            bool isCrystal = geodeItemId == "geode_crystal";
+            double rareChance = (isCrystal ? 0.45 : 0.20) + System.Math.Max(0f, System.Math.Min(1f, hammerAccuracy)) * 0.15;
+
+            string gemId = rng() < rareChance
+                ? rareGems[System.Math.Min(rareGems.Length - 1, (int)(rng() * rareGems.Length))]
+                : commonCombatGems[System.Math.Min(commonCombatGems.Length - 1, (int)(rng() * commonCombatGems.Length))];
+
+            string bonusId = string.Empty;
+            int bonusQty = 0;
+            if (isCrystal)
+            {
+                if (rng() < 0.35 + hammerAccuracy * 0.15)
+                {
+                    bonusId = "mat_legendary_blank";
+                    bonusQty = 1;
+                }
+                else
+                {
+                    bonusId = "ore_ancient_crystal";
+                    bonusQty = rng() < 0.5 ? 2 : 1;
+                }
+            }
+            else if (rng() < 0.30 + hammerAccuracy * 0.15)
+            {
+                bonusId = "ore_ancient_crystal";
+                bonusQty = 1;
+            }
+
+            return (gemId, bonusId, bonusQty);
+        }
+
+        public static (int MilestoneIndex, int RequiredMinerals, int GoldReward, string BonusItemId, int BonusQty)[] GetMineralMilestones()
+        {
+            return new (int, int, int, string, int)[]
+            {
+                (0, 4, 350, "charm_forge_protection", 2),
+                (1, 9, 950, "charm_forge_protection", 3),
+                (2, 15, 2200, "mat_legendary_blank", 1)
+            };
+        }
+
+        public static (string DroppedRuneId, string DroppedWeaponId) RollMonsterLoot(
+            bool isBoss,
+            bool isNightmare,
+            Func<double> rng)
+        {
+            string[] runes =
+            {
+                "rune_lifesteal",
+                "rune_crit_surge",
+                "rune_stamina_siphon",
+                "rune_charged_mastery",
+                "rune_parry_execution",
+                "rune_iron_bulwark"
+            };
+            string[] weapons =
+            {
+                "equip_iron_blade",
+                "equip_hunter_bow",
+                "equip_golden_blade",
+                "equip_sentinel_greatsword",
+                "equip_arcane_staff"
+            };
+
+            double runeChance = isBoss ? 1.0 : 0.45;
+            double weaponChance = isBoss ? (isNightmare ? 0.65 : 0.35) : 0.20;
+
+            string runeId = rng() < runeChance
+                ? runes[System.Math.Min(runes.Length - 1, (int)(rng() * runes.Length))]
+                : string.Empty;
+
+            string weaponId = rng() < weaponChance
+                ? weapons[System.Math.Min(weapons.Length - 1, (int)(rng() * weapons.Length))]
+                : string.Empty;
+
+            if (!string.IsNullOrEmpty(weaponId) && string.IsNullOrEmpty(runeId))
+            {
+                runeId = runes[System.Math.Min(runes.Length - 1, (int)(rng() * runes.Length))];
+            }
+
+            return (runeId, weaponId);
         }
     }
 
@@ -1160,6 +1367,238 @@ namespace AF.Shared.Math
                         : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
                 }
             }
+        }
+    }
+
+    public class EquipmentCombatAggregates
+    {
+        public int ExtraMaxHp { get; set; }
+        public int ExtraMaxStamina { get; set; }
+        public float ParryWindowBonus { get; set; }
+        public float ChargedDamageBonus { get; set; }
+        public float CritChanceBonus { get; set; }
+        public float CritDamageBonus { get; set; }
+        public float LifestealPercent { get; set; }
+        public float StaminaOnHit { get; set; }
+        public float DamageReductionPercent { get; set; }
+        public float RiposteDamageBonus { get; set; }
+        public float FishingLuckBonus { get; set; }
+        public float FarmMutationBonus { get; set; }
+        public float FarmYieldBonus { get; set; }
+        public float MiningDropBonus { get; set; }
+    }
+
+    public static class BlacksmithMath
+    {
+        public const int MaxEnhancementLevel = 10;
+        public const int MaxGemSlots = 2;
+        public const int MaxUnprotectedFailsBeforeShatter = 3;
+        public const int FailStatPenaltyPercent = 5;
+        public const int RequiredOverLevelCountForRankUp = 3;
+
+        public static int GetSameLevelTargetForRank(int blacksmithRank)
+        {
+            return System.Math.Max(1, System.Math.Min(5, blacksmithRank)) * 2;
+        }
+
+        public static int GetRequiredPointsForNextRank(int currentRank)
+        {
+            switch (currentRank)
+            {
+                case 1: return 20;
+                case 2: return 30;
+                case 3: return 40;
+                case 4: return 50;
+                default: return int.MaxValue;
+            }
+        }
+
+        public static float ComputeBaseEnhanceSuccessChance(int blacksmithRank, int targetEnhancementLevel)
+        {
+            int sameTarget = GetSameLevelTargetForRank(blacksmithRank);
+            int delta = targetEnhancementLevel - sameTarget;
+
+            if (delta <= -2) return 1.0f;
+            if (delta == -1) return 0.75f;
+            if (delta == 0) return 0.50f;
+            return 0.50f / (float)System.Math.Pow(2.0, delta);
+        }
+
+        public static float ComputeHammerSuccessBonus(float hammerAccuracy)
+        {
+            float acc = System.Math.Max(0f, System.Math.Min(1f, hammerAccuracy));
+            return 0.05f + 0.10f * acc;
+        }
+
+        public static float ComputeTotalEnhanceSuccessChance(int blacksmithRank, int targetEnhancementLevel, float hammerAccuracy)
+        {
+            float baseChance = ComputeBaseEnhanceSuccessChance(blacksmithRank, targetEnhancementLevel);
+            if (baseChance >= 1.0f) return 1.0f;
+            return System.Math.Min(0.98f, baseChance + ComputeHammerSuccessBonus(hammerAccuracy));
+        }
+
+        public static float ComputeGreatSuccessChance(int blacksmithRank, float hammerAccuracy)
+        {
+            float acc = System.Math.Max(0f, System.Math.Min(1f, hammerAccuracy));
+            return System.Math.Min(0.45f, 0.08f + System.Math.Max(0, blacksmithRank - 1) * 0.02f + acc * 0.12f);
+        }
+
+        public static int RollGreatSuccessBonusPercent(float hammerAccuracy, Func<double> rng)
+        {
+            float acc = System.Math.Max(0f, System.Math.Min(1f, hammerAccuracy));
+            int minBonus = acc >= 0.80f ? 15 : 10;
+            int span = 25 - minBonus + 1;
+            int offset = System.Math.Min(span - 1, (int)(rng() * span));
+            return minBonus + offset;
+        }
+
+        public static int ComputeRankProgressPoints(int blacksmithRank, int targetEnhancementLevel)
+        {
+            int sameTarget = GetSameLevelTargetForRank(blacksmithRank);
+            int delta = targetEnhancementLevel - sameTarget;
+            if (delta < 0) return 0;
+            return 1 << System.Math.Min(6, delta);
+        }
+
+        public static bool IsOverLevelEnhancement(int blacksmithRank, int targetEnhancementLevel)
+        {
+            return targetEnhancementLevel > GetSameLevelTargetForRank(blacksmithRank);
+        }
+
+        public static bool CanBlacksmithRankUp(MiningBlacksmithProgressDto p)
+        {
+            if (p == null || p.BlacksmithRank >= 5) return false;
+            int reqPts = GetRequiredPointsForNextRank(p.BlacksmithRank);
+            return p.RankEnhancePoints >= reqPts && p.RankOverLevelSuccesses >= RequiredOverLevelCountForRankUp;
+        }
+
+        public static (QualityTier Tier, int AttackBonus, int DefenseBonus, int MaxDurability, bool WasGreatSuccess, int GreatBonusPercent) ComputeForgedStatsV2(
+            ItemDefinition item,
+            int blacksmithLevel,
+            int blacksmithRank,
+            float hammerAccuracy,
+            Func<double> rng)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            int effectiveLevel = blacksmithLevel + (hammerAccuracy >= 0.85f ? 3 : (hammerAccuracy >= 0.60f ? 1 : 0));
+            var baseStats = CraftingMath.ComputeCraftedStats(item, effectiveLevel);
+
+            bool great = rng() < ComputeGreatSuccessChance(blacksmithRank, hammerAccuracy);
+            int greatPct = great ? RollGreatSuccessBonusPercent(hammerAccuracy, rng) : 0;
+            return (baseStats.Tier, baseStats.AttackBonus, baseStats.DefenseBonus, baseStats.MaxDurability, great, greatPct);
+        }
+
+        public static (int GoldCost, string OreItemId, int OreQuantity) ComputeEnhanceCost(int targetLevel)
+        {
+            int lvl = System.Math.Max(1, System.Math.Min(MaxEnhancementLevel, targetLevel));
+            int gold = 70 * lvl;
+            if (lvl <= 3) return (gold, "ore_iron", 2 + lvl);
+            if (lvl <= 6) return (gold + 80, "ore_gold", 1 + (lvl - 3));
+            if (lvl <= 8) return (gold + 220, "ore_mythril", 1 + (lvl - 6));
+            return (gold + 450, "ore_ancient_crystal", 1 + (lvl - 8));
+        }
+
+        public static (int GoldCost, string OreItemId, int OreQuantity) ComputeRepairCost(EquipmentInstanceDto eq)
+        {
+            if (eq == null) return (0, "ore_iron", 1);
+            int missing = System.Math.Max(0, eq.MaxDurability - eq.Durability);
+            if (missing == 0) return (0, "ore_iron", 0);
+            int gold = System.Math.Max(25, missing * 2);
+            return (gold, "ore_iron", System.Math.Max(1, missing / 35));
+        }
+
+        public static (long GoldReward, List<InventoryStackDto> SalvagedMaterials) ComputeDismantleYield(EquipmentInstanceDto eq)
+        {
+            var mats = new List<InventoryStackDto>();
+            if (eq == null) return (0, mats);
+
+            long gold = 45 + eq.EnhancementLevel * 40 + (int)eq.QualityTier * 30;
+            mats.Add(new InventoryStackDto { ItemId = "ore_iron", Quantity = 2 + eq.EnhancementLevel });
+            if (eq.EnhancementLevel >= 4)
+            {
+                mats.Add(new InventoryStackDto { ItemId = "ore_gold", Quantity = 1 + (eq.EnhancementLevel - 3) / 2 });
+            }
+            if (eq.EnhancementLevel >= 7)
+            {
+                mats.Add(new InventoryStackDto { ItemId = "ore_mythril", Quantity = 1 + (eq.EnhancementLevel - 6) / 2 });
+            }
+            return (gold, mats);
+        }
+
+        public static EquipmentCombatAggregates ComputeEquippedGearAggregates(IEnumerable<EquipmentInstanceDto> equippedGear)
+        {
+            var agg = new EquipmentCombatAggregates();
+            if (equippedGear == null) return agg;
+
+            foreach (var gear in equippedGear)
+            {
+                if (gear == null || !gear.IsEquipped) continue;
+
+                if (gear.SocketedGemIds != null)
+                {
+                    for (int i = 0; i < gear.SocketedGemIds.Count; i++)
+                    {
+                        string gemId = gear.SocketedGemIds[i];
+                        if (string.IsNullOrEmpty(gemId) || !GameCatalog.Gems.TryGetValue(gemId, out var g)) continue;
+                        switch (g.StatKind)
+                        {
+                            case GemStatKind.HpAndDefense:
+                                agg.ExtraMaxHp += (int)System.Math.Round(g.PrimaryValue);
+                                break;
+                            case GemStatKind.StaminaAndCharged:
+                                agg.ExtraMaxStamina += (int)System.Math.Round(g.PrimaryValue);
+                                agg.ChargedDamageBonus += g.SecondaryValue;
+                                break;
+                            case GemStatKind.ParryWindow:
+                                agg.ParryWindowBonus += g.PrimaryValue;
+                                break;
+                            case GemStatKind.CritChance:
+                                agg.CritChanceBonus += g.PrimaryValue;
+                                agg.CritDamageBonus += g.SecondaryValue;
+                                break;
+                            case GemStatKind.FishingLuck:
+                                agg.FishingLuckBonus += g.PrimaryValue;
+                                break;
+                            case GemStatKind.FarmMutationAndYield:
+                                agg.FarmMutationBonus += g.PrimaryValue;
+                                agg.FarmYieldBonus += g.SecondaryValue;
+                                break;
+                            case GemStatKind.MiningDropRate:
+                                agg.MiningDropBonus += g.PrimaryValue;
+                                break;
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(gear.RuneId) && GameCatalog.Runes.TryGetValue(gear.RuneId, out var rune))
+                {
+                    switch (rune.EffectKind)
+                    {
+                        case RuneEffectKind.Lifesteal:
+                            agg.LifestealPercent += rune.Value;
+                            break;
+                        case RuneEffectKind.CritSurge:
+                            agg.CritChanceBonus += rune.Value;
+                            agg.CritDamageBonus += rune.SecondaryValue;
+                            break;
+                        case RuneEffectKind.StaminaSiphon:
+                            agg.StaminaOnHit += rune.Value;
+                            break;
+                        case RuneEffectKind.ChargedMastery:
+                            agg.ChargedDamageBonus += rune.Value;
+                            break;
+                        case RuneEffectKind.ParryExecution:
+                            agg.RiposteDamageBonus += rune.Value;
+                            agg.ParryWindowBonus += rune.SecondaryValue;
+                            break;
+                        case RuneEffectKind.IronBulwark:
+                            agg.DamageReductionPercent = System.Math.Min(0.40f, agg.DamageReductionPercent + rune.SecondaryValue);
+                            break;
+                    }
+                }
+            }
+
+            return agg;
         }
     }
 }

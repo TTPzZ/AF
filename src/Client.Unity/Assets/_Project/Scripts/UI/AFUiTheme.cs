@@ -174,6 +174,7 @@ namespace AF.Client.UI
             root.AddComponent<FishingMinigameUI>();
             root.AddComponent<FarmSeedQuickbarUI>();
             root.AddComponent<FarmHubModalUI>();
+            root.AddComponent<FishingHubModalUI>();
 
             EnsureControllersBuilt(root);
             return root;
@@ -204,6 +205,10 @@ namespace AF.Client.UI
             var farmHub = root.GetComponent<FarmHubModalUI>();
             if (farmHub == null) farmHub = root.AddComponent<FarmHubModalUI>();
             farmHub.EnsureBuilt();
+
+            var fishHub = root.GetComponent<FishingHubModalUI>();
+            if (fishHub == null) fishHub = root.AddComponent<FishingHubModalUI>();
+            fishHub.EnsureBuilt();
         }
 
         public static RectTransform CreateRect(Transform parent, string name)

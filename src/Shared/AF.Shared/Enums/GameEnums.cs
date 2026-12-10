@@ -20,7 +20,8 @@ namespace AF.Shared.Enums
         Consumable,
         Equipment,
         BossDrop,
-        Fertilizer
+        Fertilizer,
+        Bait
     }
 
     public enum CropQuality
@@ -61,7 +62,57 @@ namespace AF.Shared.Enums
         FarmRipenAllCrops = 4,
         FarmUnlockMilestones = 5,
         FarmForceMutations = 6,
-        FarmGrantMysteryPouch = 7
+        FarmGrantMysteryPouch = 7,
+        FishingStarterKit = 8,
+        FishingUnlockAllMax = 9
+    }
+
+    public enum FishRarity
+    {
+        Common = 0,
+        Rare = 1,
+        Epic = 2,
+        Legendary = 3
+    }
+
+    [System.Flags]
+    public enum FishMutationFlags
+    {
+        None = 0,
+        Giant = 1,
+        Crystal = 2,
+        Moonlit = 4,
+        Golden = 8
+    }
+
+    public enum FishingRodTier
+    {
+        Bamboo = 1,
+        IronRiver = 2,
+        MoonCrystal = 3,
+        EpicCoral = 4,
+        SeaGodLegendary = 5
+    }
+
+    public enum FishingCastZone
+    {
+        Shallow = 0,
+        Deep = 1,
+        Whirlpool = 2
+    }
+
+    public enum FishTimeWindow
+    {
+        Any = 0,
+        DayOnly = 1,
+        NightOnly = 2
+    }
+
+    public enum FishWeatherWindow
+    {
+        Any = 0,
+        SunnyOnly = 1,
+        RainyOnly = 2
     }
 
     [System.Flags]

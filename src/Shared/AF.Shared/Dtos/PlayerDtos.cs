@@ -67,6 +67,8 @@ namespace AF.Shared.Dtos
         public int MaxStaminaBonus { get; set; }
         public float AttackDamageMultiplier { get; set; } = 1.0f;
         public float StaminaRegenMultiplier { get; set; } = 1.0f;
+        public float ParryWindowBonusSeconds { get; set; }
+        public float ChargedDamageMultiplier { get; set; } = 1.0f;
         public DateTime ExpiresAtUtc { get; set; }
     }
 
@@ -82,6 +84,7 @@ namespace AF.Shared.Dtos
         public List<ProfessionProgressDto> Professions { get; set; } = new List<ProfessionProgressDto>();
         public List<InventoryStackDto> Inventory { get; set; } = new List<InventoryStackDto>();
         public List<EquipmentInstanceDto> Equipment { get; set; } = new List<EquipmentInstanceDto>();
+        public FishingProgressDto FishingProgress { get; set; } = new FishingProgressDto();
     }
 
     public class GatherRequest

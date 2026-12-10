@@ -32,6 +32,8 @@ namespace AF.Client.Combat
         public int ArmorDefenseBonus { get; private set; }
         public float AttackDamageMultiplier { get; private set; } = 1.0f;
         public float StaminaRegenMultiplier { get; private set; } = 1.0f;
+        public float ParryWindowBonusSeconds { get; private set; }
+        public float ChargedDamageMultiplier { get; private set; } = 1.0f;
 
         public WeaponArchetype ActiveArchetype { get; private set; } = WeaponArchetype.LightSword;
         public int ComboStep { get; private set; }
@@ -77,7 +79,9 @@ namespace AF.Client.Combat
             int armorDefenseBonus,
             float attackDamageMultiplier,
             float staminaRegenMultiplier,
-            bool resetVitals = false)
+            bool resetVitals = false,
+            float parryWindowBonusSeconds = 0f,
+            float chargedDamageMultiplier = 1.0f)
         {
             MaxHp = Math.Max(1f, maxHp);
             MaxStamina = Math.Max(1f, maxStamina);
@@ -85,6 +89,8 @@ namespace AF.Client.Combat
             ArmorDefenseBonus = Math.Max(0, armorDefenseBonus);
             AttackDamageMultiplier = attackDamageMultiplier > 0f ? attackDamageMultiplier : 1.0f;
             StaminaRegenMultiplier = staminaRegenMultiplier > 0f ? staminaRegenMultiplier : 1.0f;
+            ParryWindowBonusSeconds = Math.Max(0f, parryWindowBonusSeconds);
+            ChargedDamageMultiplier = chargedDamageMultiplier > 0f ? chargedDamageMultiplier : 1.0f;
 
             if (resetVitals)
             {
@@ -233,7 +239,7 @@ namespace AF.Client.Combat
                 return false;
             }
 
-            ParryTimer = CombatMath.ParryActiveWindowSec;
+            ParryTimer = CombatMath.ParryActiveWindowSec + ParryWindowBonusSeconds;
             AttackCooldownTimer = 0f;
             IsCharging = false;
             ChargeElapsed = 0f;
@@ -306,6 +312,10 @@ namespace AF.Client.Combat
                 : profile.ComboMultipliers[stepIndex];
 
             float rawDmg = (15f + WeaponAttackBonus) * stepMult * AttackDamageMultiplier;
+            if (executeCharged)
+            {
+                rawDmg *= ChargedDamageMultiplier;
+            }
 
             if (targetIsStaggered && ActiveArchetype != WeaponArchetype.RangedBowStaff)
             {

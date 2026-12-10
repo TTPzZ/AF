@@ -363,6 +363,39 @@ namespace AF.Client.Network
         public Task<BackendApiResult<EscrowContractDto>> CancelEscrowAsync(Guid contractId, CancellationToken ct = default) =>
             SendAsync<object, EscrowContractDto>("POST", $"/api/escrow/{contractId}/cancel", null, includeAuth: true, ct);
 
+        // Fishing 2.0
+        public Task<BackendApiResult<FishingCatchV2ResponseDto>> CatchFishV2Async(FishingCatchV2Request request, CancellationToken ct = default) =>
+            SendAsync<FishingCatchV2Request, FishingCatchV2ResponseDto>("POST", "/api/fishing/catch", request, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> CraftFishingRodAsync(FishingRodTier tier, CancellationToken ct = default) =>
+            SendAsync<FishingRodActionRequest, FishingActionResponseDto>("POST", "/api/fishing/rod/craft", new FishingRodActionRequest { TargetTier = tier }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> EquipFishingRodAsync(FishingRodTier tier, CancellationToken ct = default) =>
+            SendAsync<FishingRodActionRequest, FishingActionResponseDto>("POST", "/api/fishing/rod/equip", new FishingRodActionRequest { TargetTier = tier }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> EquipBaitAsync(string baitItemId, CancellationToken ct = default) =>
+            SendAsync<FishingBaitEquipRequest, FishingActionResponseDto>("POST", "/api/fishing/bait/equip", new FishingBaitEquipRequest { BaitItemId = baitItemId ?? string.Empty }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> RankUpFishingAsync(CancellationToken ct = default) =>
+            SendAsync<object, FishingActionResponseDto>("POST", "/api/fishing/rank-up", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> ClaimFishingAlmanacMilestoneAsync(int milestoneIndex, CancellationToken ct = default) =>
+            SendAsync<FishingAlmanacClaimRequest, FishingActionResponseDto>("POST", "/api/fishing/almanac/claim", new FishingAlmanacClaimRequest { MilestoneIndex = milestoneIndex }, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> ToggleAquariumFishAsync(Guid? caughtFishId, string inventorySpeciesId = null, CancellationToken ct = default) =>
+            SendAsync<FishingAquariumToggleRequest, FishingActionResponseDto>(
+                "POST",
+                "/api/fishing/aquarium/toggle",
+                new FishingAquariumToggleRequest { CaughtFishId = caughtFishId, InventorySpeciesId = inventorySpeciesId ?? string.Empty },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> CollectAquariumRewardAsync(CancellationToken ct = default) =>
+            SendAsync<object, FishingActionResponseDto>("POST", "/api/fishing/aquarium/collect", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<FishingActionResponseDto>> SellCaughtFishAsync(Guid caughtFishId, CancellationToken ct = default) =>
+            SendAsync<FishingSellFishRequest, FishingActionResponseDto>("POST", "/api/fishing/sell", new FishingSellFishRequest { CaughtFishId = caughtFishId }, includeAuth: true, ct);
+
         private async Task<BackendApiResult<TResponse>> SendAsync<TRequest, TResponse>(
             string method,
             string path,

@@ -14,6 +14,9 @@ namespace AF.Backend.Data
         public string ActiveBuffJson { get; set; }
         public string EquippedSkinId { get; set; } = "skin_classic_farmer";
         public string UnlockedSkinsJson { get; set; } = "[\"skin_classic_farmer\"]";
+        public string FishingProgressJson { get; set; } = "{}";
+        public float ActiveBuffParryWindowBonusSeconds { get; set; }
+        public float ActiveBuffChargedDamageMultiplier { get; set; } = 1.0f;
 
         public List<PlayerProfessionEntity> Professions { get; set; } = new();
         public List<InventoryStackEntity> InventoryStacks { get; set; } = new();

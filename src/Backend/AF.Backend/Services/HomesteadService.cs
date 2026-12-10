@@ -567,6 +567,14 @@ namespace AF.Backend.Services
             homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
             homestead.UpdatedAtUtc = now;
 
+            var fp = AuthAndPlayerService.DeserializeFishingProgress(player.FishingProgressJson);
+            var aquariumPassive = FishingMath.ComputeAquariumPassiveBuffs(fp.CaughtFish);
+            if (aquariumPassive.DailyGold > 0)
+            {
+                fp.AquariumPendingGold += aquariumPassive.DailyGold;
+                player.FishingProgressJson = JsonSerializer.Serialize(fp, BackendJsonOptions.Default);
+            }
+
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 

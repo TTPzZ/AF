@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using AF.Client.Core;
 using AF.Client.Network;
 using AF.Client.UI;
+using AF.Shared.Dtos;
 using AF.Shared.Enums;
 using AF.Shared.Math;
 using UnityEngine;
@@ -21,12 +23,108 @@ namespace AF.Client.Homestead
         {
             if (FishingMinigameUI.Instance != null)
             {
-                FishingMinigameUI.Instance.Open(accuracy => { _ = CatchFishAsync(accuracy); });
+                var session = GameSessionState.Instance;
+                var fp = session != null ? session.EnsureOfflineFishingProgress() : new FishingProgressDto();
+                bool hasWhirlpool = FishingWorldVisualController.Instance != null && FishingWorldVisualController.Instance.HasActiveWhirlpool;
+                HomesteadWeather weather = HomesteadWeatherController.Instance != null ? HomesteadWeatherController.Instance.CurrentWeather : HomesteadWeather.Sunny;
+                bool isNight = HomesteadDayNightController.Instance != null && HomesteadDayNightController.Instance.IsNight;
+
+                FishingMinigameUI.Instance.OpenV2(
+                    fp.EquippedRodTier,
+                    fp.EquippedBaitId,
+                    hasWhirlpool,
+                    weather,
+                    isNight,
+                    req => { _ = SubmitCatchV2Async(req); });
             }
             else
             {
                 _ = CatchFishAsync(0.5f);
             }
+        }
+
+        public async Task<bool> SubmitCatchV2Async(FishingCatchV2Request req)
+        {
+            if (req == null) req = new FishingCatchV2Request();
+            var session = GameSessionState.Instance;
+            FishingCatchV2ResponseDto resultDto = null;
+
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.CatchFishV2Async(req);
+                if (res.Success && res.Data != null)
+                {
+                    resultDto = res.Data;
+                    if (res.Data.Profile != null)
+                    {
+                        session.SetProfile(res.Data.Profile);
+                    }
+                }
+                else
+                {
+                    FishingWorldVisualController.Instance?.EndFishingVisuals();
+                    session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                    return false;
+                }
+            }
+            else
+            {
+                resultDto = session.CatchFishV2Offline(req);
+            }
+
+            if (resultDto == null)
+            {
+                FishingWorldVisualController.Instance?.EndFishingVisuals();
+                return false;
+            }
+
+            FishingWorldVisualController.Instance?.EndFishingVisuals();
+            FishingWorldVisualController.Instance?.TriggerCaughtFishJump(resultDto.Rarity, resultDto.Mutations);
+
+            string fishName = LocalizationManager.GetItemName(resultDto.SpeciesId);
+            if (resultDto.Mutations != FishMutationFlags.None)
+            {
+                fishName = $"{fishName} [{FormatMutationShort(resultDto.Mutations)}]";
+            }
+
+            string catchMsg = resultDto.IsNewRecord
+                ? LocalizationManager.Format("status.FISHING_V2_RECORD", fishName, $"{resultDto.LengthCm:0.0}", $"{resultDto.WeightKg:0.00}", resultDto.RecordBonusGold)
+                : LocalizationManager.Format("status.FISHING_V2_CAUGHT", fishName, $"{resultDto.LengthCm:0.0}", $"{resultDto.WeightKg:0.00}", resultDto.XpGained);
+
+            session.SetStatus(catchMsg);
+            session.PushToast(catchMsg);
+
+            if (resultDto.IsNewRecord || resultDto.Rarity == FishRarity.Legendary)
+            {
+                AudioSettingsManager.PlayRecordFanfare();
+            }
+            else
+            {
+                AudioSettingsManager.PlayFishCatch();
+            }
+
+            if (resultDto.TreasureRewardGold > 0 && !string.IsNullOrEmpty(resultDto.TreasureRewardItemId))
+            {
+                string tresMsg = LocalizationManager.Format(
+                    "status.FISHING_V2_TREASURE",
+                    resultDto.TreasureRewardGold,
+                    $"{LocalizationManager.GetItemName(resultDto.TreasureRewardItemId)} x{resultDto.TreasureRewardQuantity}");
+                session.PushToast(tresMsg);
+            }
+
+            return true;
+        }
+
+        private static string FormatMutationShort(FishMutationFlags m)
+        {
+            var parts = new List<string>();
+            if ((m & FishMutationFlags.Giant) != 0) parts.Add(LocalizationManager.Get("fishmut.Giant"));
+            if ((m & FishMutationFlags.Crystal) != 0) parts.Add(LocalizationManager.Get("fishmut.Crystal"));
+            if ((m & FishMutationFlags.Moonlit) != 0) parts.Add(LocalizationManager.Get("fishmut.Moonlit"));
+            if ((m & FishMutationFlags.Golden) != 0) parts.Add(LocalizationManager.Get("fishmut.Golden"));
+            return string.Join("+", parts);
         }
 
         // Preserved deterministic Milestone 1 API for existing tests

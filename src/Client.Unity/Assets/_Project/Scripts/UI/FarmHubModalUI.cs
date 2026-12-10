@@ -95,6 +95,7 @@ namespace AF.Client.UI
             if (kb.gKey.wasPressedThisFrame)
             {
                 if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return;
+                if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen) return;
                 if (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen) return;
                 Toggle();
             }

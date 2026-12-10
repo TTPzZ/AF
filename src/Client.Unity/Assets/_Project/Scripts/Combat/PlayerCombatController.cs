@@ -238,6 +238,7 @@ namespace AF.Client.Combat
         public void RefreshStatsFromSession(bool resetVitals)
         {
             var stats = GameSessionState.Instance.GetEffectiveCombatStats();
+            var fishBonuses = GameSessionState.Instance.GetEffectiveFishingCombatBonuses();
             CombatModel.ConfigureStats(
                 stats.MaxHp,
                 stats.MaxStamina,
@@ -245,7 +246,9 @@ namespace AF.Client.Combat
                 stats.DefenseBonus,
                 stats.AttackDamageMultiplier,
                 stats.StaminaRegenMultiplier,
-                resetVitals);
+                resetVitals,
+                fishBonuses.ParryWindowBonusSeconds,
+                fishBonuses.ChargedDamageMultiplier);
 
             var archetype = GameSessionState.Instance.GetActiveWeaponArchetype();
             CombatModel.SetWeaponArchetype(archetype);
@@ -395,6 +398,7 @@ namespace AF.Client.Combat
         {
             if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return true;
             if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return true;
+            if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen) return true;
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;

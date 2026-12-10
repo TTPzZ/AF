@@ -419,6 +419,60 @@ namespace AF.Shared.Localization
             Add("ui.dev_kit_farm_mutations", "Farm 2.0: Ép Đột Biến Full + Chín Cây", "Farm 2.0: Force Full Mutations & Ripen");
             Add("ui.dev_kit_farm_pouch", "Farm 2.0: +3 Túi Mù + Hạng 5 + Tool 3x3", "Farm 2.0: +3 Pouches + Rank 5 + 3x3 Tool");
             Add("ui.dev_toggle_weather", "Farm 2.0: Đổi Thời Tiết (Nắng ↔ Mưa)", "Farm 2.0: Toggle Weather (Sunny ↔ Rainy)");
+
+            // Milestone 7: Cozy Fishing 2.0 UI
+            Add("ui.fish_hub_btn", "Câu Cá [K]", "Fishing [K]");
+            Add("ui.fish_hub_title", "TRUNG TÂM CÂU CÁ & HỒ TRƯNG BÀY", "COZY FISHING & TROPHY AQUARIUM");
+            Add("ui.fish_tab_gear", "Cần & Mồi", "Rods & Bait");
+            Add("ui.fish_tab_almanac", "Bách Khoa & Kỷ Lục", "Almanac & Records");
+            Add("ui.fish_tab_rank", "Thăng Hạng Câu Cá", "Fishing Ranks");
+            Add("ui.fish_tab_aquarium", "Hồ Trưng Bày & Bán Cá", "Aquarium & Market");
+            Add("rod.Bamboo", "Cần Tre Tân Thủ", "Bamboo Rod");
+            Add("rod.IronRiver", "Cần Sắt Bờ Sông", "Iron River Rod");
+            Add("rod.MoonCrystal", "Cần Pha Lê Ánh Trăng", "Moon Crystal Rod");
+            Add("rod.EpicCoral", "Cần San Hô Sử Thi", "Epic Coral Rod");
+            Add("rod.SeaGodLegendary", "Cần Thần Biển Huyền Thoại", "Sea-God Legendary Rod");
+            Add("fishrank.1", "Hạng 1 • Câu Dạo", "Rank 1 • Pond Novice");
+            Add("fishrank.2", "Hạng 2 • Ngư Dân Sông", "Rank 2 • River Angler");
+            Add("fishrank.3", "Hạng 3 • Thợ Săn Cá Hiếm", "Rank 3 • Rare Hunter");
+            Add("fishrank.4", "Hạng 4 • Bậc Thầy Vực Sâu", "Rank 4 • Abyssal Master");
+            Add("fishrank.5", "Hạng 5 • Thần Câu Biển Cả", "Rank 5 • Sea-God Angler");
+            Add("rarity.Common", "Thường", "Common");
+            Add("rarity.Rare", "Hiếm", "Rare");
+            Add("rarity.Epic", "Sử Thi", "Epic");
+            Add("rarity.Legendary", "Huyền Thoại", "Legendary");
+            Add("fishmut.Giant", "Khổng Lồ", "Giant");
+            Add("fishmut.Crystal", "Pha Lê", "Crystal");
+            Add("fishmut.Moonlit", "Ánh Trăng", "Moonlit");
+            Add("fishmut.Golden", "Hoàng Kim", "Golden");
+            Add("zone.Shallow", "Nước Nông", "Shallows");
+            Add("zone.Deep", "Vùng Nước Sâu", "Deep Water");
+            Add("zone.Whirlpool", "Xoáy Nước Cá Hiếm", "Rare Whirlpool");
+            Add("ui.fishing_phase_cast", "BƯỚC 1: QUĂNG CẦN • Giữ/Nhấn [Space] hoặc nút Quăng Cần để chọn lực & vùng nước!", "STEP 1: CAST • Press [Space] or Cast to choose power & water zone!");
+            Add("ui.fishing_phase_wait", "BƯỚC 2: CHỜ CÁ CẮN... Để ý phao trên mặt hồ (đừng giật hụt)!", "STEP 2: WATCH BOBBER... Wait for the splash & bite signal!");
+            Add("ui.fishing_phase_bite", "! CÁ CẮN RỒI ! BẤM [Space] / [GIẬT CẦN] NGAY!", "! BITE ! PRESS [Space] / [HOOK] NOW!");
+            Add("ui.fishing_phase_reel", "BƯỚC 3: KÉO CO • Giữ [Space]/[Giữ Kéo] để đẩy thanh xanh bám theo cá!", "STEP 3: REEL IN • Hold [Space]/[Hold Reel] to keep green bar on fish!");
+            Add("ui.fishing_treasure", "Rương Kho Báu đang nổi! Rê thanh xanh lên rương để ăn thưởng!", "Treasure Chest surfaced! Hover green bar over chest to claim!");
+            Add("ui.fishing_cast_btn", "Quăng Cần [Space]", "Cast Rod [Space]");
+            Add("ui.fishing_hook_btn", "Giật Cần [Space]", "Hook Fish [Space]");
+            Add("ui.fishing_reel_btn", "Giữ Kéo Cá [Space / LMB]", "Hold to Reel [Space / LMB]");
+            Add("ui.fish_craft_rod", "Chế Tạo ({0}g)", "Craft ({0}g)");
+            Add("ui.fish_equip_rod", "Cầm Cần Này", "Equip Rod");
+            Add("ui.fish_rod_equipped", "Đang Cầm ✓", "Equipped ✓");
+            Add("ui.fish_equip_bait", "Gắn Mồi ({0})", "Attach Bait ({0})");
+            Add("ui.fish_unequip_bait", "Gỡ Mồi ✓", "Remove Bait ✓");
+            Add("ui.fish_almanac_claim", "Nhận Mốc #{0} (+{1}g)", "Claim Milestone #{0} (+{1}g)");
+            Add("ui.fish_almanac_done", "Đã Nhận ✓", "Claimed ✓");
+            Add("ui.fish_rank_header", "Hạng Câu Cá: {0}  •  Cần: {1}  •  Mồi: {2}", "Fishing Rank: {0}  •  Rod: {1}  •  Bait: {2}");
+            Add("ui.fish_rank_req", "Cần Câu Cá Lv.{0} ({1}) • Đã bắt {2}/{3} • Bách khoa {4}/{5} loài • Đột biến+Kỷ lục {6}/{7} • {8}/{9}g", "Needs Fishing Lv.{0} ({1}) • Caught {2}/{3} • Species {4}/{5} • Mut+Records {6}/{7} • {8}/{9}g");
+            Add("ui.aquarium_header", "Hồ Trưng Bày: {0}/6 con  •  Buff Tộc Chiến: +{1} HP, +{2}% Hồi Thể Lực  •  Thưởng chờ: +{3}g", "Aquarium: {0}/6 fish  •  Passive Buff: +{1} HP, +{2}% Stam Regen  •  Pending: +{3}g");
+            Add("ui.aquarium_collect_btn", "Nhận Vàng Hồ Cá (+{0}g)", "Collect Pond Gold (+{0}g)");
+            Add("ui.aquarium_put_btn", "Thả Vào Hồ", "Put in Pond");
+            Add("ui.aquarium_remove_btn", "Lấy Ra", "Remove");
+            Add("ui.fish_sell_btn", "Bán (+{0}g)", "Sell (+{0}g)");
+            Add("ui.dev_fish_starter", "Câu Cá 2.0: +Mồi & Vật Liệu Cần", "Fishing 2.0: +Baits & Rod Materials");
+            Add("ui.dev_fish_max", "Câu Cá 2.0: Hạng 5 + Cần Thần Biển + Cá ĐB", "Fishing 2.0: Rank 5 + Sea-God Rod + Mutated");
+            Add("ui.dev_fish_whirlpool", "Câu Cá 2.0: Gọi Xoáy Nước Cá Hiếm Ngay", "Fishing 2.0: Spawn Rare Whirlpool Now");
         }
 
         private static void RegisterItems()
@@ -458,6 +512,22 @@ namespace AF.Shared.Localization
             Add("item.fish_river", "Cá Hồi Sông", "River Trout");
             Add("item.fish_abyssal", "Lươn Vực Thẳm", "Abyssal Eel");
             Add("item.fish_golden_koi", "Cá Chép Vàng", "Golden Koi");
+            Add("item.fish_sun_perch", "Cá Rô Nắng", "Sunburst Perch");
+            Add("item.fish_mud_catfish", "Cá Trê Đêm", "Dusk Catfish");
+            Add("item.fish_silver_dace", "Cá Mương Bạc", "Silver Dace");
+            Add("item.fish_rain_carp", "Cá Chép Mưa", "Raindrop Carp");
+            Add("item.fish_jade_snapper", "Cá Hồng Ngọc", "Jade Snapper");
+            Add("item.fish_lantern_fish", "Cá Đèn Lồng Sâu", "Abyssal Lanternfish");
+            Add("item.fish_storm_marlin", "Cá Kiếm Bão Tố", "Storm Marlin");
+            Add("item.fish_moon_stingray", "Cá Đuối Ánh Trăng", "Moonlit Stingray");
+            Add("item.fish_crystal_arowana", "[Huyền Thoại] Cá Rồng Pha Lê", "[Legendary] Crystal Arowana");
+            Add("item.fish_phoenix_betta", "[Huyền Thoại] Cá Phượng Hoàng", "[Legendary] Phoenix Betta");
+            Add("item.fish_leviathan_king", "[Huyền Thoại] Hải Long Vương", "[Legendary] Abyssal Leviathan");
+
+            Add("item.bait_wheat_bran", "Mồi Cám Lúa Mì", "Wheat Bran Bait");
+            Add("item.bait_herb_worm", "Mồi Giun Thảo Mộc", "Herb Glowworm Bait");
+            Add("item.bait_crystal_dust", "Mồi Bột Pha Lê", "Crystal Shimmer Bait");
+            Add("item.bait_seagod_aura", "Mồi Hào Quang Thần Biển", "Sea-God Aura Bait");
 
             Add("item.ore_iron", "Quặng Sắt", "Iron Ore");
             Add("item.ore_coal", "Than Đá", "Coal");
@@ -475,6 +545,11 @@ namespace AF.Shared.Localization
             Add("item.food_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
             Add("item.food_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
             Add("item.food_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
+            Add("item.food_crystal_sashimi", "Sashimi Pha Lê (Hồi Thể Lực)", "Crystal Sashimi (+Stam Regen)");
+            Add("item.food_abyssal_parry_soup", "Súp Vực Thẳm (+Cửa Sổ Parry)", "Abyssal Reflex Broth (+Parry Window)");
+            Add("item.food_golden_ginger_koi", "Cá Chép Gừng (+ST Tụ Lực)", "Ginger Golden Koi (+Charged DMG)");
+            Add("item.food_storm_marlin_steak", "Bít Tết Cá Kiếm Bão (Công & Tụ Lực)", "Storm Marlin Steak (+ATK & Charge)");
+            Add("item.food_seagod_hotpot", "Lẩu Thần Biển (Buff Chiến Đấu Toàn Diện)", "Sea-God Hotpot (Full Combat Buff)");
 
             Add("item.equip_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("item.equip_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
@@ -492,6 +567,15 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
             Add("recipe.recipe_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
             Add("recipe.recipe_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
+            Add("recipe.recipe_crystal_sashimi", "Sashimi Pha Lê", "Crystal Sashimi");
+            Add("recipe.recipe_abyssal_parry_soup", "Súp Vực Thẳm (Parry)", "Abyssal Reflex Broth");
+            Add("recipe.recipe_golden_ginger_koi", "Cá Chép Vàng Hấp Gừng", "Ginger Golden Koi");
+            Add("recipe.recipe_storm_marlin_steak", "Bít Tết Cá Kiếm Bão", "Storm Marlin Steak");
+            Add("recipe.recipe_seagod_hotpot", "Lẩu Thần Biển", "Sea-God Hotpot");
+            Add("recipe.recipe_bait_wheat_bran", "Mồi Cám Lúa Mì (x5)", "Wheat Bran Bait (x5)");
+            Add("recipe.recipe_bait_herb_worm", "Mồi Giun Thảo Mộc (x5)", "Herb Glowworm Bait (x5)");
+            Add("recipe.recipe_bait_crystal_dust", "Mồi Bột Pha Lê (x5)", "Crystal Shimmer Bait (x5)");
+            Add("recipe.recipe_bait_seagod_aura", "Mồi Hào Quang Thần Biển (x5)", "Sea-God Aura Bait (x5)");
             Add("recipe.recipe_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("recipe.recipe_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
             Add("recipe.recipe_sentinel_greatsword", "Đại Kiếm Vệ Binh", "Sentinel Greatsword");
@@ -569,6 +653,7 @@ namespace AF.Shared.Localization
             Add("prompt.forge", "Mở Lò Rèn", "Use Forge");
             Add("prompt.chest", "Mở Rương Đồ", "Open Chest");
             Add("prompt.fishing", "Câu cá", "Fish");
+            Add("prompt.aquarium", "Xem Hồ Cá Trưng Bày [K]", "Open Trophy Aquarium [K]");
             Add("prompt.mining_hits", "Đập quặng ({0}/{1} nhịp)", "Mine Ore ({0}/{1} hits)");
             Add("prompt.mining_depleted", "Mỏ đang hồi phục ({0}s)", "Ore depleted ({0}s)");
             Add("prompt.terminal", "Mở Bảng Quản Lý RPG", "Open RPG Terminal");
@@ -655,6 +740,25 @@ namespace AF.Shared.Localization
             Add("status.WEATHER_CHANGED", "Thời tiết trang trại chuyển sang: {0}", "Homestead weather is now: {0}");
             Add("status.DEV_KIT_FARM_MUTATIONS", "[Admin] Đã ép full 4 lớp Đột Biến & làm chín toàn bộ cây đang trồng!", "[Admin] Applied all 4 stacked mutations & ripened all planted crops!");
             Add("status.DEV_KIT_FARM_POUCH", "[Admin] Đã cấp +3 Túi Mù Huyền Thoại, Hạng 5 & Nông Cụ 3x3!", "[Admin] Granted +3 Mystery Pouches, Rank 5 & 3x3 Master Tool!");
+
+            // Milestone 7: Fishing 2.0 Statuses
+            Add("status.FISHING_V2_CAUGHT", "Câu được {0} ({1}cm • {2}kg) (+{3} XP)!", "Caught {0} ({1}cm • {2}kg) (+{3} XP)!");
+            Add("status.FISHING_V2_RECORD", "KỶ LỤC MỚI! {0} ({1}cm • {2}kg) +{3}g thưởng!", "NEW RECORD! {0} ({1}cm • {2}kg) +{3}g bonus!");
+            Add("status.FISHING_V2_TREASURE", "Kéo trúng RƯƠNG KHO BÁU: +{0}g & {1}!", "TREASURE CHEST: +{0}g & {1}!");
+            Add("status.FISHING_ESCAPED", "Cá giật đứt dây mất rồi! Thử lại hoặc nâng cần câu nhé.", "The fish got away! Try again or upgrade your rod.");
+            Add("status.FISHING_MISSED_BITE", "Giật hụt nhịp! Chờ phao chìm rồi bấm [Space] ngay.", "Missed the bite! Press [Space] right when bobber plunges.");
+            Add("status.FISHING_ROD_CRAFTED", "Đã chế tạo & cầm {0}!", "Crafted & equipped {0}!");
+            Add("status.FISHING_ROD_EQUIPPED", "Đã cầm {0}.", "Equipped {0}.");
+            Add("status.FISHING_BAIT_EQUIPPED", "Đã gắn mồi: {0}.", "Attached bait: {0}.");
+            Add("status.FISHING_BAIT_REMOVED", "Đã gỡ mồi câu.", "Removed fishing bait.");
+            Add("status.FISHING_RANK_UP", "THĂNG HẠNG CÂU CÁ: {0}!", "FISHING PROMOTION: {0}!");
+            Add("status.FISH_ALMANAC_CLAIMED", "Đã nhận thưởng Mốc Bách Khoa Cá (+{0}g)!", "Claimed Fish Almanac Milestone (+{0}g)!");
+            Add("status.AQUARIUM_UPDATED", "Đã cập nhật Hồ Cá Trưng Bày!", "Updated Trophy Aquarium!");
+            Add("status.AQUARIUM_COLLECTED", "Thu hoạch +{0} Vàng từ Hồ Cá Trưng Bày!", "Collected +{0} Gold from Trophy Aquarium!");
+            Add("status.FISH_SOLD", "Đã bán cá {0} nhận +{1} Vàng!", "Sold {0} for +{1} Gold!");
+            Add("status.WHIRLPOOL_SPAWNED", "✨ Xoáy Nước Cá Hiếm vừa xuất hiện trên mặt hồ!", "✨ A Rare Fish Whirlpool appeared on the pond!");
+            Add("status.DEV_KIT_FISH_STARTER", "[Admin] Đã cấp 4 loại Mồi, Gỗ/Quặng & cá nền để chế Cần Câu!", "[Admin] Granted all 4 Baits, Wood/Ores & fish for Rod crafting!");
+            Add("status.DEV_KIT_FISH_MAX", "[Admin] Đã mở Hạng 5, Cần Thần Biển & 2 Cá Huyền Thoại Đột Biến!", "[Admin] Unlocked Rank 5, Sea-God Rod & 2 Mutated Legendaries!");
         }
 
         private static void RegisterErrors()
@@ -759,6 +863,18 @@ namespace AF.Shared.Localization
             Add("err.NO_MYSTERY_POUCH", "Bạn không có Túi Mù Hạt Giống Huyền Thoại nào.", "You have no Legendary Mystery Seed Pouch.");
             Add("err.MUTATED_CROP_NOT_FOUND", "Không tìm thấy nông sản đột biến cần bán.", "Mutated crop instance not found.");
             Add("err.RANK_CONDITIONS_NOT_MET", "Chưa hoàn thành đủ điều kiện thử thách để Thăng Hạng.", "Rank-up challenge requirements are not met yet.");
+
+            // Milestone 7: Fishing 2.0 Errors
+            Add("err.FISHING_RANK_REQUIRED", "Hạng Câu Cá chưa đủ để chế tạo cần này.", "Your Fishing Rank is too low for this rod.");
+            Add("err.ROD_ALREADY_OWNED", "Bạn đã sở hữu cần câu này rồi.", "You already own this fishing rod.");
+            Add("err.ROD_NOT_OWNED", "Bạn chưa sở hữu cần câu này.", "You do not own this fishing rod.");
+            Add("err.INVALID_BAIT", "Loại mồi câu không hợp lệ.", "Invalid fishing bait.");
+            Add("err.AQUARIUM_FULL", "Hồ Trưng Bày đã đầy (tối đa 6 con cá).", "Trophy Aquarium is full (max 6 fish).");
+            Add("err.NO_AQUARIUM_REWARD", "Chưa có Vàng tích lũy từ Hồ Trưng Bày (hãy thả cá & ngủ qua ngày).", "No Aquarium gold ready yet (display fish & sleep a day).");
+            Add("err.ALMANAC_MILESTONE_LOCKED", "Chưa đủ số loài cá để nhận mốc Bách Khoa này.", "Discover more fish species to unlock this Almanac milestone.");
+            Add("err.ALMANAC_MILESTONE_CLAIMED", "Bạn đã nhận mốc Bách Khoa Cá này rồi.", "Almanac milestone already claimed.");
+            Add("err.FISH_NOT_FOUND", "Không tìm thấy con cá này trong kho trưng bày.", "Caught fish instance not found.");
+            Add("err.INVALID_FISHING_ACTION", "Thông số quăng/kéo cần không hợp lệ.", "Invalid fishing cast or reel values.");
         }
     }
 }

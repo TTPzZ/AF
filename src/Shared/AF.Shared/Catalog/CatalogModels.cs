@@ -17,6 +17,8 @@ namespace AF.Shared.Catalog
         public int BuffMaxStaminaBonus { get; set; }
         public float BuffAttackDamageMultiplier { get; set; } = 1.0f;
         public float BuffStaminaRegenMultiplier { get; set; } = 1.0f;
+        public float BuffParryWindowBonusSeconds { get; set; }
+        public float BuffChargedDamageMultiplier { get; set; } = 1.0f;
         public int BuffDurationSeconds { get; set; }
         public int SellPrice { get; set; }
         public int BuyPrice { get; set; }
@@ -74,5 +76,50 @@ namespace AF.Shared.Catalog
         public string AccentColorHex { get; set; } = "#D9A441";
         public string HatMeshName { get; set; } = "Mesh_Hat_Straw";
         public string HatColorHex { get; set; } = "#E5C168";
+    }
+
+    public class FishSpeciesDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public FishRarity Rarity { get; set; } = FishRarity.Common;
+        public float MinLengthCm { get; set; } = 20f;
+        public float MaxLengthCm { get; set; } = 60f;
+        public float BaseWeightKg { get; set; } = 0.8f;
+        public int BaseSellPrice { get; set; } = 30;
+        public FishingRodTier RequiredRodTier { get; set; } = FishingRodTier.Bamboo;
+        public FishWeatherWindow WeatherWindow { get; set; } = FishWeatherWindow.Any;
+        public FishTimeWindow TimeWindow { get; set; } = FishTimeWindow.Any;
+        public FishingCastZone PreferredZone { get; set; } = FishingCastZone.Shallow;
+        public float AiSpeed { get; set; } = 0.55f;
+        public float AiErraticness { get; set; } = 0.25f;
+        public int BaseXp { get; set; } = 15;
+    }
+
+    public class FishingRodDefinition
+    {
+        public FishingRodTier Tier { get; set; } = FishingRodTier.Bamboo;
+        public string Id { get; set; } = string.Empty;
+        public int RequiredFishingRank { get; set; } = 1;
+        public int GoldCost { get; set; }
+        public List<RecipeIngredient> Ingredients { get; set; } = new List<RecipeIngredient>();
+        public float GreenBarWidth { get; set; } = 0.24f;
+        public float CatchFillSpeed { get; set; } = 0.26f;
+        public float LineDecayMultiplier { get; set; } = 1.0f;
+        public float RareBonus { get; set; }
+        public float MutationBonus { get; set; }
+        public float TreasureBonus { get; set; }
+    }
+
+    public class FishingBaitDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public int RequiredFishingRank { get; set; } = 1;
+        public int BuyPrice { get; set; }
+        public float BiteTimeMultiplier { get; set; } = 1.0f;
+        public float RareBonus { get; set; }
+        public float SizeBonus { get; set; }
+        public float MutationBonus { get; set; }
+        public float TreasureBonus { get; set; }
+        public float EpicLegendaryBonus { get; set; }
     }
 }

@@ -1,0 +1,65 @@
+# ==============================================================================
+# Unity 6 (src/Client.Unity)
+# ==============================================================================
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+[Aa]ssets/[Aa]ssetsStoreTools*
+src/Client.Unity/[Aa]ssets/[Aa]ssetsStoreTools*
+src/Client.Unity/*.csproj
+src/Client.Unity/*.sln
+src/Client.Unity/*.slnx
+src/Client.Unity/*.unityproj
+src/Client.Unity/*.booproj
+src/Client.Unity/*.svd
+src/Client.Unity/*.pidb
+src/Client.Unity/*.userprefs
+src/Client.Unity/.vs/
+src/Client.Unity/.vscode/
+Crashlytics/
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Keep the shared contract DLL and its Unity .meta file tracked
+!src/Client.Unity/Assets/_Project/Plugins/AF.Shared/*.dll
+!src/Client.Unity/Assets/_Project/Plugins/AF.Shared/*.dll.meta
+
+# ==============================================================================
+# .NET / C#
+# ==============================================================================
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# ==============================================================================
+# IDE / OS / Secrets
+# ==============================================================================
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.env
+.env.local
+.env.*.local

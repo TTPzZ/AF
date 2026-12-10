@@ -1,0 +1,29 @@
+{
+  "name": "AF.Client.Tests.PlayMode",
+  "rootNamespace": "AF.Client.Tests.PlayMode",
+  "references": [
+    "AF.Client",
+    "Unity.InputSystem",
+    "Unity.InputSystem.TestFramework",
+    "Unity.Netcode.Runtime",
+    "Unity.Networking.Transport"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "AF.Shared.dll",
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

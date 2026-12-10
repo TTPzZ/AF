@@ -1,0 +1,36 @@
+{
+    "name": "PlayerControls",
+    "maps": [
+        {
+            "name": "Gameplay",
+            "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0001",
+            "actions": [
+                { "name": "Move", "type": "Value", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0002", "expectedControlType": "Vector2", "processors": "", "interactions": "", "initialStateCheck": true },
+                { "name": "Aim", "type": "Value", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0003", "expectedControlType": "Vector2", "processors": "", "interactions": "", "initialStateCheck": true },
+                { "name": "Attack", "type": "Button", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0004", "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false },
+                { "name": "Parry", "type": "Button", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0005", "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false },
+                { "name": "Dodge", "type": "Button", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0006", "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false },
+                { "name": "Interact", "type": "Button", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0007", "expectedControlType": "Button", "processors": "", "interactions": "", "initialStateCheck": false }
+            ],
+            "bindings": [
+                { "name": "WASD", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0010", "path": "2DVector", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": true, "isPartOfComposite": false },
+                { "name": "up", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0011", "path": "<Keyboard>/w", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "down", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0012", "path": "<Keyboard>/s", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "left", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0013", "path": "<Keyboard>/a", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "right", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0014", "path": "<Keyboard>/d", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": false, "isPartOfComposite": true },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0015", "path": "<Gamepad>/leftStick", "interactions": "", "processors": "", "groups": "", "action": "Move", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0016", "path": "<Mouse>/position", "interactions": "", "processors": "", "groups": "", "action": "Aim", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0017", "path": "<Gamepad>/rightStick", "interactions": "", "processors": "", "groups": "", "action": "Aim", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0018", "path": "<Mouse>/leftButton", "interactions": "", "processors": "", "groups": "", "action": "Attack", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0019", "path": "<Gamepad>/buttonWest", "interactions": "", "processors": "", "groups": "", "action": "Attack", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0020", "path": "<Mouse>/rightButton", "interactions": "", "processors": "", "groups": "", "action": "Parry", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0021", "path": "<Gamepad>/leftShoulder", "interactions": "", "processors": "", "groups": "", "action": "Parry", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0022", "path": "<Keyboard>/space", "interactions": "", "processors": "", "groups": "", "action": "Dodge", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0023", "path": "<Gamepad>/buttonSouth", "interactions": "", "processors": "", "groups": "", "action": "Dodge", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0024", "path": "<Keyboard>/e", "interactions": "", "processors": "", "groups": "", "action": "Interact", "isComposite": false, "isPartOfComposite": false },
+                { "name": "", "id": "7c5178c6-1234-4a51-9b1c-8c1e9d1a0025", "path": "<Gamepad>/buttonNorth", "interactions": "", "processors": "", "groups": "", "action": "Interact", "isComposite": false, "isPartOfComposite": false }
+            ]
+        }
+    ],
+    "controlSchemes": []
+}

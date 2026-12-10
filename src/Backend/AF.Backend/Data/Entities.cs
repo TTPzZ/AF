@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using AF.Shared.Enums;
+
+namespace AF.Backend.Data
+{
+    public class PlayerEntity
+    {
+        public Guid Id { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string PasswordHash { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public long Gold { get; set; }
+        public string ActiveBuffJson { get; set; }
+
+        public List<PlayerProfessionEntity> Professions { get; set; } = new();
+        public List<InventoryStackEntity> InventoryStacks { get; set; } = new();
+        public List<EquipmentInstanceEntity> EquipmentInstances { get; set; } = new();
+        public HomesteadEntity Homestead { get; set; }
+    }
+
+    public class PlayerProfessionEntity
+    {
+        public Guid PlayerId { get; set; }
+        public ProfessionType ProfessionType { get; set; }
+        public int Xp { get; set; }
+        public int Level { get; set; }
+
+        public PlayerEntity Player { get; set; }
+    }
+
+    public class InventoryStackEntity
+    {
+        public Guid PlayerId { get; set; }
+        public string ItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+
+        public PlayerEntity Player { get; set; }
+    }
+
+    public class EquipmentInstanceEntity
+    {
+        public Guid Id { get; set; }
+        public Guid OwnerPlayerId { get; set; }
+        public string ItemId { get; set; } = string.Empty;
+        public QualityTier QualityTier { get; set; }
+        public int AttackBonus { get; set; }
+        public int DefenseBonus { get; set; }
+        public int Durability { get; set; }
+        public int MaxDurability { get; set; }
+        public bool IsEquipped { get; set; }
+        public Guid CrafterPlayerId { get; set; }
+        public string CrafterName { get; set; } = string.Empty;
+        public DateTime CraftedAtUtc { get; set; }
+
+        public PlayerEntity OwnerPlayer { get; set; }
+    }
+
+    public class LobbyEntity
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public Guid HostPlayerId { get; set; }
+        public string RelayJoinCode { get; set; } = string.Empty;
+        public string HostAddress { get; set; } = string.Empty;
+        public int Port { get; set; }
+        public int MaxPlayers { get; set; }
+        public LobbyStatus Status { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+
+        public List<LobbyMemberEntity> Members { get; set; } = new();
+    }
+
+    public class LobbyMemberEntity
+    {
+        public Guid LobbyId { get; set; }
+        public Guid PlayerId { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public DateTime JoinedAtUtc { get; set; }
+
+        public LobbyEntity Lobby { get; set; }
+    }
+
+    public class HomesteadEntity
+    {
+        public Guid OwnerPlayerId { get; set; }
+        public bool AllowVisitorSteal { get; set; }
+        public int StealQuotaPerVisitor { get; set; } = 2;
+        public int StealCooldownSeconds { get; set; } = 300;
+        public DateTime UpdatedAtUtc { get; set; }
+
+        public PlayerEntity OwnerPlayer { get; set; }
+        public List<HomesteadPlotEntity> Plots { get; set; } = new();
+    }
+
+    public class HomesteadPlotEntity
+    {
+        public Guid Id { get; set; }
+        public Guid OwnerPlayerId { get; set; }
+        public int PlotIndex { get; set; }
+        public string CropId { get; set; }
+        public DateTime? PlantedAtUtc { get; set; }
+        public int GrowthSeconds { get; set; }
+        public bool IsWatered { get; set; }
+        public int StealCount { get; set; }
+
+        public HomesteadEntity Homestead { get; set; }
+    }
+
+    public class HomesteadStealLogEntity
+    {
+        public Guid Id { get; set; }
+        public Guid OwnerPlayerId { get; set; }
+        public Guid VisitorPlayerId { get; set; }
+        public int PlotIndex { get; set; }
+        public string ItemId { get; set; } = string.Empty;
+        public DateTime StolenAtUtc { get; set; }
+    }
+
+    public class TradeSessionEntity
+    {
+        public Guid Id { get; set; }
+        public Guid PlayerAId { get; set; }
+        public Guid PlayerBId { get; set; }
+        public TradeStatus Status { get; set; }
+        public long PlayerAGold { get; set; }
+        public long PlayerBGold { get; set; }
+        public string PlayerAOfferJson { get; set; } = "{}";
+        public string PlayerBOfferJson { get; set; } = "{}";
+        public bool PlayerALocked { get; set; }
+        public bool PlayerBLocked { get; set; }
+        public bool PlayerAConfirmed { get; set; }
+        public bool PlayerBConfirmed { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+        public DateTime? CompletedAtUtc { get; set; }
+    }
+
+    public class EscrowContractEntity
+    {
+        public Guid Id { get; set; }
+        public Guid ClientPlayerId { get; set; }
+        public Guid? BlacksmithPlayerId { get; set; }
+        public string RecipeId { get; set; } = string.Empty;
+        public long GoldFee { get; set; }
+        public string LockedMaterialsJson { get; set; } = "[]";
+        public EscrowStatus Status { get; set; }
+        public Guid? ResultEquipmentInstanceId { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+        public DateTime? AcceptedAtUtc { get; set; }
+        public DateTime? CompletedAtUtc { get; set; }
+    }
+}

@@ -1,0 +1,16 @@
+.git/
+.github/
+docs/
+tests/
+src/Client.Unity/
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example
+*.user
+*.suo

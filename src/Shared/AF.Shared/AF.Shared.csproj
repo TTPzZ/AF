@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>AF.Shared</AssemblyName>
+    <RootNamespace>AF.Shared</RootNamespace>
+  </PropertyGroup>
+
+  <Target Name="CopySharedDllToUnity" AfterTargets="Build">
+    <PropertyGroup>
+      <UnityPluginsDir>$(MSBuildThisFileDirectory)..\..\Client.Unity\Assets\_Project\Plugins\AF.Shared</UnityPluginsDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(UnityPluginsDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(UnityPluginsDir)\AF.Shared.dll" OverwriteReadOnlyFiles="true" />
+  </Target>
+</Project>

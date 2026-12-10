@@ -1,0 +1,465 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AF.Backend.Data;
+using AF.Shared.Catalog;
+using AF.Shared.Dtos;
+using AF.Shared.Enums;
+using AF.Shared.Math;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace AF.Backend.Services
+{
+    public class AuthAndPlayerService
+    {
+        private readonly AFDbContext _db;
+        private readonly IPasswordHasher<PlayerEntity> _passwordHasher;
+        private readonly JwtTokenService _jwt;
+        private readonly TimeProvider _timeProvider;
+
+        public AuthAndPlayerService(
+            AFDbContext db,
+            IPasswordHasher<PlayerEntity> passwordHasher,
+            JwtTokenService jwt,
+            TimeProvider timeProvider)
+        {
+            _db = db;
+            _passwordHasher = passwordHasher;
+            _jwt = jwt;
+            _timeProvider = timeProvider;
+        }
+
+        public async Task<ServiceResult<AuthResponseDto>> RegisterAsync(AuthRegisterRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_REGISTRATION", "Username and password are required.");
+            }
+
+            var username = req.Username.Trim();
+            if (username.Length < 3 || username.Length > 64)
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_REGISTRATION", "Username must be between 3 and 64 characters.");
+            }
+
+            var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
+            if (displayName.Length > 64)
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_REGISTRATION", "DisplayName must not exceed 64 characters.");
+            }
+
+            if (await _db.Players.AnyAsync(p => p.Username == username, ct))
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status409Conflict, "USERNAME_TAKEN", "Username already exists.");
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+            var player = new PlayerEntity
+            {
+                Id = Guid.NewGuid(),
+                Username = username,
+                DisplayName = displayName,
+                Gold = 200,
+                ActiveBuffJson = null
+            };
+            player.PasswordHash = _passwordHasher.HashPassword(player, req.Password);
+
+            foreach (ProfessionType prof in Enum.GetValues(typeof(ProfessionType)))
+            {
+                player.Professions.Add(new PlayerProfessionEntity
+                {
+                    PlayerId = player.Id,
+                    ProfessionType = prof,
+                    Xp = 0,
+                    Level = 1
+                });
+            }
+
+            player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_wheat", Quantity = 5 });
+            player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_herb", Quantity = 3 });
+            player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_fiber", Quantity = 3 });
+
+            var homestead = new HomesteadEntity
+            {
+                OwnerPlayerId = player.Id,
+                AllowVisitorSteal = false,
+                StealQuotaPerVisitor = 2,
+                StealCooldownSeconds = 300,
+                UpdatedAtUtc = DateTimeUtcHelper.EnsureUtc(now)
+            };
+
+            for (int i = 0; i < 6; i++)
+            {
+                homestead.Plots.Add(new HomesteadPlotEntity
+                {
+                    Id = Guid.NewGuid(),
+                    OwnerPlayerId = player.Id,
+                    PlotIndex = i,
+                    CropId = null,
+                    PlantedAtUtc = null,
+                    GrowthSeconds = 0,
+                    IsWatered = false,
+                    StealCount = 0
+                });
+            }
+
+            player.Homestead = homestead;
+            _db.Players.Add(player);
+
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status409Conflict, "USERNAME_TAKEN", "Username already exists.");
+            }
+
+            var (token, expiresAtUtc) = _jwt.GenerateToken(player);
+            return ServiceResult<AuthResponseDto>.Created(new AuthResponseDto
+            {
+                Token = token,
+                ExpiresAtUtc = expiresAtUtc,
+                Player = MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<AuthResponseDto>> LoginAsync(AuthLoginRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status401Unauthorized, "INVALID_LOGIN", "Invalid username or password.");
+            }
+
+            var username = req.Username.Trim();
+            var player = await LoadFullPlayerAsync(p => p.Username == username, ct);
+            if (player == null)
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status401Unauthorized, "INVALID_LOGIN", "Invalid username or password.");
+            }
+
+            var verify = _passwordHasher.VerifyHashedPassword(player, player.PasswordHash, req.Password);
+            if (verify == PasswordVerificationResult.Failed)
+            {
+                return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status401Unauthorized, "INVALID_LOGIN", "Invalid username or password.");
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var (token, expiresAtUtc) = _jwt.GenerateToken(player);
+            return ServiceResult<AuthResponseDto>.Ok(new AuthResponseDto
+            {
+                Token = token,
+                ExpiresAtUtc = expiresAtUtc,
+                Player = MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<PlayerProfileDto>> GetProfileAsync(Guid playerId, CancellationToken ct)
+        {
+            var player = await LoadFullPlayerAsync(p => p.Id == playerId, ct);
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+        }
+
+        public async Task<ServiceResult<PlayerProfileDto>> GatherAsync(Guid playerId, GatherRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.ItemId) || !GameCatalog.Items.TryGetValue(req.ItemId, out _))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_GATHER", "Valid itemId is required.");
+            }
+
+            if (req.Quantity <= 0 || req.Quantity > 10_000)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_QUANTITY", "Quantity must be between 1 and 10000.");
+            }
+
+            if (!Enum.IsDefined(typeof(ProfessionType), req.Profession))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_PROFESSION", "Invalid profession.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            if (!DbInventoryHelper.CanAddItem(player.InventoryStacks, req.ItemId, req.Quantity))
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "INVENTORY_OVERFLOW", "Inventory stack quantity would exceed maximum limit.");
+            }
+
+            DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, req.ItemId, req.Quantity);
+
+            var prof = player.Professions.FirstOrDefault(p => p.ProfessionType == req.Profession);
+            if (prof == null)
+            {
+                prof = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = req.Profession, Xp = 0, Level = 1 };
+                player.Professions.Add(prof);
+                _db.PlayerProfessions.Add(prof);
+            }
+
+            long xpGain = Math.Min(int.MaxValue, 15L * req.Quantity);
+            DbInventoryHelper.AddProfessionXp(prof, xpGain);
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+        }
+
+        public async Task<ServiceResult<CookResponseDto>> CookAsync(Guid playerId, CookRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.RecipeId) || !GameCatalog.Recipes.TryGetValue(req.RecipeId, out var recipe) || recipe.Profession != ProfessionType.CookingAlchemy)
+            {
+                return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_RECIPE", "Valid CookingAlchemy recipeId is required.");
+            }
+
+            if (!GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outputItem))
+            {
+                return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_ITEM", "Recipe output item not found.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+
+            foreach (var ing in recipe.Ingredients)
+            {
+                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, ing.ItemId, ing.Quantity))
+                {
+                    return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {ing.ItemId} to cook {recipe.Name}.");
+                }
+            }
+
+            var prof = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.CookingAlchemy);
+            if (prof == null)
+            {
+                prof = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.CookingAlchemy, Xp = 0, Level = 1 };
+                player.Professions.Add(prof);
+                _db.PlayerProfessions.Add(prof);
+            }
+
+            DbInventoryHelper.AddProfessionXp(prof, recipe.XpReward);
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var buff = new ActiveBuffDto
+            {
+                SourceItemId = outputItem.Id,
+                MaxHpBonus = outputItem.BuffMaxHpBonus,
+                MaxStaminaBonus = outputItem.BuffMaxStaminaBonus,
+                AttackDamageMultiplier = outputItem.BuffAttackDamageMultiplier,
+                StaminaRegenMultiplier = outputItem.BuffStaminaRegenMultiplier,
+                ExpiresAtUtc = DateTimeUtcHelper.EnsureUtc(now.AddSeconds(outputItem.BuffDurationSeconds))
+            };
+
+            player.ActiveBuffJson = JsonSerializer.Serialize(buff, BackendJsonOptions.Default);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<CookResponseDto>.Ok(new CookResponseDto
+            {
+                ActiveBuff = buff,
+                Professions = MapProfessions(player.Professions),
+                Inventory = MapInventory(player.InventoryStacks)
+            });
+        }
+
+        public async Task<ServiceResult<PlayerProfileDto>> EquipAsync(Guid playerId, Guid equipmentInstanceId, CancellationToken ct)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            var targetEq = await _db.EquipmentInstances.FirstOrDefaultAsync(e => e.Id == equipmentInstanceId, ct);
+            if (targetEq == null)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "EQUIPMENT_NOT_FOUND", "Equipment instance not found.");
+            }
+
+            if (targetEq.OwnerPlayerId != playerId)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status403Forbidden, "NOT_EQUIPMENT_OWNER", "You do not own this equipment.");
+            }
+
+            if (!GameCatalog.Items.TryGetValue(targetEq.ItemId, out var targetDef) || targetDef.Slot == EquipmentSlot.None)
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "NOT_EQUIPPABLE", "Item cannot be equipped.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            foreach (var eq in player.EquipmentInstances)
+            {
+                if (eq.Id == targetEq.Id)
+                {
+                    eq.IsEquipped = true;
+                }
+                else if (eq.IsEquipped && GameCatalog.Items.TryGetValue(eq.ItemId, out var def) && def.Slot == targetDef.Slot)
+                {
+                    eq.IsEquipped = false;
+                }
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+        }
+
+        public async Task<ServiceResult<DeathPenaltyResponseDto>> ApplyDeathPenaltyAsync(Guid playerId, CancellationToken ct)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<DeathPenaltyResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            bool buffCleared = !string.IsNullOrEmpty(player.ActiveBuffJson);
+            player.ActiveBuffJson = null;
+
+            foreach (var eq in player.EquipmentInstances.Where(e => e.IsEquipped))
+            {
+                eq.Durability = Math.Max(0, eq.Durability - CombatMath.SoftcoreDurabilityLoss);
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<DeathPenaltyResponseDto>.Ok(new DeathPenaltyResponseDto
+            {
+                Profile = MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime),
+                DurabilityLossApplied = CombatMath.SoftcoreDurabilityLoss,
+                BuffCleared = buffCleared
+            });
+        }
+
+        private async Task<PlayerEntity> LoadFullPlayerAsync(System.Linq.Expressions.Expression<Func<PlayerEntity, bool>> predicate, CancellationToken ct)
+        {
+            return await _db.Players
+                .Include(p => p.Professions)
+                .Include(p => p.InventoryStacks)
+                .Include(p => p.EquipmentInstances)
+                .FirstOrDefaultAsync(predicate, ct);
+        }
+
+        public static PlayerProfileDto MapProfile(PlayerEntity player, DateTime utcNow)
+        {
+            ActiveBuffDto activeBuff = null;
+            if (!string.IsNullOrWhiteSpace(player.ActiveBuffJson))
+            {
+                try
+                {
+                    var parsed = JsonSerializer.Deserialize<ActiveBuffDto>(player.ActiveBuffJson, BackendJsonOptions.Default);
+                    if (parsed != null)
+                    {
+                        parsed.ExpiresAtUtc = DateTimeUtcHelper.EnsureUtc(parsed.ExpiresAtUtc);
+                        if (parsed.ExpiresAtUtc > utcNow)
+                        {
+                            activeBuff = parsed;
+                        }
+                    }
+                }
+                catch
+                {
+                    activeBuff = null;
+                }
+            }
+
+            return new PlayerProfileDto
+            {
+                Id = player.Id,
+                Username = player.Username,
+                DisplayName = player.DisplayName,
+                Gold = player.Gold,
+                ActiveBuff = activeBuff,
+                Professions = MapProfessions(player.Professions),
+                Inventory = MapInventory(player.InventoryStacks),
+                Equipment = player.EquipmentInstances
+                    .OrderBy(e => e.CraftedAtUtc)
+                    .Select(MapEquipment)
+                    .ToList()
+            };
+        }
+
+        public static List<ProfessionProgressDto> MapProfessions(IEnumerable<PlayerProfessionEntity> professions)
+        {
+            return professions
+                .OrderBy(p => (int)p.ProfessionType)
+                .Select(p => new ProfessionProgressDto
+                {
+                    Profession = p.ProfessionType,
+                    Xp = p.Xp,
+                    Level = p.Level,
+                    ProgressToNextLevel = ProfessionMath.GetLevelProgress(p.Xp)
+                })
+                .ToList();
+        }
+
+        public static List<InventoryStackDto> MapInventory(IEnumerable<InventoryStackEntity> stacks)
+        {
+            return stacks
+                .Where(s => s.Quantity > 0)
+                .OrderBy(s => s.ItemId)
+                .Select(s => new InventoryStackDto
+                {
+                    ItemId = s.ItemId,
+                    Quantity = s.Quantity
+                })
+                .ToList();
+        }
+
+        public static EquipmentInstanceDto MapEquipment(EquipmentInstanceEntity e)
+        {
+            return new EquipmentInstanceDto
+            {
+                Id = e.Id,
+                ItemId = e.ItemId,
+                QualityTier = e.QualityTier,
+                AttackBonus = e.AttackBonus,
+                DefenseBonus = e.DefenseBonus,
+                Durability = e.Durability,
+                MaxDurability = e.MaxDurability,
+                IsEquipped = e.IsEquipped,
+                CrafterPlayerId = e.CrafterPlayerId,
+                CrafterName = e.CrafterName,
+                CraftedAtUtc = DateTimeUtcHelper.EnsureUtc(e.CraftedAtUtc)
+            };
+        }
+    }
+}

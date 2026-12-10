@@ -1,0 +1,120 @@
+name: AF Monorepo CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  backend-and-shared:
+    name: Build & Test (.NET 9 + Postgres + Redis)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: af_user
+          POSTGRES_PASSWORD: af_pass
+          POSTGRES_DB: af_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U af_user -d af_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9.0
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore solution
+        run: dotnet restore AF.sln
+
+      - name: Build solution (Release)
+        run: dotnet build AF.sln -c Release --no-restore
+
+      - name: Run automated tests
+        env:
+          AF_TEST_POSTGRES: Host=localhost;Port=5432;Database=af_test;Username=af_user;Password=af_pass
+          AF_TEST_REDIS: localhost:6379,allowAdmin=true
+        run: dotnet test AF.sln -c Release --no-build --verbosity normal
+
+  docker-build:
+    name: Validate Backend Docker Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Backend Docker image
+        run: docker build -f devops/Dockerfile -t af-backend:ci .
+
+  unity-checks:
+    name: Unity 6 Structure & Test Runner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Unity 6 project structure & AF.Shared.dll sync
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_files=(
+            "src/Client.Unity/Packages/manifest.json"
+            "src/Client.Unity/ProjectSettings/ProjectVersion.txt"
+            "src/Client.Unity/Assets/_Project/Plugins/AF.Shared/AF.Shared.dll"
+            "src/Client.Unity/Assets/_Project/Plugins/AF.Shared/AF.Shared.dll.meta"
+            "src/Client.Unity/Assets/_Project/Scripts/AF.Client.asmdef"
+            "src/Client.Unity/Assets/_Project/Editor/AF.Client.Editor.asmdef"
+            "src/Client.Unity/Assets/_Project/Tests/EditMode/AF.Client.Tests.EditMode.asmdef"
+            "src/Client.Unity/Assets/_Project/Tests/PlayMode/AF.Client.Tests.PlayMode.asmdef"
+          )
+
+          for f in "${required_files[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: Missing required Unity file: $f"
+              exit 1
+            fi
+          done
+
+          grep -q "6000.0.41f1" src/Client.Unity/ProjectSettings/ProjectVersion.txt
+          jq empty src/Client.Unity/Packages/manifest.json
+
+          echo "Unity project structure validated."
+
+      - name: Run Unity EditMode & PlayMode tests (when UNITY_LICENSE is configured)
+        if: ${{ secrets.UNITY_LICENSE != '' }}
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          unityVersion: 6000.0.41f1
+          projectPath: src/Client.Unity
+          testMode: all
+          artifactsPath: artifacts/unity-tests

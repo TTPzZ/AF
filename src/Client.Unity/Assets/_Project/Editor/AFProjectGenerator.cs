@@ -959,7 +959,7 @@ namespace AF.Client.Editor
             so.FindProperty("lootBagPrefab").objectReferenceValue = lootBagPrefab;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            // Boss Instance (520 HP 2-Phase Arena encounter)
+            // Boss Instance (950 HP Standard Hardcore 2-Phase Arena encounter)
             var boss = (GameObject)PrefabUtility.InstantiatePrefab(bossPrefab);
             boss.name = "ArenaSentinelBoss";
             boss.transform.position = new Vector3(0f, 1.2f, 8.5f);
@@ -967,9 +967,25 @@ namespace AF.Client.Editor
             if (bossAi != null)
             {
                 var bossSo = new SerializedObject(bossAi);
-                bossSo.FindProperty("bossMaxHp").floatValue = 520f;
+                bossSo.FindProperty("bossMaxHp").floatValue = 950f;
                 bossSo.ApplyModifiedPropertiesWithoutUndo();
             }
+
+            // Challenge Altar (Replay Boss / Toggle Hardcore <-> Nightmare + Refill Flasks)
+            var altar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            altar.name = "BossChallengeAltar";
+            altar.tag = "Interactable";
+            altar.transform.position = new Vector3(-5.2f, 0.65f, -12f);
+            altar.transform.localScale = new Vector3(1.1f, 1.3f, 1.1f);
+            altar.GetComponent<Renderer>().sharedMaterial = matPortal;
+            var altarOrb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            altarOrb.name = "AltarCrystal";
+            altarOrb.transform.SetParent(altar.transform, false);
+            altarOrb.transform.localPosition = new Vector3(0f, 0.95f, 0f);
+            altarOrb.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+            altarOrb.GetComponent<Renderer>().sharedMaterial = matOreMythril;
+            UnityEngine.Object.DestroyImmediate(altarOrb.GetComponent<Collider>());
+            altar.AddComponent<BossChallengeAltarInteractable>();
 
             // Mining Ore Nodes spaced cleanly along wide arena flanks
             CreateMiningNode("MiningNode_Iron", new Vector3(-16f, 0f, -2f), "ore_iron", meshes["Mesh_OreNode"], matOreIron);

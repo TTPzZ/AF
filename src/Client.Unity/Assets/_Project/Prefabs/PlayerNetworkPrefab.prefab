@@ -128,7 +128,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 7.4
-  moveAccel: 65
+  moveAccel: 95
   moveDecel: 75
   dashStartSpeed: 21
   dashEndSpeed: 7.5

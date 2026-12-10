@@ -633,11 +633,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   bossMaxHp: 250
-  aggroRange: 16
-  attackRadius: 4.5
+  aggroRange: 20
+  attackRadius: 4.6
   slamRadius: 5.4
-  moveSpeed: 3.5
-  chargeDashSpeed: 16.5
+  moveSpeed: 4.6
+  chargeDashSpeed: 17.5
+  meleeLungeSpeed: 11.5
   telegraphRingTransform: {fileID: 0}
   NetworkPhase:
     m_InternalValue: 0
@@ -650,6 +651,8 @@ MonoBehaviour:
   NetworkIsPhaseTwo:
     m_InternalValue: 0
   NetworkPhaseProgress:
+    m_InternalValue: 0
+  NetworkIsDelayedFinisher:
     m_InternalValue: 0
 --- !u!1 &8307859977279309444
 GameObject:

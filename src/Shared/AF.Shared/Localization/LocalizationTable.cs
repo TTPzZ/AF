@@ -224,6 +224,9 @@ namespace AF.Shared.Localization
             Add("ui.dev_kit_masterwork", "Gói Masterwork (Hành Boss)", "Masterwork Endgame Kit");
             Add("ui.dev_kit_sl1", "Reset Cấp 1 (SL1)", "Reset Level 1 (SL1)");
             Add("ui.dev_refill_vitals", "Hồi Đầy Máu & Bình [F]", "Refill HP & Flasks [F]");
+            Add("ui.dev_reset_boss", "Gọi lại Boss / Đổi Ác Mộng", "Reset Boss / Toggle Nightmare");
+            Add("ui.difficulty_hardcore", "Chuẩn Hardcore", "Standard Hardcore");
+            Add("ui.difficulty_nightmare", "Ác Mộng", "Nightmare");
             Add("ui.refresh", "Làm mới", "Refresh");
             Add("ui.create_lobby", "Tạo phòng", "Create Lobby");
             Add("ui.join_lobby", "Vào phòng", "Join");
@@ -298,6 +301,8 @@ namespace AF.Shared.Localization
             Add("archetype.HeavyGreatsword", "Đại kiếm", "Heavy Greatsword");
             Add("archetype.RangedBowStaff", "Tầm xa", "Ranged");
             Add("combat.parry", "PARRY!", "PARRY!");
+            Add("combat.deflect", "GẠT ĐÒN ({0}/{1})!", "DEFLECT ({0}/{1})!");
+            Add("combat.stance_broken", "PHÁ THẾ! CHOÁNG!", "STANCE BROKEN!");
             Add("combat.riposte", "PHẢN KÍCH! {0}", "RIPOSTE! {0}");
             Add("combat.charged", "TỤ LỰC! {0}", "CHARGED! {0}");
             Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
@@ -403,6 +408,7 @@ namespace AF.Shared.Localization
             Add("prompt.loot_bag", "Nhặt túi chiến lợi phẩm", "Recover Loot Bag");
             Add("prompt.portal_boss", "Vào Đấu Trường Boss", "Enter Boss Arena");
             Add("prompt.portal_homestead", "Trở về Căn Cứ", "Return to Homestead");
+            Add("prompt.boss_altar", "Trụ Khiêu Chiến: Triệu hồi / Đổi Độ Khó ({0})", "Challenge Altar: Reset / Switch Mode ({0})");
         }
 
         private static void RegisterStatuses()
@@ -413,6 +419,7 @@ namespace AF.Shared.Localization
             Add("status.DEFEATED_SOFTCORE", "Bạn đã gục ngã! Chiến lợi phẩm rơi tại chỗ, trang bị giảm độ bền.", "Defeated! Trip loot dropped in bag, gear durability reduced.");
             Add("status.BOSS_DEFEATED", "Đã hạ gục Vệ Binh Cổ Đại!", "Ancient Sentinel defeated!");
             Add("status.BOSS_PHASE2", "Vệ Binh Cổ Đại bước vào CUỒNG NỘ (Phase 2)!", "Ancient Sentinel enters ENRAGED Phase 2!");
+            Add("status.BOSS_RESET_DIFFICULTY", "Đã triệu hồi lại Vệ Binh Cổ Đại — {0} ({1} HP)!", "Summoned Ancient Sentinel — {0} ({1} HP)!");
             Add("status.WEAPON_SWAPPED", "Đã chuyển vũ khí: {0}", "Switched weapon: {0}");
             Add("status.FLASK_USED", "Đã uống Bình Máu (+{0} HP, còn {1} bình).", "Drank Healing Flask (+{0} HP, {1} left).");
             Add("status.FLASK_EMPTY", "Đã hết Bình Máu! Về Căn Cứ để hồi đầy.", "Out of Healing Flasks! Return to Homestead to refill.");

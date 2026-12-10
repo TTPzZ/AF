@@ -155,6 +155,7 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devKitMasterworkLabel;
         private TextMeshProUGUI _devKitSl1Label;
         private TextMeshProUGUI _devRefillVitalsLabel;
+        private TextMeshProUGUI _devResetBossLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -799,6 +800,9 @@ namespace AF.Client.UI
             var devRow2 = CreateHorizontalRow(devCard, "DevKitRow2", 38f);
             (_, _devKitSl1Label, _) = AFUiTheme.CreateButton(devRow2, "DevKitSl1Btn", "Reset SL1", AFUiTheme.ButtonDanger, () => _ = GrantDevKitAsync(DevTestKitType.ResetLevelOne), height: 36f);
             (_, _devRefillVitalsLabel, _) = AFUiTheme.CreateButton(devRow2, "DevRefillBtn", "Refill HP/Flask", AFUiTheme.ButtonDefault, RefillLocalVitals, height: 36f);
+
+            var devRow3 = CreateHorizontalRow(devCard, "DevKitRow3", 38f);
+            (_, _devResetBossLabel, _) = AFUiTheme.CreateButton(devRow3, "DevResetBossBtn", "Reset Boss / Nightmare", AFUiTheme.ButtonActive, ToggleArenaBossEncounter, height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -941,6 +945,7 @@ namespace AF.Client.UI
             if (_devKitMasterworkLabel != null) _devKitMasterworkLabel.text = LocalizationManager.Get("ui.dev_kit_masterwork");
             if (_devKitSl1Label != null) _devKitSl1Label.text = LocalizationManager.Get("ui.dev_kit_sl1");
             if (_devRefillVitalsLabel != null) _devRefillVitalsLabel.text = LocalizationManager.Get("ui.dev_refill_vitals");
+            if (_devResetBossLabel != null) _devResetBossLabel.text = LocalizationManager.Get("ui.dev_reset_boss");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1764,6 +1769,22 @@ namespace AF.Client.UI
             GameSessionState.Instance.SetStatus(msg);
             GameSessionState.Instance.PushToast(msg);
             AudioSettingsManager.PlayFlaskDrink();
+        }
+
+        private void ToggleArenaBossEncounter()
+        {
+            var boss = FindFirstObjectByType<BossTelegraphAI>();
+            if (boss != null)
+            {
+                bool nextNightmare = boss.Model != null && !boss.Model.IsNightmareMode;
+                boss.ResetEncounter(nextNightmare);
+                RefillLocalPlayerCombat();
+            }
+            else
+            {
+                GameSessionState.Instance.SetStatus(LocalizationManager.Get("ui.scene_boss"));
+                AudioSettingsManager.PlayClick();
+            }
         }
 
         private static void RefillLocalPlayerCombat()

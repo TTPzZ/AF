@@ -111,6 +111,21 @@ namespace AF.Client.Combat
                 var c = _hitBuffer[i];
                 if (c == null) continue;
 
+                // Arena pillars & boulders block both Boss & Player projectiles
+                string objName = c.gameObject.name;
+                if (!c.isTrigger && (objName.StartsWith("ArenaPillar", System.StringComparison.Ordinal) ||
+                                     objName.StartsWith("ArenaBoulder", System.StringComparison.Ordinal) ||
+                                     objName.StartsWith("Obstacle", System.StringComparison.Ordinal)))
+                {
+                    CombatFeedbackManager.SpawnImpactBurst(
+                        transform.position,
+                        _fromPlayer ? new Color(0.35f, 0.92f, 1f) : new Color(0.95f, 0.22f, 0.45f),
+                        0.65f,
+                        0.18f);
+                    Destroy(gameObject);
+                    return;
+                }
+
                 if (_fromPlayer)
                 {
                     var boss = c.GetComponentInParent<BossTelegraphAI>();

@@ -25,6 +25,7 @@ namespace AF.Client.Combat
         private float _phaseProgress;
         private bool _isPhaseTwo;
         private bool _reverseSweep;
+        private bool _isDelayedFinisher;
         private float _hitFlashTimer;
         private float _recoilTimer;
         private float _parryRecoilTimer;
@@ -84,7 +85,7 @@ namespace AF.Client.Combat
             }
         }
 
-        public void SetBossState(BossPhase phase, BossAttackKind kind, float phaseProgress, bool isPhaseTwo, bool reverseSweep = false)
+        public void SetBossState(BossPhase phase, BossAttackKind kind, float phaseProgress, bool isPhaseTwo, bool reverseSweep = false, bool isDelayedFinisher = false)
         {
             ResolveRig();
             _phase = phase;
@@ -92,6 +93,14 @@ namespace AF.Client.Combat
             _phaseProgress = Mathf.Clamp01(phaseProgress);
             _isPhaseTwo = isPhaseTwo;
             _reverseSweep = reverseSweep;
+            _isDelayedFinisher = isDelayedFinisher;
+        }
+
+        public void TriggerDeflectRecoil()
+        {
+            ResolveRig();
+            _hitFlashTimer = 0.08f;
+            _recoilTimer = 0.14f;
         }
 
         public void TriggerHitFlash()
@@ -162,12 +171,34 @@ namespace AF.Client.Combat
                     switch (_attackKind)
                     {
                         case BossAttackKind.MeleeCombo:
-                            // Draw sword high & wide back over right (or left) shoulder
-                            float dirSign = _reverseSweep ? -1f : 1f;
-                            torsoEuler = Vector3.Lerp(Vector3.zero, new Vector3(-12f, 52f * dirSign, 0f), ease);
-                            rightArmEuler = Vector3.Lerp(rightArmEuler, new Vector3(-118f, 38f * dirSign, -35f * dirSign), ease);
-                            leftArmEuler = Vector3.Lerp(leftArmEuler, new Vector3(-42f, -24f * dirSign, 20f), ease);
-                            weaponEuler = Vector3.Lerp(weaponEuler, new Vector3(18f, 0f, -18f * dirSign), ease);
+                            if (_isDelayedFinisher)
+                            {
+                                // Deceptive overhead hold with visible tension tremble before violent slam!
+                                float holdEase = Mathf.Clamp01(_phaseProgress / 0.35f);
+                                float tremble = _phaseProgress > 0.35f ? Mathf.Sin(Time.time * 48f) * 2.5f : 0f;
+                                hipsPos.y = Mathf.Lerp(0f, 0.22f, holdEase);
+                                torsoEuler = Vector3.Lerp(Vector3.zero, new Vector3(-22f, tremble, 0f), holdEase);
+                                rightArmEuler = Vector3.Lerp(rightArmEuler, new Vector3(-168f, tremble, -8f), holdEase);
+                                leftArmEuler = Vector3.Lerp(leftArmEuler, new Vector3(-148f, -tremble, 8f), holdEase);
+                                weaponEuler = Vector3.Lerp(weaponEuler, new Vector3(12f, 0f, 0f), holdEase);
+                            }
+                            else
+                            {
+                                float dirSign = _reverseSweep ? -1f : 1f;
+                                torsoEuler = Vector3.Lerp(Vector3.zero, new Vector3(-12f, 52f * dirSign, 0f), ease);
+                                rightArmEuler = Vector3.Lerp(rightArmEuler, new Vector3(-118f, 38f * dirSign, -35f * dirSign), ease);
+                                leftArmEuler = Vector3.Lerp(leftArmEuler, new Vector3(-42f, -24f * dirSign, 20f), ease);
+                                weaponEuler = Vector3.Lerp(weaponEuler, new Vector3(18f, 0f, -18f * dirSign), ease);
+                            }
+                            break;
+
+                        case BossAttackKind.LeapSlam:
+                            // Deep coiled crouch before launching high into the air
+                            hipsPos.y = Mathf.Lerp(0f, -0.45f, ease);
+                            torsoEuler = Vector3.Lerp(Vector3.zero, new Vector3(34f, 0f, 0f), ease);
+                            rightArmEuler = Vector3.Lerp(rightArmEuler, new Vector3(-135f, -12f, -18f), ease);
+                            leftArmEuler = Vector3.Lerp(leftArmEuler, new Vector3(-110f, 12f, 18f), ease);
+                            weaponEuler = Vector3.Lerp(weaponEuler, new Vector3(24f, 0f, 0f), ease);
                             break;
 
                         case BossAttackKind.ChargeDash:
@@ -205,10 +236,31 @@ namespace AF.Client.Combat
                     switch (_attackKind)
                     {
                         case BossAttackKind.MeleeCombo:
-                            float dirSign = _reverseSweep ? -1f : 1f;
-                            torsoEuler = Vector3.Lerp(new Vector3(-10f, 52f * dirSign, 0f), new Vector3(16f, -64f * dirSign, 0f), snap);
-                            rightArmEuler = Vector3.Lerp(new Vector3(-118f, 38f * dirSign, -30f * dirSign), new Vector3(28f, -65f * dirSign, 20f * dirSign), snap);
-                            weaponEuler = new Vector3(90f, 0f, 45f * dirSign);
+                            if (_isDelayedFinisher)
+                            {
+                                hipsPos.y = Mathf.Lerp(0.22f, -0.28f, snap);
+                                torsoEuler = Vector3.Lerp(new Vector3(-22f, 0f, 0f), new Vector3(36f, 0f, 0f), snap);
+                                rightArmEuler = Vector3.Lerp(new Vector3(-168f, 0f, 0f), new Vector3(26f, 0f, 0f), snap);
+                                weaponEuler = new Vector3(95f, 0f, 0f);
+                            }
+                            else
+                            {
+                                float dirSign = _reverseSweep ? -1f : 1f;
+                                torsoEuler = Vector3.Lerp(new Vector3(-10f, 52f * dirSign, 0f), new Vector3(16f, -64f * dirSign, 0f), snap);
+                                rightArmEuler = Vector3.Lerp(new Vector3(-118f, 38f * dirSign, -30f * dirSign), new Vector3(28f, -65f * dirSign, 20f * dirSign), snap);
+                                weaponEuler = new Vector3(90f, 0f, 45f * dirSign);
+                            }
+                            break;
+
+                        case BossAttackKind.LeapSlam:
+                            // High parabolic leap through the air ending in violent overhead slam
+                            float arc = Mathf.Sin(_phaseProgress * Mathf.PI);
+                            hipsPos.y = arc * 4.2f - (_phaseProgress > 0.85f ? 0.28f : 0f);
+                            float slamSnap = Mathf.Clamp01((_phaseProgress - 0.55f) / 0.45f);
+                            torsoEuler = Vector3.Lerp(new Vector3(-18f, 0f, 0f), new Vector3(38f, 0f, 0f), slamSnap);
+                            rightArmEuler = Vector3.Lerp(new Vector3(-168f, 0f, 0f), new Vector3(24f, 0f, 0f), slamSnap);
+                            leftArmEuler = Vector3.Lerp(new Vector3(-160f, 0f, 0f), new Vector3(16f, 0f, 0f), slamSnap);
+                            weaponEuler = Vector3.Lerp(new Vector3(12f, 0f, 0f), new Vector3(94f, 0f, 0f), slamSnap);
                             break;
 
                         case BossAttackKind.ChargeDash:

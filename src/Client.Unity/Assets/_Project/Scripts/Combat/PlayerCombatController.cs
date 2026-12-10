@@ -1013,23 +1013,44 @@ namespace AF.Client.Combat
             var res = CombatModel.ReceiveIncomingHit(rawDamage, out float taken, isParryable);
             if (res == HitResolution.Parried)
             {
+                BossParryOutcome parryOutcome = BossParryOutcome.Staggered;
                 if (!IsSpawned || IsServer)
                 {
-                    sourceBoss?.OnParriedByPlayer();
+                    if (sourceBoss != null)
+                    {
+                        parryOutcome = sourceBoss.OnParriedByPlayer();
+                    }
                 }
                 else if (IsOwner && sourceBoss != null && sourceBoss.IsSpawned)
                 {
                     RequestBossParryStaggerServerRpc(sourceBoss.NetworkObjectId);
                 }
 
-                GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.PARRIED"));
                 AudioSettingsManager.PlayParryClang();
-                CombatFeedbackManager.TriggerHitstop(0.08f);
-                CombatFeedbackManager.ShakeCamera(0.32f, 0.24f);
-                CombatFeedbackManager.PulseCameraZoom(2.1f, 0.22f);
                 CombatFeedbackManager.SpawnSparkBurst(transform.position + _facingDirection * 0.8f + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.88f, 0.24f), 16, 12f, 0.32f);
-                CombatFeedbackManager.SpawnShockwaveRing(transform.position + _facingDirection * 0.8f, new Color(1f, 0.85f, 0.2f), 2.4f, 0.25f);
-                CombatFeedbackManager.SpawnFloatingText(transform.position, LocalizationManager.Get("combat.parry"), AFUiTheme.TextGold, 26f);
+
+                if (parryOutcome == BossParryOutcome.Deflected && sourceBoss != null)
+                {
+                    string deflectMsg = LocalizationManager.Format(
+                        "combat.deflect",
+                        sourceBoss.Model.PhaseTwoParryProgress,
+                        sourceBoss.Model.PhaseTwoParryHitsRequired);
+                    GameSessionState.Instance.SetStatus(deflectMsg);
+                    CombatFeedbackManager.TriggerHitstop(0.055f);
+                    CombatFeedbackManager.ShakeCamera(0.22f, 0.18f);
+                    CombatFeedbackManager.SpawnFloatingText(transform.position, deflectMsg, AFUiTheme.TextWarning, 23f);
+                }
+                else
+                {
+                    bool phaseTwoBreak = sourceBoss != null && sourceBoss.Model.HasEnteredPhaseTwo;
+                    string label = LocalizationManager.Get(phaseTwoBreak ? "combat.stance_broken" : "combat.parry");
+                    GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.PARRIED"));
+                    CombatFeedbackManager.TriggerHitstop(0.085f);
+                    CombatFeedbackManager.ShakeCamera(0.34f, 0.25f);
+                    CombatFeedbackManager.PulseCameraZoom(2.1f, 0.22f);
+                    CombatFeedbackManager.SpawnShockwaveRing(transform.position + _facingDirection * 0.8f, new Color(1f, 0.85f, 0.2f), 2.4f, 0.25f);
+                    CombatFeedbackManager.SpawnFloatingText(transform.position, label, AFUiTheme.TextGold, 26f);
+                }
             }
             else if (res == HitResolution.Dodged)
             {

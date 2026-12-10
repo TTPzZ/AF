@@ -133,9 +133,9 @@ namespace AF.Shared.Math
     {
         public const float MaxHp = 100f;
         public const float MaxStamina = 100f;
-        public const float StaminaRegenPerSec = 22f;
-        public const float StaminaRegenDelaySec = 0.8f;
-        public const float DodgeStaminaCost = 25f;
+        public const float StaminaRegenPerSec = 30f;
+        public const float StaminaRegenDelaySec = 0.55f;
+        public const float DodgeStaminaCost = 15f;
         public const float DodgeIFrameDurationSec = 0.35f;
         public const float AttackStaminaCost = 18f;
         public const float ParryStaminaCost = 15f;
@@ -148,9 +148,9 @@ namespace AF.Shared.Math
         public const int MaxFlaskCharges = 3;
         public const float FlaskHealAmount = 55f;
         public const float FlaskDrinkDurationSec = 0.55f;
-        public const float RiposteDamageMultiplier = 2.2f;
-        public const float RiposteBossMaxHpPercent = 0.08f;
-        public const float ParryReflectBossMaxHpPercent = 0.06f;
+        public const float RiposteDamageMultiplier = 1.85f;
+        public const float RiposteBossMaxHpPercent = 0.085f;
+        public const float ParryReflectBossMaxHpPercent = 0.025f;
         public const float GreatswordChargeThresholdSec = 0.35f;
         public const float GreatswordChargeDamageMultiplier = 1.95f;
         public const float GreatswordChargeStaminaCost = 32f;
@@ -166,7 +166,7 @@ namespace AF.Shared.Math
                     {
                         Archetype = WeaponArchetype.HeavyGreatsword,
                         ComboMultipliers = new[] { 1.35f, 1.55f, 2.05f },
-                        ComboStaminaCosts = new[] { 24f, 26f, 30f },
+                        ComboStaminaCosts = new[] { 20f, 22f, 26f },
                         AttackLockSec = 0.20f,
                         AttackCooldownSec = 0.52f,
                         ComboResetSec = 1.0f,
@@ -181,7 +181,7 @@ namespace AF.Shared.Math
                     {
                         Archetype = WeaponArchetype.RangedBowStaff,
                         ComboMultipliers = new[] { 0.85f, 0.90f, 1.20f },
-                        ComboStaminaCosts = new[] { 14f, 14f, 18f },
+                        ComboStaminaCosts = new[] { 11f, 11f, 14f },
                         AttackLockSec = 0.08f,
                         AttackCooldownSec = 0.30f,
                         ComboResetSec = 0.70f,
@@ -196,7 +196,7 @@ namespace AF.Shared.Math
                     {
                         Archetype = WeaponArchetype.LightSword,
                         ComboMultipliers = new[] { 1.0f, 1.12f, 1.38f },
-                        ComboStaminaCosts = new[] { AttackStaminaCost, 15f, 20f },
+                        ComboStaminaCosts = new[] { AttackStaminaCost, 12f, 14f },
                         AttackLockSec = 0.11f,
                         AttackCooldownSec = 0.28f,
                         ComboResetSec = 0.75f,

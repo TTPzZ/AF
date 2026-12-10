@@ -18,7 +18,15 @@ namespace AF.Client.Combat
         MeleeCombo = 0,
         ChargeDash = 1,
         GroundSlamAoE = 2,
-        BulletBarrage = 3
+        BulletBarrage = 3,
+        LeapSlam = 4
+    }
+
+    public enum BossParryOutcome
+    {
+        None = 0,
+        Deflected = 1,
+        Staggered = 2
     }
 
     public class BossTickResult
@@ -42,12 +50,25 @@ namespace AF.Client.Combat
         public float RecoverDuration { get; set; } = 1.0f;
 
         public bool EnableAdvancedMoveset { get; set; } = false;
+        public bool IsNightmareMode { get; private set; }
         public BossAttackKind CurrentAttackKind { get; private set; } = BossAttackKind.MeleeCombo;
         public bool IsCurrentAttackParryable => CurrentAttackKind == BossAttackKind.MeleeCombo || CurrentAttackKind == BossAttackKind.ChargeDash;
+        public bool IsCurrentStrikeDelayedFinisher { get; private set; }
         public bool IsPhaseTwo => CurrentHp <= MaxHp * 0.5f && !IsDefeated;
         public bool HasEnteredPhaseTwo { get; private set; }
         public int RemainingComboHits { get; private set; }
-        public float SpeedMultiplier => (EnableAdvancedMoveset && HasEnteredPhaseTwo) ? 1.28f : 1.0f;
+        public int PhaseTwoParryHitsRequired { get; set; } = 2;
+        public int PhaseTwoParryProgress { get; private set; }
+
+        public float SpeedMultiplier
+        {
+            get
+            {
+                if (!EnableAdvancedMoveset) return 1.0f;
+                if (HasEnteredPhaseTwo) return IsNightmareMode ? 1.50f : 1.35f;
+                return IsNightmareMode ? 1.15f : 1.0f;
+            }
+        }
 
         public BossPhase Phase { get; private set; } = BossPhase.Idle;
         public float PhaseTimer { get; private set; }
@@ -69,17 +90,21 @@ namespace AF.Client.Combat
                     return AttackDamage;
                 }
 
-                float phaseMult = HasEnteredPhaseTwo ? 1.15f : 1.0f;
+                float phaseMult = HasEnteredPhaseTwo ? 1.18f : 1.0f;
+                float nmMult = IsNightmareMode ? 1.25f : 1.0f;
+                float mult = phaseMult * nmMult;
                 switch (CurrentAttackKind)
                 {
                     case BossAttackKind.ChargeDash:
-                        return 42f * phaseMult;
+                        return 42f * mult;
                     case BossAttackKind.GroundSlamAoE:
-                        return 48f * phaseMult;
+                        return 48f * mult;
                     case BossAttackKind.BulletBarrage:
-                        return 24f * phaseMult;
+                        return 24f * mult;
+                    case BossAttackKind.LeapSlam:
+                        return 52f * mult;
                     default:
-                        return 38f * phaseMult;
+                        return (IsCurrentStrikeDelayedFinisher ? 46f : 38f) * mult;
                 }
             }
         }
@@ -93,17 +118,27 @@ namespace AF.Client.Combat
             PhaseTimer = IdleDuration;
         }
 
+        public void ConfigureEncounter(float maxHp, bool nightmareMode)
+        {
+            MaxHp = Math.Max(1f, maxHp);
+            IsNightmareMode = nightmareMode;
+            EnableAdvancedMoveset = true;
+            ResetBoss();
+        }
+
         public void ResetBoss()
         {
             CurrentHp = MaxHp;
             Phase = BossPhase.Idle;
-            float idleDur = EnableAdvancedMoveset ? 0.95f : IdleDuration;
+            float idleDur = EnableAdvancedMoveset ? (HasEnteredPhaseTwo ? 0.30f : 0.95f) : IdleDuration;
             PhaseDuration = idleDur;
             PhaseTimer = idleDur;
             AttackStrikeFired = false;
             CurrentAttackKind = BossAttackKind.MeleeCombo;
+            IsCurrentStrikeDelayedFinisher = false;
             HasEnteredPhaseTwo = false;
             RemainingComboHits = 0;
+            PhaseTwoParryProgress = 0;
             _attackCycleCounter = 0;
             _pendingPhaseTwoNotify = false;
         }
@@ -146,12 +181,25 @@ namespace AF.Client.Combat
                 case BossPhase.Idle:
                     if (EnableAdvancedMoveset)
                     {
-                        bool canStart = hasTargetInRange || targetDistance <= 14.0f;
+                        bool canStart = hasTargetInRange || targetDistance <= 18.0f;
                         if (canStart)
                         {
                             CurrentAttackKind = ChooseNextAttackKind(targetDistance);
-                            RemainingComboHits = (CurrentAttackKind == BossAttackKind.MeleeCombo && HasEnteredPhaseTwo) ? 1 : 0;
-                            float teleDur = GetTelegraphDuration(CurrentAttackKind) / spd;
+                            IsCurrentStrikeDelayedFinisher = false;
+                            if (HasEnteredPhaseTwo && CurrentAttackKind == BossAttackKind.MeleeCombo)
+                            {
+                                RemainingComboHits = 2; // 3-hit chain ending in Delayed Heavy Slam
+                            }
+                            else if (HasEnteredPhaseTwo && CurrentAttackKind == BossAttackKind.ChargeDash)
+                            {
+                                RemainingComboHits = 1; // Double Charge Dash
+                            }
+                            else
+                            {
+                                RemainingComboHits = 0;
+                            }
+
+                            float teleDur = GetTelegraphDuration(CurrentAttackKind, HasEnteredPhaseTwo, isDelayedFinisher: false) / spd;
                             result.AttackKind = CurrentAttackKind;
                             SetPhase(BossPhase.Telegraph, teleDur, result);
                         }
@@ -187,21 +235,27 @@ namespace AF.Client.Combat
                     {
                         RemainingComboHits--;
                         AttackStrikeFired = false;
-                        // Rapid follow-up telegraph in Phase 2
-                        SetPhase(BossPhase.Telegraph, 0.48f / spd, result);
+                        IsCurrentStrikeDelayedFinisher = CurrentAttackKind == BossAttackKind.MeleeCombo && RemainingComboHits == 0;
+                        float chainTele = CurrentAttackKind == BossAttackKind.MeleeCombo
+                            ? (IsCurrentStrikeDelayedFinisher ? 0.95f : 0.42f)
+                            : 0.48f;
+                        SetPhase(BossPhase.Telegraph, chainTele / spd, result);
                         result.AttackKind = CurrentAttackKind;
                     }
                     else
                     {
-                        float recDur = (EnableAdvancedMoveset ? GetRecoverDuration(CurrentAttackKind) : RecoverDuration) / spd;
+                        IsCurrentStrikeDelayedFinisher = false;
+                        float recScale = HasEnteredPhaseTwo ? 0.58f : 1.0f;
+                        float recDur = (EnableAdvancedMoveset ? GetRecoverDuration(CurrentAttackKind) * recScale : RecoverDuration) / spd;
                         SetPhase(BossPhase.Recover, recDur, result);
                     }
                     break;
 
                 case BossPhase.Recover:
                 case BossPhase.Staggered:
-                    float idleDur = (EnableAdvancedMoveset ? 0.95f : IdleDuration) / spd;
-                    SetPhase(BossPhase.Idle, idleDur, result);
+                    IsCurrentStrikeDelayedFinisher = false;
+                    float idleDur = EnableAdvancedMoveset ? (HasEnteredPhaseTwo ? 0.30f : 0.95f) : IdleDuration;
+                    SetPhase(BossPhase.Idle, idleDur / spd, result);
                     break;
             }
 
@@ -211,13 +265,21 @@ namespace AF.Client.Combat
         private BossAttackKind ChooseNextAttackKind(float targetDistance)
         {
             int idx = _attackCycleCounter++;
+            if (HasEnteredPhaseTwo && targetDistance > 7.5f)
+            {
+                switch (idx % 3)
+                {
+                    case 0: return BossAttackKind.LeapSlam;
+                    case 1: return BossAttackKind.ChargeDash;
+                    default: return BossAttackKind.BulletBarrage;
+                }
+            }
+
             if (targetDistance > 5.2f)
             {
-                // Alternate between Gap-closer ChargeDash and Soul Knight BulletBarrage at range
                 return (idx % 2 == 0) ? BossAttackKind.ChargeDash : BossAttackKind.BulletBarrage;
             }
 
-            // Close-range cycle ensures all 4 signature moves appear cleanly
             switch (idx % 4)
             {
                 case 0: return BossAttackKind.MeleeCombo;
@@ -227,14 +289,17 @@ namespace AF.Client.Combat
             }
         }
 
-        private static float GetTelegraphDuration(BossAttackKind kind)
+        private static float GetTelegraphDuration(BossAttackKind kind, bool phaseTwo, bool isDelayedFinisher)
         {
             switch (kind)
             {
                 case BossAttackKind.ChargeDash: return 0.90f;
                 case BossAttackKind.GroundSlamAoE: return 1.15f;
                 case BossAttackKind.BulletBarrage: return 0.95f;
-                default: return 0.85f;
+                case BossAttackKind.LeapSlam: return 0.85f;
+                default:
+                    if (isDelayedFinisher) return 0.95f;
+                    return phaseTwo ? 0.62f : 0.85f;
             }
         }
 
@@ -245,6 +310,7 @@ namespace AF.Client.Combat
                 case BossAttackKind.ChargeDash: return 0.45f;
                 case BossAttackKind.GroundSlamAoE: return 0.40f;
                 case BossAttackKind.BulletBarrage: return 0.45f;
+                case BossAttackKind.LeapSlam: return 0.55f;
                 default: return 0.30f;
             }
         }
@@ -256,6 +322,7 @@ namespace AF.Client.Combat
                 case BossAttackKind.ChargeDash: return 0.95f;
                 case BossAttackKind.GroundSlamAoE: return 1.15f;
                 case BossAttackKind.BulletBarrage: return 0.90f;
+                case BossAttackKind.LeapSlam: return 0.90f;
                 default: return 0.80f;
             }
         }
@@ -263,7 +330,33 @@ namespace AF.Client.Combat
         public void ForceNextAttackKind(BossAttackKind kind)
         {
             CurrentAttackKind = kind;
-            RemainingComboHits = (kind == BossAttackKind.MeleeCombo && HasEnteredPhaseTwo) ? 1 : 0;
+            RemainingComboHits = (kind == BossAttackKind.MeleeCombo && HasEnteredPhaseTwo) ? 2 : (kind == BossAttackKind.ChargeDash && HasEnteredPhaseTwo ? 1 : 0);
+        }
+
+        public BossParryOutcome ApplyParryHit(float baseReflect = 18f)
+        {
+            if (IsDefeated) return BossParryOutcome.None;
+
+            if (!HasEnteredPhaseTwo || PhaseTwoParryHitsRequired <= 1)
+            {
+                ApplyParryStaggerWithSkillBonus(baseReflect);
+                return BossParryOutcome.Staggered;
+            }
+
+            bool breakStanceNow = CurrentAttackKind == BossAttackKind.ChargeDash
+                                  || IsCurrentStrikeDelayedFinisher
+                                  || (PhaseTwoParryProgress + 1) >= PhaseTwoParryHitsRequired;
+
+            if (breakStanceNow)
+            {
+                PhaseTwoParryProgress = 0;
+                ApplyParryStaggerWithSkillBonus(baseReflect);
+                return BossParryOutcome.Staggered;
+            }
+
+            PhaseTwoParryProgress++;
+            TakeDamage(baseReflect);
+            return BossParryOutcome.Deflected;
         }
 
         public void ApplyParryStagger(float reflectDamage = 20f)
@@ -274,13 +367,14 @@ namespace AF.Client.Combat
             PhaseTimer = CombatMath.ParryStaggerDurationSec;
             AttackStrikeFired = false;
             RemainingComboHits = 0;
+            IsCurrentStrikeDelayedFinisher = false;
             if (reflectDamage > 0f)
             {
                 TakeDamage(reflectDamage);
             }
         }
 
-        public void ApplyParryStaggerWithSkillBonus(float baseReflect = 25f)
+        public void ApplyParryStaggerWithSkillBonus(float baseReflect = 18f)
         {
             float bonus = baseReflect + MaxHp * CombatMath.ParryReflectBossMaxHpPercent;
             ApplyParryStagger(bonus);
@@ -299,6 +393,7 @@ namespace AF.Client.Combat
             if (EnableAdvancedMoveset && !HasEnteredPhaseTwo && CurrentHp > 0f && CurrentHp <= MaxHp * 0.5f)
             {
                 HasEnteredPhaseTwo = true;
+                _attackCycleCounter = 0;
                 _pendingPhaseTwoNotify = true;
             }
 

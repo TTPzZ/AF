@@ -627,9 +627,6 @@ namespace AF.Client.UI
                 BossPhase phase = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
                     ? (BossPhase)_cachedBoss.NetworkPhase.Value
                     : _cachedBoss.Model.Phase;
-                BossAttackKind atkKind = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
-                    ? (BossAttackKind)_cachedBoss.NetworkAttackKind.Value
-                    : _cachedBoss.Model.CurrentAttackKind;
                 bool isPhaseTwo = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
                     ? _cachedBoss.NetworkIsPhaseTwo.Value
                     : _cachedBoss.Model.HasEnteredPhaseTwo;
@@ -656,14 +653,9 @@ namespace AF.Client.UI
                             _bossPhaseBadge.text = LocalizationManager.Get("ui.boss_staggered");
                             _bossPhaseBadge.color = AFUiTheme.TextSuccess;
                         }
-                        else if (phase == BossPhase.Telegraph || phase == BossPhase.Attack)
-                        {
-                            bool parryable = atkKind == BossAttackKind.MeleeCombo || atkKind == BossAttackKind.ChargeDash;
-                            _bossPhaseBadge.text = LocalizationManager.Get(parryable ? "ui.boss_parryable" : "ui.boss_unparryable");
-                            _bossPhaseBadge.color = parryable ? AFUiTheme.TextWarning : AFUiTheme.TextDanger;
-                        }
                         else
                         {
+                            // Pure Dark Souls HUD: players read Boss weapon wind-up & glint instead of arcade HUD spoilers
                             _bossPhaseBadge.text = string.Empty;
                         }
                     }

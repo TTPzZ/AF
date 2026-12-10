@@ -13,9 +13,7 @@ namespace AF.Client.Combat
         [SerializeField] private float attackRadius = 4.5f;
         [SerializeField] private float slamRadius = 5.4f;
         [SerializeField] private float moveSpeed = 3.5f;
-        [SerializeField] private float chargeDashSpeed = 16f;
-        [SerializeField] private Renderer bodyRenderer;
-        [SerializeField] private Renderer telegraphRingRenderer;
+        [SerializeField] private float chargeDashSpeed = 16.5f;
         [SerializeField] private Transform telegraphRingTransform;
 
         public NetworkVariable<int> NetworkPhase = new NetworkVariable<int>(
@@ -43,17 +41,23 @@ namespace AF.Client.Combat
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public NetworkVariable<float> NetworkPhaseProgress = new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
         public BossStateModel Model { get; private set; }
 
-        private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
-        private readonly List<Color> _originalBodyColors = new List<Color>();
-        private BossPhase _lastVisualPhase = (BossPhase)(-1);
-        private BossAttackKind _lastVisualAttackKind = (BossAttackKind)(-1);
-        private bool _lastVisualPhaseTwo;
+        private BossAnimationDriver _animDriver;
+        private BossPhase _lastCuePhase = (BossPhase)(-1);
+        private bool _parryCueFiredThisTelegraph;
+        private bool _unparryableCueFiredThisTelegraph;
         private bool _lootGranted;
         private Vector3 _dashDirection = Vector3.forward;
         private bool _dashHitDealt;
         private float _spiralAngleOffset;
+        private int _comboSwingCount;
+        private float _dashAfterimageTimer;
 
         private void Awake()
         {
@@ -61,41 +65,22 @@ namespace AF.Client.Combat
             {
                 EnableAdvancedMoveset = true
             };
+            Model.ResetBoss();
 
+            _animDriver = GetComponent<BossAnimationDriver>();
+            if (_animDriver == null)
+            {
+                _animDriver = gameObject.AddComponent<BossAnimationDriver>();
+            }
+
+            // Dark Souls pure-animation telegraph: permanently disable arcade floor TelegraphRing
             if (telegraphRingTransform == null)
             {
-                var ring = transform.Find("TelegraphRing");
-                if (ring != null)
-                {
-                    telegraphRingTransform = ring;
-                    telegraphRingRenderer = ring.GetComponent<Renderer>();
-                }
+                telegraphRingTransform = transform.Find("TelegraphRing");
             }
-            else if (telegraphRingRenderer == null)
+            if (telegraphRingTransform != null)
             {
-                telegraphRingRenderer = telegraphRingTransform.GetComponent<Renderer>();
-            }
-
-            _bodyRenderers.Clear();
-            _originalBodyColors.Clear();
-            var allRenderers = GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                var r = allRenderers[i];
-                if (r == null) continue;
-                if (r == telegraphRingRenderer) continue;
-                if (telegraphRingTransform != null && r.transform.IsChildOf(telegraphRingTransform)) continue;
-
-                _bodyRenderers.Add(r);
-                Color baseCol = r.sharedMaterial != null
-                    ? (r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : r.sharedMaterial.color)
-                    : new Color(0.55f, 0.18f, 0.65f);
-                _originalBodyColors.Add(baseCol);
-            }
-
-            if (bodyRenderer == null && _bodyRenderers.Count > 0)
-            {
-                bodyRenderer = _bodyRenderers[0];
+                telegraphRingTransform.gameObject.SetActive(false);
             }
         }
 
@@ -109,11 +94,17 @@ namespace AF.Client.Combat
                 NetworkPhase.Value = (int)Model.Phase;
                 NetworkAttackKind.Value = (int)Model.CurrentAttackKind;
                 NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
+                NetworkPhaseProgress.Value = Model.PhaseProgress;
             }
         }
 
         private void Update()
         {
+            if (CombatFeedbackManager.IsHitstopActive)
+            {
+                return;
+            }
+
             bool runSimulation = !IsSpawned || IsServer;
             if (runSimulation && !Model.IsDefeated)
             {
@@ -134,13 +125,13 @@ namespace AF.Client.Combat
                         {
                             Vector3 dir = toTarget / targetDist;
                             transform.position += dir * (spd * Time.deltaTime);
-                            transform.forward = dir;
+                            transform.forward = Vector3.RotateTowards(transform.forward, dir, 7f * Time.deltaTime, 0f);
                         }
                     }
                     else if (Model.Phase == BossPhase.Telegraph && toTarget.sqrMagnitude > 0.01f)
                     {
                         _dashDirection = toTarget.normalized;
-                        transform.forward = _dashDirection;
+                        transform.forward = Vector3.RotateTowards(transform.forward, _dashDirection, 10f * Time.deltaTime, 0f);
                     }
 
                     inAttackRange = targetDist <= attackRadius;
@@ -149,6 +140,16 @@ namespace AF.Client.Combat
                 if (Model.Phase == BossPhase.Attack && Model.CurrentAttackKind == BossAttackKind.ChargeDash)
                 {
                     transform.position += _dashDirection * (chargeDashSpeed * Model.SpeedMultiplier * Time.deltaTime);
+                    _dashAfterimageTimer -= Time.deltaTime;
+                    if (_dashAfterimageTimer <= 0f)
+                    {
+                        _dashAfterimageTimer = 0.07f;
+                        CombatFeedbackManager.SpawnDashAfterimage(
+                            transform.position,
+                            transform.rotation,
+                            new Color(0.95f, 0.45f, 0.15f, 0.50f),
+                            0.22f);
+                    }
                     if (!_dashHitDealt && target != null && Vector3.Distance(transform.position, target.transform.position) <= 2.9f)
                     {
                         _dashHitDealt = true;
@@ -157,9 +158,18 @@ namespace AF.Client.Combat
                 }
 
                 var tick = Model.Tick(Time.deltaTime, inAttackRange, targetDist);
-                if (tick.PhaseChanged && tick.NewPhase == BossPhase.Attack)
+                if (tick.PhaseChanged)
                 {
-                    _dashHitDealt = false;
+                    if (tick.NewPhase == BossPhase.Telegraph)
+                    {
+                        _parryCueFiredThisTelegraph = false;
+                        _unparryableCueFiredThisTelegraph = false;
+                    }
+                    else if (tick.NewPhase == BossPhase.Attack)
+                    {
+                        _dashHitDealt = false;
+                        _dashAfterimageTimer = 0f;
+                    }
                 }
 
                 if (tick.PhaseTwoTriggered)
@@ -185,6 +195,7 @@ namespace AF.Client.Combat
                     NetworkHp.Value = Model.CurrentHp;
                     NetworkAttackKind.Value = (int)Model.CurrentAttackKind;
                     NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
+                    NetworkPhaseProgress.Value = Model.PhaseProgress;
                 }
             }
 
@@ -197,8 +208,11 @@ namespace AF.Client.Combat
             bool displayPhaseTwo = (IsSpawned && !IsServer)
                 ? NetworkIsPhaseTwo.Value
                 : Model.HasEnteredPhaseTwo;
+            float displayProgress = (IsSpawned && !IsServer)
+                ? NetworkPhaseProgress.Value
+                : Model.PhaseProgress;
 
-            UpdateVisualCues(displayPhase, displayKind, displayPhaseTwo);
+            UpdateAnimationAndTelegraphCues(displayPhase, displayKind, displayProgress, displayPhaseTwo);
         }
 
         private PlayerCombatController FindClosestPlayer()
@@ -230,7 +244,14 @@ namespace AF.Client.Combat
             {
                 case BossAttackKind.MeleeCombo:
                     AudioSettingsManager.PlayHeavySwing();
-                    CombatFeedbackManager.SpawnSlashArc(transform.position, transform.forward, attackRadius, new Color(1f, 0.72f, 0.12f, 0.85f), heavy: true);
+                    _comboSwingCount++;
+                    CombatFeedbackManager.SpawnSlashArc(
+                        transform.position,
+                        transform.forward,
+                        attackRadius,
+                        new Color(1f, 0.72f, 0.14f, 0.90f),
+                        heavy: true,
+                        reverseSweep: (_comboSwingCount % 2) == 0);
                     DeliverHitToPlayersInRadius(attackRadius, dmg, isParryable: true);
                     break;
 
@@ -245,8 +266,9 @@ namespace AF.Client.Combat
 
                 case BossAttackKind.GroundSlamAoE:
                     AudioSettingsManager.PlayBossSlam();
-                    CombatFeedbackManager.ShakeCamera(0.32f, 0.24f);
-                    CombatFeedbackManager.SpawnShockwaveRing(transform.position, new Color(0.96f, 0.14f, 0.16f, 0.85f), slamRadius, 0.36f);
+                    CombatFeedbackManager.ShakeCamera(0.38f, 0.28f);
+                    CombatFeedbackManager.SpawnShockwaveRing(transform.position, new Color(0.96f, 0.14f, 0.16f, 0.85f), slamRadius, 0.38f);
+                    CombatFeedbackManager.SpawnSparkBurst(transform.position + Vector3.up * 0.25f, Vector3.up, new Color(1f, 0.28f, 0.14f), 14, 11f, 0.35f);
                     DeliverHitToPlayersInRadius(slamRadius, dmg, isParryable: false);
                     break;
 
@@ -354,8 +376,10 @@ namespace AF.Client.Combat
         private void PlayPhaseTwoFeedback()
         {
             AudioSettingsManager.PlayBossRoar();
-            CombatFeedbackManager.ShakeCamera(0.45f, 0.35f);
-            CombatFeedbackManager.SpawnShockwaveRing(transform.position, new Color(0.95f, 0.10f, 0.20f, 0.9f), 6.2f, 0.42f);
+            CombatFeedbackManager.ShakeCamera(0.48f, 0.38f);
+            CombatFeedbackManager.PulseCameraZoom(-1.6f, 0.35f);
+            CombatFeedbackManager.SpawnShockwaveRing(transform.position, new Color(0.95f, 0.10f, 0.20f, 0.9f), 6.8f, 0.42f);
+            CombatFeedbackManager.SpawnSparkBurst(transform.position + Vector3.up * 1.4f, Vector3.up, new Color(1f, 0.15f, 0.25f), 18, 12f, 0.40f);
             string msg = LocalizationManager.Get("status.BOSS_PHASE2");
             GameSessionState.Instance.SetStatus(msg);
             GameSessionState.Instance.PushToast(msg);
@@ -369,8 +393,17 @@ namespace AF.Client.Combat
                 NetworkPhase.Value = (int)Model.Phase;
                 NetworkHp.Value = Model.CurrentHp;
                 NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
+                NetworkPhaseProgress.Value = 0f;
             }
-            CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 1.0f, new Color(1f, 0.85f, 0.2f), 2.0f, 0.28f);
+            _animDriver?.TriggerParryRecoil();
+            CombatFeedbackManager.SpawnSparkBurst(
+                _animDriver != null ? _animDriver.WeaponTipWorldPosition : transform.position + Vector3.up * 1.0f,
+                -transform.forward,
+                new Color(1f, 0.88f, 0.25f),
+                16,
+                11f,
+                0.32f);
+            CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 1.0f, new Color(1f, 0.85f, 0.2f), 2.1f, 0.28f);
             CheckBossDefeatedRewards();
         }
 
@@ -384,6 +417,7 @@ namespace AF.Client.Combat
                 NetworkHp.Value = Model.CurrentHp;
                 NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
             }
+            _animDriver?.TriggerHitFlash();
             CheckBossDefeatedRewards();
         }
 
@@ -417,74 +451,47 @@ namespace AF.Client.Combat
             AudioSettingsManager.PlayCraftSuccess();
         }
 
-        private void UpdateVisualCues(BossPhase phase, BossAttackKind kind, bool isPhaseTwo)
+        private void UpdateAnimationAndTelegraphCues(BossPhase phase, BossAttackKind kind, float progress, bool isPhaseTwo)
         {
-            if (phase != _lastVisualPhase || kind != _lastVisualAttackKind || isPhaseTwo != _lastVisualPhaseTwo)
+            if (telegraphRingTransform != null && telegraphRingTransform.gameObject.activeSelf)
             {
-                _lastVisualPhase = phase;
-                _lastVisualAttackKind = kind;
-                _lastVisualPhaseTwo = isPhaseTwo;
+                telegraphRingTransform.gameObject.SetActive(false);
+            }
 
+            if (phase != _lastCuePhase)
+            {
+                _lastCuePhase = phase;
+                if (phase != BossPhase.Telegraph)
+                {
+                    _parryCueFiredThisTelegraph = false;
+                    _unparryableCueFiredThisTelegraph = false;
+                }
+            }
+
+            if (phase == BossPhase.Telegraph)
+            {
                 bool parryable = kind == BossAttackKind.MeleeCombo || kind == BossAttackKind.ChargeDash;
-                for (int i = 0; i < _bodyRenderers.Count; i++)
+                if (parryable && !_parryCueFiredThisTelegraph && progress >= 0.72f)
                 {
-                    var r = _bodyRenderers[i];
-                    if (r == null) continue;
-
-                    Color target = isPhaseTwo
-                        ? Color.Lerp(_originalBodyColors[i], new Color(0.85f, 0.14f, 0.22f), 0.35f)
-                        : _originalBodyColors[i];
-
-                    switch (phase)
+                    _parryCueFiredThisTelegraph = true;
+                    AudioSettingsManager.PlayParryCueGlint();
+                    Vector3 glintPos = _animDriver != null ? _animDriver.WeaponTipWorldPosition : transform.position + Vector3.up * 1.4f;
+                    CombatFeedbackManager.SpawnGlintFlash(glintPos, new Color(1.0f, 0.88f, 0.16f), 1.8f, 0.22f);
+                    if (_animDriver != null)
                     {
-                        case BossPhase.Telegraph:
-                            target = Color.Lerp(target, parryable ? new Color(1f, 0.72f, 0.10f) : new Color(0.95f, 0.12f, 0.28f), 0.74f);
-                            break;
-                        case BossPhase.Attack:
-                            target = Color.Lerp(target, parryable ? new Color(1f, 0.45f, 0.08f) : new Color(1f, 0.06f, 0.14f), 0.82f);
-                            break;
-                        case BossPhase.Staggered:
-                            target = Color.Lerp(target, new Color(0.25f, 0.9f, 0.95f), 0.78f);
-                            break;
-                        case BossPhase.Defeated:
-                            target = new Color(0.32f, 0.32f, 0.34f);
-                            break;
+                        CombatFeedbackManager.SpawnGlintFlash(_animDriver.HeadWorldPosition, new Color(1.0f, 0.92f, 0.30f), 1.0f, 0.18f);
                     }
-
-                    var mat = r.material;
-                    if (mat.HasProperty("_BaseColor"))
-                    {
-                        mat.SetColor("_BaseColor", target);
-                    }
-                    mat.color = target;
+                }
+                else if (!parryable && !_unparryableCueFiredThisTelegraph && progress >= 0.18f)
+                {
+                    _unparryableCueFiredThisTelegraph = true;
+                    AudioSettingsManager.PlayUnparryableCue();
+                    Vector3 warnPos = _animDriver != null ? _animDriver.WeaponTipWorldPosition : transform.position + Vector3.up * 2.1f;
+                    CombatFeedbackManager.SpawnGlintFlash(warnPos, new Color(1.0f, 0.12f, 0.22f), 2.1f, 0.28f);
                 }
             }
 
-            if (telegraphRingTransform != null)
-            {
-                bool showRing = phase == BossPhase.Telegraph || phase == BossPhase.Attack;
-                telegraphRingTransform.gameObject.SetActive(showRing);
-                if (showRing)
-                {
-                    float ringRadius = kind == BossAttackKind.GroundSlamAoE ? slamRadius : attackRadius;
-                    float diameter = ringRadius * 2f;
-                    telegraphRingTransform.localScale = new Vector3(diameter, 0.04f, diameter);
-
-                    if (telegraphRingRenderer != null)
-                    {
-                        bool parryable = kind == BossAttackKind.MeleeCombo || kind == BossAttackKind.ChargeDash;
-                        Color ringColor = parryable
-                            ? (phase == BossPhase.Telegraph ? new Color(1f, 0.76f, 0.08f, 0.72f) : new Color(1f, 0.50f, 0.08f, 0.90f))
-                            : (phase == BossPhase.Telegraph ? new Color(0.98f, 0.14f, 0.22f, 0.75f) : new Color(1f, 0.05f, 0.12f, 0.92f));
-                        var mat = telegraphRingRenderer.material;
-                        if (mat.HasProperty("_BaseColor"))
-                        {
-                            mat.SetColor("_BaseColor", ringColor);
-                        }
-                        mat.color = ringColor;
-                    }
-                }
-            }
+            _animDriver?.SetBossState(phase, kind, progress, isPhaseTwo, (_comboSwingCount % 2) == 1);
         }
     }
 }

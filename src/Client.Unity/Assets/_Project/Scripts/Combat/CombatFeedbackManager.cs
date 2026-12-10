@@ -27,10 +27,19 @@ namespace AF.Client.Combat
             public float Duration;
             public Vector3 StartScale;
             public Vector3 EndScale;
+            public float StartYaw;
+            public float EndYaw;
+            public Vector3 Velocity;
+            public float Gravity;
             public Color BaseColor;
+            public bool DestroyMeshOnEnd;
         }
 
         private static CombatFeedbackManager _instance;
+        private static Mesh _crescentLightMesh;
+        private static Mesh _crescentHeavyMesh;
+        private static Mesh _sparkQuadMesh;
+
         public static CombatFeedbackManager Instance
         {
             get
@@ -48,7 +57,7 @@ namespace AF.Client.Combat
         private float _hitstopTimer;
         private RectTransform _floatingLayer;
         private readonly List<FloatingTextEntry> _texts = new List<FloatingTextEntry>(24);
-        private readonly List<TransientVfxEntry> _vfxList = new List<TransientVfxEntry>(24);
+        private readonly List<TransientVfxEntry> _vfxList = new List<TransientVfxEntry>(48);
 
         public static bool IsHitstopActive => _instance != null && _instance._hitstopTimer > 0f;
 
@@ -91,6 +100,16 @@ namespace AF.Client.Combat
             }
         }
 
+        public static void PulseCameraZoom(float amount, float duration)
+        {
+            if (!Application.isPlaying || Camera.main == null) return;
+            var camFollow = Camera.main.GetComponent<TopDownCameraFollow>();
+            if (camFollow != null)
+            {
+                camFollow.AddZoomPunch(amount, duration);
+            }
+        }
+
         public static void SpawnFloatingText(Vector3 worldPos, string text, Color color, float fontSize = 22f, float duration = 0.78f)
         {
             if (!Application.isPlaying || string.IsNullOrWhiteSpace(text)) return;
@@ -99,25 +118,217 @@ namespace AF.Client.Combat
             mgr.CreateFloatingTextInternal(worldPos, text, color, fontSize, duration);
         }
 
-        public static void SpawnSlashArc(Vector3 origin, Vector3 forward, float radius, Color color, bool heavy = false)
+        public static Mesh BuildCrescentArcMesh(float innerRadius, float outerRadius, float arcDegrees, int segments = 18)
+        {
+            segments = Mathf.Max(6, segments);
+            int vertCount = (segments + 1) * 2;
+            var vertices = new Vector3[vertCount];
+            var normals = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var triangles = new int[segments * 12]; // double-sided for crisp top-down visibility
+
+            float halfRad = Mathf.Deg2Rad * Mathf.Clamp(arcDegrees, 20f, 220f) * 0.5f;
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = (float)i / segments;
+                float angle = Mathf.Lerp(-halfRad, halfRad, t);
+                float sin = Mathf.Sin(angle);
+                float cos = Mathf.Cos(angle);
+
+                // Taper crescent width smoothly toward both tips (clamp >= 0 so Sin(PI) float epsilon never makes Pow NaN)
+                float taper = Mathf.Max(0f, Mathf.Sin(t * Mathf.PI));
+                float localOuter = Mathf.Lerp(innerRadius + 0.05f, outerRadius, Mathf.Pow(taper, 0.55f));
+
+                int vIdx = i * 2;
+                vertices[vIdx] = new Vector3(sin * innerRadius, 0f, cos * innerRadius);
+                vertices[vIdx + 1] = new Vector3(sin * localOuter, 0f, cos * localOuter);
+                normals[vIdx] = Vector3.up;
+                normals[vIdx + 1] = Vector3.up;
+                uvs[vIdx] = new Vector2(t, 0f);
+                uvs[vIdx + 1] = new Vector2(t, 1f);
+            }
+
+            int triIdx = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                int a = i * 2;
+                int b = a + 1;
+                int c = a + 2;
+                int d = a + 3;
+
+                // Top face
+                triangles[triIdx++] = a;
+                triangles[triIdx++] = b;
+                triangles[triIdx++] = c;
+                triangles[triIdx++] = b;
+                triangles[triIdx++] = d;
+                triangles[triIdx++] = c;
+
+                // Bottom face
+                triangles[triIdx++] = a;
+                triangles[triIdx++] = c;
+                triangles[triIdx++] = b;
+                triangles[triIdx++] = b;
+                triangles[triIdx++] = c;
+                triangles[triIdx++] = d;
+            }
+
+            var mesh = new Mesh { name = "AFCrescentSlashArc" };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh GetCrescentMesh(bool heavy)
+        {
+            if (heavy)
+            {
+                if (_crescentHeavyMesh == null) _crescentHeavyMesh = BuildCrescentArcMesh(0.45f, 1.0f, 155f, 20);
+                return _crescentHeavyMesh;
+            }
+
+            if (_crescentLightMesh == null) _crescentLightMesh = BuildCrescentArcMesh(0.55f, 1.0f, 125f, 16);
+            return _crescentLightMesh;
+        }
+
+        private static Mesh GetSparkShardMesh()
+        {
+            if (_sparkQuadMesh != null) return _sparkQuadMesh;
+            var mesh = new Mesh { name = "AFSparkShard" };
+            mesh.vertices = new[]
+            {
+                new Vector3(0f, 0f, 0.5f),
+                new Vector3(0.09f, 0f, 0f),
+                new Vector3(0f, 0f, -0.3f),
+                new Vector3(-0.09f, 0f, 0f),
+                new Vector3(0f, 0.08f, 0f),
+                new Vector3(0f, -0.08f, 0f)
+            };
+            mesh.triangles = new[]
+            {
+                0, 1, 4,  1, 2, 4,  2, 3, 4,  3, 0, 4,
+                0, 4, 1,  1, 5, 2,  2, 5, 3,  3, 5, 0
+            };
+            mesh.RecalculateNormals();
+            _sparkQuadMesh = mesh;
+            return _sparkQuadMesh;
+        }
+
+        public static void SpawnSlashArc(Vector3 origin, Vector3 forward, float radius, Color color, bool heavy = false, bool reverseSweep = false)
         {
             if (!Application.isPlaying) return;
             var mgr = Instance;
             if (mgr == null) return;
 
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = "VFX_SlashArc";
-            DestroyImmediateSafeCollider(go);
             Vector3 flatFwd = new Vector3(forward.x, 0f, forward.z);
             if (flatFwd.sqrMagnitude < 0.001f) flatFwd = Vector3.forward;
             flatFwd.Normalize();
 
-            go.transform.position = origin + flatFwd * (radius * 0.55f) + Vector3.up * 0.9f;
-            go.transform.rotation = Quaternion.LookRotation(flatFwd, Vector3.up);
+            var go = new GameObject("VFX_CrescentSlash");
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetCrescentMesh(heavy);
+            var mr = go.AddComponent<MeshRenderer>();
 
-            float width = heavy ? radius * 1.45f : radius * 1.15f;
-            float thickness = heavy ? 0.24f : 0.14f;
-            mgr.RegisterVfx(go, color, new Vector3(width * 0.4f, thickness, 0.45f), new Vector3(width, thickness * 0.5f, radius * 0.55f), heavy ? 0.22f : 0.15f);
+            float baseYaw = Quaternion.LookRotation(flatFwd, Vector3.up).eulerAngles.y;
+            float sweepOffset = heavy ? 42f : 32f;
+            float startYaw = reverseSweep ? baseYaw + sweepOffset : baseYaw - sweepOffset;
+            float endYaw = reverseSweep ? baseYaw - sweepOffset : baseYaw + sweepOffset;
+
+            go.transform.position = origin + Vector3.up * 0.92f;
+            go.transform.rotation = Quaternion.Euler(0f, startYaw, reverseSweep ? 14f : -12f);
+
+            float arcScale = Mathf.Max(1.4f, radius * 0.92f);
+            mgr.RegisterVfx(
+                go,
+                mr,
+                color,
+                new Vector3(arcScale * 0.85f, 1f, arcScale * 0.85f),
+                new Vector3(arcScale * 1.15f, 1f, arcScale * 1.15f),
+                heavy ? 0.21f : 0.14f,
+                startYaw,
+                endYaw);
+        }
+
+        public static void SpawnSparkBurst(Vector3 pos, Vector3 direction, Color color, int count = 10, float speed = 8.5f, float duration = 0.26f)
+        {
+            if (!Application.isPlaying) return;
+            var mgr = Instance;
+            if (mgr == null) return;
+
+            Vector3 baseDir = direction.sqrMagnitude > 0.01f ? direction.normalized : Vector3.up;
+            var shardMesh = GetSparkShardMesh();
+
+            for (int i = 0; i < count; i++)
+            {
+                var go = new GameObject("VFX_Spark");
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = shardMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+
+                Vector3 jitter = Random.insideUnitSphere;
+                jitter.y = Mathf.Abs(jitter.y) * 0.8f + 0.15f;
+                Vector3 vel = (baseDir * 0.55f + jitter).normalized * Random.Range(speed * 0.55f, speed * 1.25f);
+
+                go.transform.position = pos;
+                go.transform.rotation = Quaternion.LookRotation(vel, Vector3.up);
+
+                mgr.RegisterVfx(
+                    go,
+                    mr,
+                    color,
+                    new Vector3(1.1f, 1.1f, 1.5f),
+                    new Vector3(0.05f, 0.05f, 0.15f),
+                    duration * Random.Range(0.75f, 1.15f),
+                    velocity: vel,
+                    gravity: 16f);
+            }
+        }
+
+        public static void SpawnDashAfterimage(Vector3 pos, Quaternion rot, Color tint, float duration = 0.22f)
+        {
+            if (!Application.isPlaying) return;
+            var mgr = Instance;
+            if (mgr == null) return;
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            go.name = "VFX_DashAfterimage";
+            DestroyImmediateSafeCollider(go);
+            go.transform.position = pos;
+            go.transform.rotation = rot;
+
+            var mr = go.GetComponent<Renderer>();
+            mgr.RegisterVfx(
+                go,
+                mr,
+                tint,
+                new Vector3(0.72f, 0.88f, 0.72f),
+                new Vector3(0.45f, 0.78f, 0.45f),
+                duration);
+        }
+
+        public static void SpawnGlintFlash(Vector3 pos, Color color, float maxScale = 1.6f, float duration = 0.20f)
+        {
+            if (!Application.isPlaying) return;
+            var mgr = Instance;
+            if (mgr == null) return;
+
+            // Crossed 4-point star glint for Dark Souls parry / unparryable timing signal
+            for (int bar = 0; bar < 2; bar++)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = "VFX_GlintStar";
+                DestroyImmediateSafeCollider(go);
+                go.transform.position = pos;
+                go.transform.rotation = Quaternion.Euler(0f, 0f, bar == 0 ? 0f : 90f);
+
+                var mr = go.GetComponent<Renderer>();
+                Vector3 startS = new Vector3(0.12f, 0.10f, 0.12f);
+                Vector3 endS = new Vector3(maxScale, 0.07f, 0.12f);
+                mgr.RegisterVfx(go, mr, color, startS, endS, duration);
+            }
         }
 
         public static void SpawnImpactBurst(Vector3 pos, Color color, float maxScale = 1.4f, float duration = 0.25f)
@@ -130,7 +341,8 @@ namespace AF.Client.Combat
             go.name = "VFX_Burst";
             DestroyImmediateSafeCollider(go);
             go.transform.position = pos;
-            mgr.RegisterVfx(go, color, Vector3.one * 0.25f, Vector3.one * maxScale, duration);
+            var mr = go.GetComponent<Renderer>();
+            mgr.RegisterVfx(go, mr, color, Vector3.one * 0.25f, Vector3.one * maxScale, duration);
         }
 
         public static void SpawnShockwaveRing(Vector3 pos, Color color, float radius, float duration = 0.34f)
@@ -144,17 +356,32 @@ namespace AF.Client.Combat
             DestroyImmediateSafeCollider(go);
             go.transform.position = new Vector3(pos.x, 0.08f, pos.z);
             float diameter = radius * 2f;
-            mgr.RegisterVfx(go, color, new Vector3(0.8f, 0.04f, 0.8f), new Vector3(diameter, 0.02f, diameter), duration);
+            var mr = go.GetComponent<Renderer>();
+            mgr.RegisterVfx(go, mr, color, new Vector3(0.8f, 0.04f, 0.8f), new Vector3(diameter, 0.02f, diameter), duration);
         }
 
-        private void RegisterVfx(GameObject go, Color color, Vector3 startScale, Vector3 endScale, float duration)
+        private void RegisterVfx(
+            GameObject go,
+            Renderer r,
+            Color color,
+            Vector3 startScale,
+            Vector3 endScale,
+            float duration,
+            float startYaw = 0f,
+            float endYaw = 0f,
+            Vector3 velocity = default,
+            float gravity = 0f)
         {
             go.transform.localScale = startScale;
-            var r = go.GetComponent<Renderer>();
             if (r != null)
             {
                 var mat = r.material;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+                if (mat.HasProperty("_EmissionColor"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", color * 1.4f);
+                }
                 mat.color = color;
             }
 
@@ -166,6 +393,10 @@ namespace AF.Client.Combat
                 Duration = Mathf.Max(0.05f, duration),
                 StartScale = startScale,
                 EndScale = endScale,
+                StartYaw = startYaw,
+                EndYaw = endYaw,
+                Velocity = velocity,
+                Gravity = gravity,
                 BaseColor = color
             });
         }
@@ -245,7 +476,27 @@ namespace AF.Client.Combat
 
                 v.Age += dt;
                 float t = Mathf.Clamp01(v.Age / v.Duration);
-                v.Go.transform.localScale = Vector3.Lerp(v.StartScale, v.EndScale, t);
+                float easeT = 1f - Mathf.Pow(1f - t, 2.2f);
+                v.Go.transform.localScale = Vector3.Lerp(v.StartScale, v.EndScale, easeT);
+
+                if (Mathf.Abs(v.EndYaw - v.StartYaw) > 0.01f)
+                {
+                    Vector3 euler = v.Go.transform.eulerAngles;
+                    euler.y = Mathf.LerpAngle(v.StartYaw, v.EndYaw, easeT);
+                    v.Go.transform.eulerAngles = euler;
+                }
+
+                if (v.Velocity.sqrMagnitude > 0.001f || v.Gravity > 0f)
+                {
+                    v.Velocity.y -= v.Gravity * dt;
+                    v.Velocity *= Mathf.Clamp01(1f - dt * 2.2f);
+                    v.Go.transform.position += v.Velocity * dt;
+                    if (v.Velocity.sqrMagnitude > 0.01f)
+                    {
+                        v.Go.transform.rotation = Quaternion.LookRotation(v.Velocity.normalized, Vector3.up);
+                    }
+                }
+
                 if (v.Renderer != null)
                 {
                     Color c = v.BaseColor;

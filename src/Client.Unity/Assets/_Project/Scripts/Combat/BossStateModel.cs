@@ -51,6 +51,8 @@ namespace AF.Client.Combat
 
         public BossPhase Phase { get; private set; } = BossPhase.Idle;
         public float PhaseTimer { get; private set; }
+        public float PhaseDuration { get; private set; }
+        public float PhaseProgress => PhaseDuration > 0f ? Math.Clamp(1f - (PhaseTimer / PhaseDuration), 0f, 1f) : 1f;
         public bool AttackStrikeFired { get; private set; }
 
         public bool IsDefeated => Phase == BossPhase.Defeated || CurrentHp <= 0f;
@@ -87,6 +89,7 @@ namespace AF.Client.Combat
             MaxHp = Math.Max(1f, maxHp);
             CurrentHp = MaxHp;
             Phase = BossPhase.Idle;
+            PhaseDuration = IdleDuration;
             PhaseTimer = IdleDuration;
         }
 
@@ -94,7 +97,9 @@ namespace AF.Client.Combat
         {
             CurrentHp = MaxHp;
             Phase = BossPhase.Idle;
-            PhaseTimer = EnableAdvancedMoveset ? 0.95f : IdleDuration;
+            float idleDur = EnableAdvancedMoveset ? 0.95f : IdleDuration;
+            PhaseDuration = idleDur;
+            PhaseTimer = idleDur;
             AttackStrikeFired = false;
             CurrentAttackKind = BossAttackKind.MeleeCombo;
             HasEnteredPhaseTwo = false;
@@ -265,6 +270,7 @@ namespace AF.Client.Combat
         {
             if (IsDefeated) return;
             Phase = BossPhase.Staggered;
+            PhaseDuration = CombatMath.ParryStaggerDurationSec;
             PhaseTimer = CombatMath.ParryStaggerDurationSec;
             AttackStrikeFired = false;
             RemainingComboHits = 0;
@@ -309,6 +315,7 @@ namespace AF.Client.Combat
         private void SetPhase(BossPhase next, float duration, BossTickResult result)
         {
             Phase = next;
+            PhaseDuration = duration;
             PhaseTimer = duration;
             result.PhaseChanged = true;
             result.NewPhase = next;

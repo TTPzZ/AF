@@ -45,6 +45,7 @@ GameObject:
   - component: {fileID: 1525577601860673044}
   - component: {fileID: 1832326894095115584}
   - component: {fileID: 3189385063979260453}
+  - component: {fileID: 7132754702043913333}
   m_Layer: 0
   m_Name: PlayerNetworkPrefab
   m_TagString: Player
@@ -126,8 +127,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1a78da630ca2f3c45ab995f07263e4aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  moveSpeed: 6.5
-  dodgeSpeed: 14.5
+  moveSpeed: 7.4
+  moveAccel: 65
+  moveDecel: 75
+  dashStartSpeed: 21
+  dashEndSpeed: 7.5
   attackRange: 2.8
   interactRange: 2.8
   inputActions: {fileID: -944628639613478452, guid: d9a2834eb107648408ea6844ebc2ec71, type: 3}
@@ -147,6 +151,18 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2e1b44da1016d284e8a91cd3e373cac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &7132754702043913333
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1164805331088747255}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca63dfa4a2f3d0940b3c5b340e53e9d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &2385260057754263883

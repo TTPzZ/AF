@@ -253,23 +253,28 @@ namespace AF.Client.Combat
                     float t = 1f - (_attackTimer / Mathf.Max(0.05f, _attackDuration));
                     if (_attackArchetype == WeaponArchetype.RangedBowStaff)
                     {
-                        float recoil = Mathf.Lerp(-85f, -72f, t);
+                        float recoil = Mathf.Lerp(-92f, -72f, 1f - Mathf.Pow(1f - t, 3f));
                         _rightArm.localRotation = Quaternion.Euler(recoil, -8f, -5f);
-                    }
-                    else if (_comboIndex == 1)
-                    {
-                        float slashAngle = Mathf.Lerp(50f, -110f, t);
-                        _rightArm.localRotation = Quaternion.Euler(slashAngle, 26f, 12f);
-                    }
-                    else if (_comboIndex == 2 || _attackWasCharged)
-                    {
-                        float slamAngle = Mathf.Lerp(-145f, 35f, t);
-                        _rightArm.localRotation = Quaternion.Euler(slamAngle, 0f, 0f);
                     }
                     else
                     {
-                        float slashAngle = Mathf.Lerp(-105f, 45f, t);
-                        _rightArm.localRotation = Quaternion.Euler(slashAngle, -22f, -10f);
+                        // Snappy ease-out-expo swing with brief anticipation
+                        float snap = t < 0.18f ? 0f : 1f - Mathf.Pow(1f - ((t - 0.18f) / 0.82f), 3.2f);
+                        if (_comboIndex == 1)
+                        {
+                            float slashAngle = Mathf.Lerp(58f, -118f, snap);
+                            _rightArm.localRotation = Quaternion.Euler(slashAngle, 28f, 14f);
+                        }
+                        else if (_comboIndex == 2 || _attackWasCharged)
+                        {
+                            float slamAngle = Mathf.Lerp(-152f, 40f, snap);
+                            _rightArm.localRotation = Quaternion.Euler(slamAngle, 0f, 0f);
+                        }
+                        else
+                        {
+                            float slashAngle = Mathf.Lerp(-112f, 52f, snap);
+                            _rightArm.localRotation = Quaternion.Euler(slashAngle, -24f, -12f);
+                        }
                     }
                 }
                 else

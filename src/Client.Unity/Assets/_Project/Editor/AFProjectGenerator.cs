@@ -536,6 +536,7 @@ namespace AF.Client.Editor
             var combat = root.AddComponent<PlayerCombatController>();
             combat.SetInputActionAsset(inputAsset);
             root.AddComponent<PlayerAnimationDriver>();
+            root.AddComponent<DiegeticCombatRing>();
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
@@ -591,11 +592,60 @@ namespace AF.Client.Editor
 
             var col = root.AddComponent<BoxCollider>();
             col.center = Vector3.zero;
-            col.size = new Vector3(2.2f, 2.4f, 2.2f);
+            col.size = new Vector3(2.2f, 2.6f, 2.2f);
 
-            var body = CreateMeshPart("BodyVisual", root.transform, meshes["Mesh_Boss_SentinelBody"], matBoss, Vector3.zero);
-            CreateMeshPart("WeaponVisual", body.transform, meshes["Mesh_Boss_SentinelWeapon"], matBossWeapon, new Vector3(1.05f, 0.15f, 0.45f), new Vector3(65f, 0f, -15f));
+            // Articulated Dark Souls Sentinel Rig for pure-animation telegraphs
+            var bossHips = new GameObject("BossHips");
+            bossHips.transform.SetParent(root.transform, false);
 
+            var bossTorso = CreateMeshPart("BossTorso", bossHips.transform, meshes["Mesh_Boss_SentinelBody"], matBoss, new Vector3(0f, 0.1f, 0f));
+
+            var bossCore = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            bossCore.name = "BossCore";
+            bossCore.transform.SetParent(bossTorso.transform, false);
+            bossCore.transform.localPosition = new Vector3(0f, 0.12f, 0.72f);
+            bossCore.transform.localScale = new Vector3(0.42f, 0.42f, 0.28f);
+            bossCore.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            UnityEngine.Object.DestroyImmediate(bossCore.GetComponent<Collider>());
+
+            var bossHead = CreateMeshPart("BossHead", bossTorso.transform, meshes["Mesh_Hero_Head"], matBoss, new Vector3(0f, 1.15f, 0.10f));
+            bossHead.transform.localScale = new Vector3(1.25f, 1.25f, 1.25f);
+
+            var eyeL = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eyeL.name = "BossEyeL";
+            eyeL.transform.SetParent(bossHead.transform, false);
+            eyeL.transform.localPosition = new Vector3(-0.16f, 0.05f, 0.24f);
+            eyeL.transform.localScale = new Vector3(0.11f, 0.06f, 0.08f);
+            eyeL.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            UnityEngine.Object.DestroyImmediate(eyeL.GetComponent<Collider>());
+
+            var eyeR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eyeR.name = "BossEyeR";
+            eyeR.transform.SetParent(bossHead.transform, false);
+            eyeR.transform.localPosition = new Vector3(0.16f, 0.05f, 0.24f);
+            eyeR.transform.localScale = new Vector3(0.11f, 0.06f, 0.08f);
+            eyeR.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            UnityEngine.Object.DestroyImmediate(eyeR.GetComponent<Collider>());
+
+            var leftArm = CreateMeshPart("BossLeftArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(-0.88f, 0.58f, 0.05f));
+            leftArm.transform.localScale = new Vector3(1.55f, 1.45f, 1.55f);
+
+            var rightArm = CreateMeshPart("BossRightArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(0.88f, 0.58f, 0.05f));
+            rightArm.transform.localScale = new Vector3(1.55f, 1.45f, 1.55f);
+
+            var weaponPivot = new GameObject("BossWeaponPivot");
+            weaponPivot.transform.SetParent(rightArm.transform, false);
+            weaponPivot.transform.localPosition = new Vector3(0f, -0.58f, 0.14f);
+            weaponPivot.transform.localRotation = Quaternion.Euler(68f, 0f, -8f);
+
+            var greatblade = CreateMeshPart("BossGreatblade", weaponPivot.transform, meshes["Mesh_Boss_SentinelWeapon"], matBossWeapon, Vector3.zero);
+            greatblade.transform.localScale = new Vector3(1.15f, 1.25f, 1.15f);
+
+            var weaponTip = new GameObject("WeaponTip");
+            weaponTip.transform.SetParent(weaponPivot.transform, false);
+            weaponTip.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+
+            // Inactive compatibility ring (pure-animation telegraphs disable floor circles at runtime)
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "TelegraphRing";
             ring.transform.SetParent(root.transform, false);
@@ -606,6 +656,7 @@ namespace AF.Client.Editor
             ring.SetActive(false);
 
             root.AddComponent<NetworkObject>();
+            root.AddComponent<BossAnimationDriver>();
             root.AddComponent<BossTelegraphAI>();
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
@@ -899,7 +950,7 @@ namespace AF.Client.Editor
             Material matRock)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(6f, 1f, 6f), out var coopManager);
+            SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(9f, 1f, 9f), out var coopManager);
 
             // Softcore Survival System
             var survivalObj = new GameObject("SoftcoreSurvivalSystem");
@@ -911,7 +962,7 @@ namespace AF.Client.Editor
             // Boss Instance (520 HP 2-Phase Arena encounter)
             var boss = (GameObject)PrefabUtility.InstantiatePrefab(bossPrefab);
             boss.name = "ArenaSentinelBoss";
-            boss.transform.position = new Vector3(0f, 1.2f, 6.5f);
+            boss.transform.position = new Vector3(0f, 1.2f, 8.5f);
             var bossAi = boss.GetComponent<BossTelegraphAI>();
             if (bossAi != null)
             {
@@ -920,16 +971,16 @@ namespace AF.Client.Editor
                 bossSo.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            // Mining Ore Nodes (with stylized low-poly mesh + BoxCollider)
-            CreateMiningNode("MiningNode_Iron", new Vector3(-9f, 0f, 2f), "ore_iron", meshes["Mesh_OreNode"], matOreIron);
-            CreateMiningNode("MiningNode_Coal", new Vector3(9f, 0f, 2f), "ore_coal", meshes["Mesh_OreNode"], matOreCoal);
-            CreateMiningNode("MiningNode_Mythril", new Vector3(9f, 0f, 9f), "ore_mythril", meshes["Mesh_OreNode"], matOreMythril);
-            CreateMiningNode("MiningNode_Gold", new Vector3(-9f, 0f, 9f), "ore_gold", meshes["Mesh_OreNode"], matOreGold);
+            // Mining Ore Nodes spaced cleanly along wide arena flanks
+            CreateMiningNode("MiningNode_Iron", new Vector3(-16f, 0f, -2f), "ore_iron", meshes["Mesh_OreNode"], matOreIron);
+            CreateMiningNode("MiningNode_Coal", new Vector3(16f, 0f, -2f), "ore_coal", meshes["Mesh_OreNode"], matOreCoal);
+            CreateMiningNode("MiningNode_Mythril", new Vector3(16f, 0f, 12f), "ore_mythril", meshes["Mesh_OreNode"], matOreMythril);
+            CreateMiningNode("MiningNode_Gold", new Vector3(-16f, 0f, 12f), "ore_gold", meshes["Mesh_OreNode"], matOreGold);
 
             // Return Portal -> HomesteadScene (Extracts TripLoot!)
             var returnPortal = new GameObject("ReturnPortalToHomestead");
             returnPortal.tag = "Interactable";
-            returnPortal.transform.position = new Vector3(0f, 0f, -12f);
+            returnPortal.transform.position = new Vector3(0f, 0f, -18f);
             var portalMf = returnPortal.AddComponent<MeshFilter>();
             portalMf.sharedMesh = meshes["Mesh_PortalArch"];
             var portalMr = returnPortal.AddComponent<MeshRenderer>();
@@ -941,14 +992,26 @@ namespace AF.Client.Editor
             portalComp.TargetSceneName = AFSceneNames.HomesteadScene;
             portalComp.ExtractTripLootOnUse = true;
 
-            // Perimeter Arena Boulders & Trees
+            // 6 Tactical Arena Pillars (wide ring r = 13.5m for Soulslike & bullet-hell cover)
+            for (int p = 0; p < 6; p++)
+            {
+                float angle = (p * 60f + 30f) * Mathf.Deg2Rad;
+                Vector3 pillarPos = new Vector3(Mathf.Cos(angle) * 13.5f, 0f, Mathf.Sin(angle) * 13.5f + 2f);
+                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pillar.name = $"ArenaPillar_{p}";
+                pillar.transform.position = new Vector3(pillarPos.x, 2.2f, pillarPos.z);
+                pillar.transform.localScale = new Vector3(1.6f, 2.2f, 1.6f);
+                pillar.GetComponent<Renderer>().sharedMaterial = matRock;
+            }
+
+            // Perimeter Arena Boulders & Trees along expanded bounds
             Vector3[] arenaRocks =
             {
-                new Vector3(-18f, 0f, -10f),
-                new Vector3(18f, 0f, -10f),
-                new Vector3(-18f, 0f, 16f),
-                new Vector3(18f, 0f, 16f),
-                new Vector3(0f, 0f, 20f)
+                new Vector3(-26f, 0f, -16f),
+                new Vector3(26f, 0f, -16f),
+                new Vector3(-26f, 0f, 24f),
+                new Vector3(26f, 0f, 24f),
+                new Vector3(0f, 0f, 29f)
             };
             for (int i = 0; i < arenaRocks.Length; i++)
             {
@@ -957,11 +1020,11 @@ namespace AF.Client.Editor
                 rockCol.center = new Vector3(0f, 0.45f, 0f);
                 rockCol.size = new Vector3(1.8f, 0.9f, 1.6f);
             }
-            CreateMeshPart("ArenaPine_0", null, meshes["Mesh_PineTree"], matPineFoliage, new Vector3(-22f, 0f, 4f));
-            CreateMeshPart("ArenaPine_1", null, meshes["Mesh_PineTree"], matPineFoliage, new Vector3(22f, 0f, 4f));
+            CreateMeshPart("ArenaPine_0", null, meshes["Mesh_PineTree"], matPineFoliage, new Vector3(-30f, 0f, 4f));
+            CreateMeshPart("ArenaPine_1", null, meshes["Mesh_PineTree"], matPineFoliage, new Vector3(30f, 0f, 4f));
 
             // Runtime offline solo avatar spawn point
-            var spawnPos = new Vector3(0f, 1.0f, -8.5f);
+            var spawnPos = new Vector3(0f, 1.0f, -12f);
             var spawnPoint = new GameObject("PlayerSpawnPoint");
             spawnPoint.transform.position = spawnPos;
             coopManager.ConfigureSoloSpawn(playerPrefab, spawnPos);

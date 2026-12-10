@@ -15,8 +15,11 @@ namespace AF.Client.Combat
     [RequireComponent(typeof(CharacterController))]
     public class PlayerCombatController : NetworkBehaviour
     {
-        [SerializeField] private float moveSpeed = 6.5f;
-        [SerializeField] private float dodgeSpeed = 14.5f;
+        [SerializeField] private float moveSpeed = 7.4f;
+        [SerializeField] private float moveAccel = 95f;
+        [SerializeField] private float moveDecel = 75f;
+        [SerializeField] private float dashStartSpeed = 21f;
+        [SerializeField] private float dashEndSpeed = 7.5f;
         [SerializeField] private float attackRange = 2.8f;
         [SerializeField] private float interactRange = 2.8f;
         [SerializeField] private InputActionAsset inputActions;
@@ -64,14 +67,31 @@ namespace AF.Client.Combat
         private float _lastServerParryTime = -10f;
         private float _lungeTimer;
         private float _lungeSpeed;
+        private Vector3 _currentMoveVelocity;
+        private Vector3 _dashDirection = Vector3.forward;
+        private float _dashElapsed;
+        private int _dashAfterimageStage;
+        private float _hitFlashTimer;
+        private Vector3 _knockbackVelocity;
+        private bool _bossCollisionsIgnored;
+        private readonly List<Collider> _ignoredBossColliders = new List<Collider>();
 
+        public Vector3 AimDirection => _facingDirection;
         public bool IsLocalControlActive => !IsSpawned || IsOwner;
 
         private void Awake()
         {
+            if (inputActions != null)
+            {
+                inputActions = Instantiate(inputActions);
+            }
             _cc = GetComponent<CharacterController>();
             _animDriver = GetComponent<PlayerAnimationDriver>();
             _buildModeController = FindFirstObjectByType<HomesteadBuildModeController>();
+            if (GetComponent<DiegeticCombatRing>() == null)
+            {
+                gameObject.AddComponent<DiegeticCombatRing>();
+            }
             CacheBodyRenderers();
             RefreshStatsFromSession(resetVitals: true);
             BindInputActions();
@@ -262,13 +282,17 @@ namespace AF.Client.Combat
         {
             if (!IsLocalControlActive)
             {
-                UpdateVisualTint(NetworkIsInvulnerable.Value, NetworkIsParrying.Value, false);
+                UpdateVisualTint(NetworkIsInvulnerable.Value, NetworkIsParrying.Value, false, false);
                 return;
             }
 
             if (_lungeTimer > 0f)
             {
                 _lungeTimer = Mathf.Max(0f, _lungeTimer - Time.deltaTime);
+            }
+            if (_hitFlashTimer > 0f)
+            {
+                _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - Time.deltaTime);
             }
 
             CombatModel.Tick(Time.deltaTime);
@@ -280,10 +304,10 @@ namespace AF.Client.Combat
 
             if (_animDriver != null)
             {
-                float horizSpeed = _moveInput.magnitude * (CombatModel.IsInvulnerable ? dodgeSpeed : moveSpeed);
-                if (CombatModel.IsInvulnerable && _moveInput.sqrMagnitude < 0.01f)
+                float horizSpeed = _currentMoveVelocity.magnitude;
+                if (CombatModel.IsInvulnerable)
                 {
-                    horizSpeed = dodgeSpeed;
+                    horizSpeed = dashStartSpeed;
                 }
                 _animDriver.SetMovementSpeed(horizSpeed);
                 _animDriver.SetParrying(CombatModel.IsParrying);
@@ -305,7 +329,7 @@ namespace AF.Client.Combat
                 NetworkIsParrying.Value = CombatModel.IsParrying;
             }
 
-            UpdateVisualTint(CombatModel.IsInvulnerable, CombatModel.IsParrying, CombatModel.IsDrinkingFlask);
+            UpdateVisualTint(CombatModel.IsInvulnerable, CombatModel.IsParrying, CombatModel.IsDrinkingFlask, _hitFlashTimer > 0f);
         }
 
         private void HandlePostTickEvents()
@@ -455,6 +479,7 @@ namespace AF.Client.Combat
 
         private void UpdateAimDirection()
         {
+            bool aimUpdated = false;
             if (_aimAction != null && Camera.main != null)
             {
                 Vector2 aimVal = _aimAction.ReadValue<Vector2>();
@@ -470,47 +495,129 @@ namespace AF.Client.Combat
                         if (dir.sqrMagnitude > 0.01f)
                         {
                             _facingDirection = dir.normalized;
-                            transform.forward = _facingDirection;
-                            return;
+                            aimUpdated = true;
                         }
                     }
                 }
                 else if (aimVal.sqrMagnitude > 0.05f)
                 {
                     _facingDirection = new Vector3(aimVal.x, 0f, aimVal.y).normalized;
-                    transform.forward = _facingDirection;
-                    return;
+                    aimUpdated = true;
                 }
             }
 
-            if (_moveInput.sqrMagnitude > 0.01f)
+            bool combatActionLockFacing = CombatModel.IsAttackLocked || CombatModel.IsParrying || CombatModel.IsCharging;
+            if (_moveInput.sqrMagnitude > 0.01f && !combatActionLockFacing && !CombatModel.IsInvulnerable)
             {
-                _facingDirection = new Vector3(_moveInput.x, 0f, _moveInput.y).normalized;
+                Vector3 moveFwd = new Vector3(_moveInput.x, 0f, _moveInput.y).normalized;
+                if (!aimUpdated)
+                {
+                    _facingDirection = moveFwd;
+                }
+                transform.forward = Vector3.RotateTowards(transform.forward, moveFwd, 12.5f * Time.deltaTime, 0f);
+            }
+            else if (aimUpdated || combatActionLockFacing)
+            {
                 transform.forward = _facingDirection;
             }
         }
 
         private void MoveCharacter()
         {
+            if (CombatModel.IsInvulnerable)
+            {
+                SetBossCollisionIgnored(true);
+                _dashElapsed += Time.deltaTime;
+                float dashT = Mathf.Clamp01(_dashElapsed / CombatMath.DodgeIFrameDurationSec);
+                float easeOut = 1f - Mathf.Pow(1f - dashT, 2.2f);
+                float dashSpd = Mathf.Lerp(dashStartSpeed, dashEndSpeed, easeOut);
+
+                if ((_dashAfterimageStage == 0 && dashT >= 0.05f) ||
+                    (_dashAfterimageStage == 1 && dashT >= 0.36f) ||
+                    (_dashAfterimageStage == 2 && dashT >= 0.68f))
+                {
+                    _dashAfterimageStage++;
+                    CombatFeedbackManager.SpawnDashAfterimage(
+                        transform.position,
+                        transform.rotation,
+                        new Color(0.38f, 0.90f, 1.0f, 0.50f),
+                        0.22f);
+                }
+
+                _currentMoveVelocity = _dashDirection * dashSpd;
+                Vector3 dashVel = _currentMoveVelocity;
+                dashVel.y = _cc.isGrounded ? -1f : -9.81f;
+                _cc.Move(dashVel * Time.deltaTime);
+                return;
+            }
+
+            SetBossCollisionIgnored(false);
+
             Vector3 moveDir = new Vector3(_moveInput.x, 0f, _moveInput.y);
             if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
 
-            float speed = CombatModel.IsInvulnerable
-                ? dodgeSpeed
-                : (CombatModel.IsDrinkingFlask ? moveSpeed * 0.45f : (CombatModel.IsCharging ? moveSpeed * 0.55f : moveSpeed));
+            float targetMaxSpeed = CombatModel.IsDrinkingFlask
+                ? moveSpeed * 0.45f
+                : (CombatModel.IsCharging ? moveSpeed * 0.55f : (CombatModel.IsAttackLocked ? moveSpeed * 0.30f : moveSpeed));
 
-            Vector3 velocity = (CombatModel.IsInvulnerable && moveDir.sqrMagnitude < 0.01f ? _facingDirection : moveDir) * speed;
-            if (_lungeTimer > 0f && !CombatModel.IsInvulnerable)
+            Vector3 desiredVel = moveDir * targetMaxSpeed;
+            if (moveDir.sqrMagnitude > 0.01f && _currentMoveVelocity.sqrMagnitude < 0.04f)
             {
-                velocity += _facingDirection * _lungeSpeed;
+                // Instant Hades-like initial kick from standstill so tap movement never feels sluggish
+                _currentMoveVelocity = moveDir * (targetMaxSpeed * 0.65f);
             }
-            else if (CombatModel.IsAttackLocked)
+            float accelRate = moveDir.sqrMagnitude > 0.01f ? moveAccel : moveDecel;
+            _currentMoveVelocity = Vector3.MoveTowards(_currentMoveVelocity, desiredVel, accelRate * Time.deltaTime);
+
+            Vector3 totalVel = _currentMoveVelocity;
+            if (_lungeTimer > 0f)
             {
-                velocity *= 0.35f;
+                totalVel += _facingDirection * _lungeSpeed;
+            }
+            if (_knockbackVelocity.sqrMagnitude > 0.01f)
+            {
+                totalVel += _knockbackVelocity;
+                _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 28f * Time.deltaTime);
             }
 
-            velocity.y = _cc.isGrounded ? -1f : -9.81f;
-            _cc.Move(velocity * Time.deltaTime);
+            totalVel.y = _cc.isGrounded ? -1f : -9.81f;
+            _cc.Move(totalVel * Time.deltaTime);
+        }
+
+        private void SetBossCollisionIgnored(bool ignore)
+        {
+            if (ignore == _bossCollisionsIgnored) return;
+            _bossCollisionsIgnored = ignore;
+
+            if (ignore)
+            {
+                _ignoredBossColliders.Clear();
+                var bosses = FindObjectsByType<BossTelegraphAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < bosses.Length; i++)
+                {
+                    if (bosses[i] == null) continue;
+                    var cols = bosses[i].GetComponentsInChildren<Collider>(true);
+                    for (int c = 0; c < cols.Length; c++)
+                    {
+                        if (cols[c] != null && cols[c].enabled)
+                        {
+                            Physics.IgnoreCollision(_cc, cols[c], true);
+                            _ignoredBossColliders.Add(cols[c]);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _ignoredBossColliders.Count; i++)
+                {
+                    if (_ignoredBossColliders[i] != null && _cc != null)
+                    {
+                        Physics.IgnoreCollision(_cc, _ignoredBossColliders[i], false);
+                    }
+                }
+                _ignoredBossColliders.Clear();
+            }
         }
 
         public EquippedSlotKind TriggerSwapWeapon()
@@ -567,9 +674,16 @@ namespace AF.Client.Combat
             bool started = CombatModel.TryStartDodge();
             if (started)
             {
+                Vector3 moveDir = new Vector3(_moveInput.x, 0f, _moveInput.y);
+                _dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : _facingDirection;
+                if (_dashDirection.sqrMagnitude < 0.01f) _dashDirection = transform.forward;
+                transform.forward = _dashDirection;
+                _dashElapsed = 0f;
+                _dashAfterimageStage = 0;
+
                 _animDriver?.TriggerDodge();
                 AudioSettingsManager.PlayDodgeWhoosh();
-                CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.4f, new Color(0.95f, 0.92f, 0.45f, 0.5f), 1.0f, 0.16f);
+                CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.35f, new Color(0.55f, 0.92f, 1.0f, 0.55f), 1.15f, 0.16f);
             }
             return started;
         }
@@ -586,6 +700,7 @@ namespace AF.Client.Combat
 
         private bool ExecuteParryInternal()
         {
+            transform.forward = _facingDirection;
             return CombatModel.TryStartParry();
         }
 
@@ -630,12 +745,13 @@ namespace AF.Client.Combat
                 return false;
             }
 
+            transform.forward = _facingDirection;
             UpdateWeaponVisual(profile.Archetype);
             _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged);
 
             if (profile.LungeSpeed > 0f)
             {
-                _lungeSpeed = profile.LungeSpeed;
+                _lungeSpeed = profile.LungeSpeed * (CombatModel.LastAttackComboIndex == 2 ? 1.3f : 1.0f);
                 _lungeTimer = 0.11f;
             }
 
@@ -663,10 +779,16 @@ namespace AF.Client.Combat
 
             bool heavyVisual = profile.Archetype == WeaponArchetype.HeavyGreatsword || CombatModel.LastAttackWasCharged;
             Color slashCol = CombatModel.LastAttackWasRiposte
-                ? new Color(1.0f, 0.86f, 0.22f, 0.85f)
-                : (heavyVisual ? new Color(1.0f, 0.56f, 0.18f, 0.8f) : new Color(0.85f, 0.95f, 1.0f, 0.75f));
+                ? new Color(1.0f, 0.86f, 0.22f, 0.92f)
+                : (heavyVisual ? new Color(1.0f, 0.56f, 0.18f, 0.88f) : new Color(0.85f, 0.95f, 1.0f, 0.84f));
 
-            CombatFeedbackManager.SpawnSlashArc(transform.position, _facingDirection, profile.Range, slashCol, heavyVisual);
+            CombatFeedbackManager.SpawnSlashArc(
+                transform.position,
+                _facingDirection,
+                profile.Range,
+                slashCol,
+                heavyVisual,
+                reverseSweep: CombatModel.LastAttackComboIndex == 1);
             if (heavyVisual)
             {
                 AudioSettingsManager.PlayHeavySwing();
@@ -732,8 +854,10 @@ namespace AF.Client.Combat
             if (isRiposte)
             {
                 AudioSettingsManager.PlayRiposteImpact();
-                CombatFeedbackManager.TriggerHitstop(0.07f);
-                CombatFeedbackManager.ShakeCamera(0.36f, 0.25f);
+                CombatFeedbackManager.TriggerHitstop(0.08f);
+                CombatFeedbackManager.ShakeCamera(0.40f, 0.26f);
+                CombatFeedbackManager.PulseCameraZoom(2.2f, 0.24f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.88f, 0.22f), 16, 12f, 0.32f);
                 CombatFeedbackManager.SpawnImpactBurst(hitPos + Vector3.up * 0.9f, new Color(1f, 0.85f, 0.2f), 2.1f, 0.30f);
                 CombatFeedbackManager.SpawnFloatingText(
                     hitPos,
@@ -743,8 +867,11 @@ namespace AF.Client.Combat
             }
             else if (isCharged)
             {
-                CombatFeedbackManager.TriggerHitstop(0.06f);
-                CombatFeedbackManager.ShakeCamera(0.28f, 0.20f);
+                AudioSettingsManager.PlayHitImpact(heavy: true);
+                CombatFeedbackManager.TriggerHitstop(0.065f);
+                CombatFeedbackManager.ShakeCamera(0.30f, 0.22f);
+                CombatFeedbackManager.PulseCameraZoom(1.4f, 0.18f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.62f, 0.18f), 12, 10f, 0.28f);
                 CombatFeedbackManager.SpawnImpactBurst(hitPos + Vector3.up * 0.9f, new Color(1f, 0.58f, 0.15f), 1.7f, 0.24f);
                 CombatFeedbackManager.SpawnFloatingText(
                     hitPos,
@@ -754,9 +881,10 @@ namespace AF.Client.Combat
             }
             else
             {
-                CombatFeedbackManager.TriggerHitstop(0.04f);
-                CombatFeedbackManager.ShakeCamera(0.12f, 0.10f);
-                CombatFeedbackManager.SpawnImpactBurst(hitPos + Vector3.up * 0.9f, new Color(1f, 0.95f, 0.8f), 1.1f, 0.18f);
+                AudioSettingsManager.PlayHitImpact(heavy: false);
+                CombatFeedbackManager.TriggerHitstop(0.042f);
+                CombatFeedbackManager.ShakeCamera(0.14f, 0.11f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 0.95f, -_facingDirection, new Color(0.95f, 0.92f, 0.78f), 7, 8f, 0.20f);
                 CombatFeedbackManager.SpawnFloatingText(hitPos, $"-{damage:0}", AFUiTheme.TextPrimary, 20f);
             }
         }
@@ -896,9 +1024,11 @@ namespace AF.Client.Combat
 
                 GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.PARRIED"));
                 AudioSettingsManager.PlayParryClang();
-                CombatFeedbackManager.TriggerHitstop(0.075f);
-                CombatFeedbackManager.ShakeCamera(0.30f, 0.22f);
-                CombatFeedbackManager.SpawnShockwaveRing(transform.position + _facingDirection * 0.8f, new Color(1f, 0.85f, 0.2f), 2.2f, 0.25f);
+                CombatFeedbackManager.TriggerHitstop(0.08f);
+                CombatFeedbackManager.ShakeCamera(0.32f, 0.24f);
+                CombatFeedbackManager.PulseCameraZoom(2.1f, 0.22f);
+                CombatFeedbackManager.SpawnSparkBurst(transform.position + _facingDirection * 0.8f + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.88f, 0.24f), 16, 12f, 0.32f);
+                CombatFeedbackManager.SpawnShockwaveRing(transform.position + _facingDirection * 0.8f, new Color(1f, 0.85f, 0.2f), 2.4f, 0.25f);
                 CombatFeedbackManager.SpawnFloatingText(transform.position, LocalizationManager.Get("combat.parry"), AFUiTheme.TextGold, 26f);
             }
             else if (res == HitResolution.Dodged)
@@ -908,7 +1038,8 @@ namespace AF.Client.Combat
             }
             else if (res == HitResolution.Died)
             {
-                CombatFeedbackManager.ShakeCamera(0.40f, 0.35f);
+                SetBossCollisionIgnored(false);
+                CombatFeedbackManager.ShakeCamera(0.42f, 0.35f);
                 var survival = FindFirstObjectByType<SoftcoreSurvivalSystem>();
                 if (survival != null)
                 {
@@ -919,9 +1050,19 @@ namespace AF.Client.Combat
             }
             else if (taken > 0f)
             {
+                _hitFlashTimer = 0.13f;
+                if (sourceBoss != null)
+                {
+                    Vector3 pushDir = transform.position - sourceBoss.transform.position;
+                    pushDir.y = 0f;
+                    if (pushDir.sqrMagnitude > 0.01f)
+                    {
+                        _knockbackVelocity = pushDir.normalized * 7.5f;
+                    }
+                }
                 GameSessionState.Instance.SetStatus(LocalizationManager.Format("status.HIT", $"{taken:0}"));
                 AudioSettingsManager.PlayAlert();
-                CombatFeedbackManager.ShakeCamera(0.22f, 0.18f);
+                CombatFeedbackManager.ShakeCamera(0.24f, 0.18f);
                 if (CombatModel.LastHitWasUnparryable)
                 {
                     CombatFeedbackManager.SpawnFloatingText(transform.position, LocalizationManager.Get("combat.unparryable"), AFUiTheme.TextDanger, 22f);
@@ -940,9 +1081,9 @@ namespace AF.Client.Combat
             return res;
         }
 
-        private void UpdateVisualTint(bool invuln, bool parrying, bool drinking)
+        private void UpdateVisualTint(bool invuln, bool parrying, bool drinking, bool hitFlashing)
         {
-            int state = parrying ? 2 : (invuln ? 1 : (drinking ? 3 : 0));
+            int state = hitFlashing ? 4 : (parrying ? 2 : (invuln ? 1 : (drinking ? 3 : 0)));
             if (state == _lastTintState || _bodyRenderers.Count == 0)
             {
                 return;
@@ -955,7 +1096,11 @@ namespace AF.Client.Combat
                 if (r == null) continue;
 
                 Color target = _originalBodyColors[i];
-                if (parrying)
+                if (hitFlashing)
+                {
+                    target = Color.Lerp(target, new Color(1.0f, 0.24f, 0.24f), 0.82f);
+                }
+                else if (parrying)
                 {
                     target = Color.Lerp(target, new Color(1.0f, 0.88f, 0.25f), 0.72f);
                 }

@@ -28,6 +28,20 @@ namespace AF.Client.Core
         private static AudioClip _weaponSwapClip;
         private static AudioClip _bossRoarClip;
         private static AudioClip _bossSlamClip;
+        private static AudioClip _parryCueGlintClip;
+        private static AudioClip _unparryableCueClip;
+        private static AudioClip _hitLightClip;
+        private static AudioClip _hitHeavyClip;
+
+        private struct SynthLayer
+        {
+            public float StartFreqHz;
+            public float EndFreqHz;
+            public float Amplitude;
+            public float DelayFraction;
+            public float DecayPower;
+            public bool HarmonicMetallic;
+        }
 
         public static float MasterVolume
         {
@@ -114,32 +128,75 @@ namespace AF.Client.Core
 
         public static void PlaySwordSwing()
         {
-            PlayClip(ref _swordSwingClip, "af_sfx_sword_swing", 480f, 190f, 0.09f, 0.28f);
+            PlayMultiLayerClip(ref _swordSwingClip, "af_sfx_sword_swing", 0.11f, 0.34f, noiseMix: 0.45f,
+                new SynthLayer { StartFreqHz = 620f, EndFreqHz = 190f, Amplitude = 0.65f, DecayPower = 2.2f },
+                new SynthLayer { StartFreqHz = 1320f, EndFreqHz = 440f, Amplitude = 0.28f, DecayPower = 2.8f, HarmonicMetallic = true });
         }
 
         public static void PlayHeavySwing()
         {
-            PlayClip(ref _heavySwingClip, "af_sfx_heavy_swing", 240f, 85f, 0.17f, 0.42f);
+            PlayMultiLayerClip(ref _heavySwingClip, "af_sfx_heavy_swing", 0.22f, 0.48f, noiseMix: 0.55f,
+                new SynthLayer { StartFreqHz = 280f, EndFreqHz = 72f, Amplitude = 0.78f, DecayPower = 1.9f },
+                new SynthLayer { StartFreqHz = 560f, EndFreqHz = 150f, Amplitude = 0.35f, DecayPower = 2.4f, HarmonicMetallic = true });
         }
 
         public static void PlayRangedShot()
         {
-            PlayClip(ref _rangedShotClip, "af_sfx_ranged_shot", 920f, 380f, 0.11f, 0.28f);
+            PlayMultiLayerClip(ref _rangedShotClip, "af_sfx_ranged_shot", 0.14f, 0.34f, noiseMix: 0.22f,
+                new SynthLayer { StartFreqHz = 1040f, EndFreqHz = 320f, Amplitude = 0.70f, DecayPower = 2.4f },
+                new SynthLayer { StartFreqHz = 1650f, EndFreqHz = 980f, Amplitude = 0.32f, DecayPower = 3.0f, HarmonicMetallic = true });
         }
 
         public static void PlayParryClang()
         {
-            PlayClip(ref _parryClangClip, "af_sfx_parry_clang", 1280f, 640f, 0.22f, 0.48f);
+            PlayMultiLayerClip(ref _parryClangClip, "af_sfx_parry_clang", 0.34f, 0.55f, noiseMix: 0.18f,
+                new SynthLayer { StartFreqHz = 1480f, EndFreqHz = 1360f, Amplitude = 0.62f, DecayPower = 1.5f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 2210f, EndFreqHz = 2090f, Amplitude = 0.48f, DecayPower = 1.8f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 3320f, EndFreqHz = 2980f, Amplitude = 0.32f, DecayPower = 2.2f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 180f, EndFreqHz = 70f, Amplitude = 0.45f, DecayPower = 3.5f });
+        }
+
+        public static void PlayParryCueGlint()
+        {
+            PlayMultiLayerClip(ref _parryCueGlintClip, "af_sfx_parry_cue_glint", 0.14f, 0.38f, noiseMix: 0.05f,
+                new SynthLayer { StartFreqHz = 1950f, EndFreqHz = 2850f, Amplitude = 0.65f, DecayPower = 2.4f, HarmonicMetallic = true },
+                new SynthLayer { StartFreqHz = 3120f, EndFreqHz = 4150f, Amplitude = 0.35f, DecayPower = 3.0f, HarmonicMetallic = true });
+        }
+
+        public static void PlayUnparryableCue()
+        {
+            PlayMultiLayerClip(ref _unparryableCueClip, "af_sfx_unparryable_cue", 0.38f, 0.48f, noiseMix: 0.25f,
+                new SynthLayer { StartFreqHz = 110f, EndFreqHz = 58f, Amplitude = 0.80f, DecayPower = 1.4f },
+                new SynthLayer { StartFreqHz = 215f, EndFreqHz = 128f, Amplitude = 0.45f, DecayPower = 1.8f });
         }
 
         public static void PlayRiposteImpact()
         {
-            PlayClip(ref _riposteClip, "af_sfx_riposte", 620f, 140f, 0.24f, 0.50f);
+            PlayMultiLayerClip(ref _riposteClip, "af_sfx_riposte", 0.30f, 0.58f, noiseMix: 0.30f,
+                new SynthLayer { StartFreqHz = 120f, EndFreqHz = 38f, Amplitude = 0.85f, DecayPower = 2.0f },
+                new SynthLayer { StartFreqHz = 980f, EndFreqHz = 420f, Amplitude = 0.48f, DecayPower = 2.5f, HarmonicMetallic = true });
         }
 
         public static void PlayDodgeWhoosh()
         {
-            PlayClip(ref _dodgeWhooshClip, "af_sfx_dodge_whoosh", 320f, 140f, 0.12f, 0.25f);
+            PlayMultiLayerClip(ref _dodgeWhooshClip, "af_sfx_dodge_whoosh", 0.14f, 0.30f, noiseMix: 0.65f,
+                new SynthLayer { StartFreqHz = 420f, EndFreqHz = 140f, Amplitude = 0.55f, DecayPower = 2.6f });
+        }
+
+        public static void PlayHitImpact(bool heavy)
+        {
+            if (heavy)
+            {
+                PlayMultiLayerClip(ref _hitHeavyClip, "af_sfx_hit_heavy", 0.14f, 0.45f, noiseMix: 0.40f,
+                    new SynthLayer { StartFreqHz = 145f, EndFreqHz = 45f, Amplitude = 0.80f, DecayPower = 2.4f },
+                    new SynthLayer { StartFreqHz = 520f, EndFreqHz = 190f, Amplitude = 0.35f, DecayPower = 3.2f, HarmonicMetallic = true });
+            }
+            else
+            {
+                PlayMultiLayerClip(ref _hitLightClip, "af_sfx_hit_light", 0.10f, 0.36f, noiseMix: 0.38f,
+                    new SynthLayer { StartFreqHz = 210f, EndFreqHz = 75f, Amplitude = 0.72f, DecayPower = 2.8f },
+                    new SynthLayer { StartFreqHz = 760f, EndFreqHz = 310f, Amplitude = 0.28f, DecayPower = 3.5f, HarmonicMetallic = true });
+            }
         }
 
         public static void PlayFlaskDrink()
@@ -154,12 +211,99 @@ namespace AF.Client.Core
 
         public static void PlayBossRoar()
         {
-            PlayClip(ref _bossRoarClip, "af_sfx_boss_roar", 145f, 62f, 0.42f, 0.50f);
+            PlayMultiLayerClip(ref _bossRoarClip, "af_sfx_boss_roar", 0.55f, 0.55f, noiseMix: 0.38f,
+                new SynthLayer { StartFreqHz = 145f, EndFreqHz = 52f, Amplitude = 0.85f, DecayPower = 1.3f },
+                new SynthLayer { StartFreqHz = 218f, EndFreqHz = 78f, Amplitude = 0.52f, DecayPower = 1.5f });
         }
 
         public static void PlayBossSlam()
         {
-            PlayClip(ref _bossSlamClip, "af_sfx_boss_slam", 170f, 48f, 0.28f, 0.48f);
+            PlayMultiLayerClip(ref _bossSlamClip, "af_sfx_boss_slam", 0.40f, 0.58f, noiseMix: 0.45f,
+                new SynthLayer { StartFreqHz = 95f, EndFreqHz = 32f, Amplitude = 0.90f, DecayPower = 1.8f },
+                new SynthLayer { StartFreqHz = 190f, EndFreqHz = 64f, Amplitude = 0.42f, DecayPower = 2.4f });
+        }
+
+        private static void PlayMultiLayerClip(
+            ref AudioClip clip,
+            string clipName,
+            float durationSeconds,
+            float masterGain,
+            float noiseMix,
+            params SynthLayer[] layers)
+        {
+            EnsureInitialized();
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            if (_masterVolume <= 0.001f || _sfxVolume <= 0.001f) return;
+
+            EnsureAudioSource();
+            if (_sfxSource == null) return;
+
+            if (clip == null)
+            {
+                clip = CreateMultiLayerClip(clipName, durationSeconds, masterGain, noiseMix, layers);
+            }
+
+            if (clip != null)
+            {
+                _sfxSource.PlayOneShot(clip, _sfxVolume);
+            }
+        }
+
+        private static AudioClip CreateMultiLayerClip(
+            string name,
+            float durationSeconds,
+            float masterGain,
+            float noiseMix,
+            SynthLayer[] layers)
+        {
+            const int sampleRate = 22050;
+            int sampleCount = Mathf.Max(64, Mathf.RoundToInt(sampleRate * durationSeconds));
+            var samples = new float[sampleCount];
+            var phases = new double[layers != null ? layers.Length : 0];
+            uint noiseSeed = (uint)(name.GetHashCode() ^ 0x51F2A3B1);
+            float lpNoise = 0f;
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleCount;
+                float sum = 0f;
+
+                if (layers != null)
+                {
+                    for (int l = 0; l < layers.Length; l++)
+                    {
+                        ref readonly var layer = ref layers[l];
+                        if (t < layer.DelayFraction) continue;
+                        float lt = Mathf.Clamp01((t - layer.DelayFraction) / Mathf.Max(0.05f, 1f - layer.DelayFraction));
+                        float freq = Mathf.Lerp(layer.StartFreqHz, layer.EndFreqHz, lt);
+                        phases[l] += (2.0 * System.Math.PI * freq) / sampleRate;
+
+                        float attack = Mathf.Clamp01(lt / 0.05f);
+                        float decay = Mathf.Pow(1f - lt, Mathf.Max(1f, layer.DecayPower));
+                        float wave = Mathf.Sin((float)phases[l]);
+                        if (layer.HarmonicMetallic)
+                        {
+                            wave = wave * 0.72f + Mathf.Sin((float)(phases[l] * 2.41f)) * 0.28f;
+                        }
+                        sum += wave * attack * decay * layer.Amplitude;
+                    }
+                }
+
+                if (noiseMix > 0.001f)
+                {
+                    noiseSeed = noiseSeed * 1664525u + 1013904223u;
+                    float white = ((noiseSeed & 0xFFFF) / 32768f) - 1f;
+                    lpNoise = lpNoise * 0.62f + white * 0.38f;
+                    float nEnv = Mathf.Clamp01(t / 0.06f) * Mathf.Pow(1f - t, 2.2f);
+                    sum += lpNoise * nEnv * noiseMix;
+                }
+
+                samples[i] = Mathf.Clamp(sum * masterGain, -0.95f, 0.95f);
+            }
+
+            var clip = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         private static void ApplyAudioListenerVolume()

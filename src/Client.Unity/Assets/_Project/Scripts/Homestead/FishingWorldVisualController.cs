@@ -1,6 +1,8 @@
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.Visuals;
 using AF.Shared.Enums;
+using TMPro;
 using UnityEngine;
 
 namespace AF.Client.Homestead
@@ -11,7 +13,8 @@ namespace AF.Client.Homestead
         CastAim = 1,
         BobberWait = 2,
         BiteActive = 3,
-        Reeling = 4
+        Reeling = 4,
+        CatchCelebrate = 5
     }
 
     public class FishingWorldVisualController : MonoBehaviour
@@ -28,27 +31,43 @@ namespace AF.Client.Homestead
         private float _whirlpoolSpin;
 
         private Transform _playerTransform;
+        private PlayerAnimationDriver _playerAnim;
         private GameObject _rodVisual;
         private GameObject _bobberVisual;
+        private GameObject _fishShadowVisual;
+        private GameObject _biteExclaimObj;
+        private TextMeshPro _biteExclaimTmp;
         private LineRenderer _lineRenderer;
         private Material _rodMat;
         private Material _bobberMat;
         private Material _lineMat;
+        private Material _shadowMat;
 
         private FishingVisualPhase _phase = FishingVisualPhase.Idle;
         private Vector3 _bobberBaseWorld;
-        private float _phaseTimer;
         private Vector3 _castStartWorld;
+        private float _phaseTimer;
+        private float _nibbleDipTimer;
+        private float _shadowApproach01;
+        private Vector3 _shadowStartWorld;
+
+        // Reeling tension & splashes
+        private float _reelTension01;
+        private bool _reelInsideBar = true;
+        private float _reelSplashTimer;
+        private float _celebrateTimer;
 
         // Leaping fish
         private GameObject _leapingFish;
         private float _leapElapsed;
-        private float _leapDuration = 1.05f;
+        private float _leapDuration = 1.15f;
         private Vector3 _leapStart;
         private Vector3 _leapEnd;
 
         public bool HasActiveWhirlpool => _whirlpoolActive;
         public FishingVisualPhase CurrentPhase => _phase;
+        public float CurrentShadowApproach01 => _shadowApproach01;
+        public float CurrentReelTension01 => _reelTension01;
 
         private void Awake()
         {
@@ -114,17 +133,13 @@ namespace AF.Client.Homestead
             AudioSettingsManager.PlayWaterSplash();
         }
 
-        public void SetPhase(FishingVisualPhase phase, Transform playerTransform = null, FishingCastZone castZone = FishingCastZone.Shallow, float castPower = 0.5f)
+        public void SetPhase(
+            FishingVisualPhase phase,
+            Transform playerTransform = null,
+            FishingCastZone castZone = FishingCastZone.Shallow,
+            float castPower = 0.5f)
         {
-            if (playerTransform != null)
-            {
-                _playerTransform = playerTransform;
-            }
-            else if (_playerTransform == null)
-            {
-                var p = GameObject.FindGameObjectWithTag("Player");
-                if (p != null) _playerTransform = p.transform;
-            }
+            ResolvePlayerRefs(playerTransform);
 
             _phase = phase;
             _phaseTimer = 0f;
@@ -136,13 +151,24 @@ namespace AF.Client.Homestead
             }
 
             EnsureActiveRodAndBobber();
+            OrientPlayerTowardPond();
+
+            Vector3 pondFocus = transform.TransformPoint(pondCenterLocal);
+            TopDownCameraFollow.Instance?.SetFishingFocus(true, pondFocus);
+
             if (phase == FishingVisualPhase.CastAim)
             {
+                _playerAnim?.SetFishingAnimMode(1);
                 if (_bobberVisual != null) _bobberVisual.SetActive(false);
+                if (_fishShadowVisual != null) _fishShadowVisual.SetActive(false);
+                if (_biteExclaimObj != null) _biteExclaimObj.SetActive(false);
                 if (_lineRenderer != null) _lineRenderer.enabled = false;
+                _reelTension01 = 0f;
+                _reelInsideBar = true;
             }
             else if (phase == FishingVisualPhase.BobberWait)
             {
+                _playerAnim?.SetFishingAnimMode(2);
                 Vector3 targetLocal = castZone switch
                 {
                     FishingCastZone.Whirlpool when _whirlpoolActive => whirlpoolLocal,
@@ -156,21 +182,73 @@ namespace AF.Client.Homestead
                     _bobberVisual.SetActive(true);
                     _bobberVisual.transform.position = _castStartWorld;
                 }
+                if (_biteExclaimObj != null) _biteExclaimObj.SetActive(false);
                 if (_lineRenderer != null) _lineRenderer.enabled = true;
+
+                // Spawn approaching fish shadow out in deeper water
+                _shadowApproach01 = 0f;
+                _shadowStartWorld = _bobberBaseWorld + new Vector3(-2.4f, -0.09f, Random.Range(-1.3f, 1.3f));
+                if (_fishShadowVisual != null)
+                {
+                    _fishShadowVisual.SetActive(true);
+                    _fishShadowVisual.transform.position = _shadowStartWorld;
+                }
                 AudioSettingsManager.PlayFishingCast();
             }
             else if (phase == FishingVisualPhase.BiteActive)
             {
-                AudioSettingsManager.PlayBobberBite();
-                if (_bobberVisual != null)
+                _playerAnim?.SetFishingAnimMode(2);
+                _shadowApproach01 = 1f;
+                if (_fishShadowVisual != null) _fishShadowVisual.SetActive(false);
+                if (_biteExclaimObj != null)
                 {
-                    SpawnWaterRing(_bobberBaseWorld, new Color(1.0f, 0.85f, 0.25f));
+                    _biteExclaimObj.SetActive(true);
+                    _biteExclaimObj.transform.position = _bobberBaseWorld + Vector3.up * 1.1f;
                 }
+                SpawnWaterSplashBurst(_bobberBaseWorld, 5, new Color(0.82f, 0.94f, 1.0f));
+                SpawnWaterRing(_bobberBaseWorld, new Color(1.0f, 0.85f, 0.25f));
+                TopDownCameraFollow.Instance?.AddShake(0.18f, 0.22f);
+                TopDownCameraFollow.Instance?.AddZoomPunch(1.1f, 0.25f);
+                AudioSettingsManager.PlayBobberBite();
             }
             else if (phase == FishingVisualPhase.Reeling)
             {
-                AudioSettingsManager.PlayReelTick();
+                _playerAnim?.SetFishingAnimMode(3);
+                if (_fishShadowVisual != null) _fishShadowVisual.SetActive(false);
+                if (_biteExclaimObj != null) _biteExclaimObj.SetActive(false);
+                _reelSplashTimer = 0.05f;
+                TopDownCameraFollow.Instance?.AddShake(0.12f, 0.15f);
+                AudioSettingsManager.PlayReelTickPitched(0.15f);
             }
+            else if (phase == FishingVisualPhase.CatchCelebrate)
+            {
+                _playerAnim?.SetFishingAnimMode(4);
+                _celebrateTimer = 1.1f;
+                if (_rodVisual != null) _rodVisual.SetActive(false);
+                if (_bobberVisual != null) _bobberVisual.SetActive(false);
+                if (_fishShadowVisual != null) _fishShadowVisual.SetActive(false);
+                if (_biteExclaimObj != null) _biteExclaimObj.SetActive(false);
+                if (_lineRenderer != null) _lineRenderer.enabled = false;
+            }
+        }
+
+        public void SetShadowApproachProgress(float progress01)
+        {
+            _shadowApproach01 = Mathf.Clamp01(progress01);
+        }
+
+        public void TriggerNibblePulse()
+        {
+            if (_phase != FishingVisualPhase.BobberWait) return;
+            _nibbleDipTimer = 0.28f;
+            SpawnWaterRing(_bobberBaseWorld, new Color(0.68f, 0.88f, 1.0f));
+            AudioSettingsManager.PlayBobberNibble();
+        }
+
+        public void SetReelTension(float tension01, bool fishInsideBar)
+        {
+            _reelTension01 = Mathf.Clamp01(tension01);
+            _reelInsideBar = fishInsideBar;
         }
 
         public void TriggerCaughtFishJump(FishRarity rarity, FishMutationFlags mutations)
@@ -203,23 +281,58 @@ namespace AF.Client.Homestead
             var mat = CreateSolidMaterial(c);
             mr.sharedMaterial = mat;
 
-            float scale = (mutations & FishMutationFlags.Giant) != 0 ? 1.45f : 1.0f;
+            float scale = (mutations & FishMutationFlags.Giant) != 0 ? 1.55f : 1.12f;
             _leapingFish.transform.localScale = Vector3.one * scale;
 
             _leapStart = _bobberBaseWorld != Vector3.zero ? _bobberBaseWorld : transform.TransformPoint(pondCenterLocal);
-            _leapEnd = _playerTransform != null ? _playerTransform.position + Vector3.up * 0.9f : transform.TransformPoint(new Vector3(3.4f, 0.9f, 0f));
+            _leapEnd = _playerTransform != null ? _playerTransform.position + Vector3.up * 1.15f : transform.TransformPoint(new Vector3(3.4f, 1.15f, 0f));
             _leapingFish.transform.position = _leapStart;
             _leapElapsed = 0f;
 
             SpawnWaterRing(_leapStart, c);
+            SpawnWaterSplashBurst(_leapStart, 8, c);
+            TopDownCameraFollow.Instance?.AddZoomPunch(1.6f, 0.32f);
+            TopDownCameraFollow.Instance?.AddShake(0.16f, 0.20f);
         }
 
         public void EndFishingVisuals()
         {
             _phase = FishingVisualPhase.Idle;
+            _reelTension01 = 0f;
+            _reelInsideBar = true;
+            _playerAnim?.SetFishingAnimMode(0);
+            TopDownCameraFollow.Instance?.SetFishingFocus(false);
             if (_rodVisual != null) _rodVisual.SetActive(false);
             if (_bobberVisual != null) _bobberVisual.SetActive(false);
+            if (_fishShadowVisual != null) _fishShadowVisual.SetActive(false);
+            if (_biteExclaimObj != null) _biteExclaimObj.SetActive(false);
             if (_lineRenderer != null) _lineRenderer.enabled = false;
+        }
+
+        private void ResolvePlayerRefs(Transform overridePlayer)
+        {
+            if (overridePlayer != null) _playerTransform = overridePlayer;
+            else if (_playerTransform == null)
+            {
+                var p = GameObject.FindGameObjectWithTag("Player");
+                if (p != null) _playerTransform = p.transform;
+            }
+            if (_playerTransform != null && _playerAnim == null)
+            {
+                _playerAnim = _playerTransform.GetComponentInChildren<PlayerAnimationDriver>();
+            }
+        }
+
+        private void OrientPlayerTowardPond()
+        {
+            if (_playerTransform == null) return;
+            Vector3 pondCenter = transform.TransformPoint(pondCenterLocal);
+            Vector3 dir = pondCenter - _playerTransform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.01f)
+            {
+                _playerTransform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            }
         }
 
         private void EnsureWhirlpoolVisual()
@@ -263,7 +376,7 @@ namespace AF.Client.Homestead
             {
                 _rodVisual.transform.SetParent(_playerTransform, false);
                 _rodVisual.transform.localPosition = new Vector3(0.42f, 0.95f, 0.28f);
-                _rodVisual.transform.localRotation = Quaternion.Euler(46f, -90f, 0f);
+                _rodVisual.transform.localRotation = Quaternion.Euler(46f, 0f, 0f);
             }
             else
             {
@@ -282,15 +395,38 @@ namespace AF.Client.Homestead
                 mr.sharedMaterial = _bobberMat;
             }
 
+            if (_fishShadowVisual == null)
+            {
+                _fishShadowVisual = new GameObject("FishingShadow");
+                var mf = _fishShadowVisual.AddComponent<MeshFilter>();
+                mf.sharedMesh = LowPolyMeshFactory.CreateMeshByName("Mesh_Fish_Common");
+                var mr = _fishShadowVisual.AddComponent<MeshRenderer>();
+                _shadowMat = CreateSolidMaterial(new Color(0.05f, 0.11f, 0.18f));
+                mr.sharedMaterial = _shadowMat;
+                _fishShadowVisual.transform.localScale = new Vector3(1.1f, 0.35f, 1.35f);
+            }
+
+            if (_biteExclaimObj == null)
+            {
+                _biteExclaimObj = new GameObject("BiteExclaimWorld");
+                _biteExclaimTmp = _biteExclaimObj.AddComponent<TextMeshPro>();
+                _biteExclaimTmp.text = "!";
+                _biteExclaimTmp.fontSize = 11f;
+                _biteExclaimTmp.fontStyle = FontStyles.Bold;
+                _biteExclaimTmp.alignment = TextAlignmentOptions.Center;
+                _biteExclaimTmp.color = new Color(1.0f, 0.86f, 0.18f);
+                _biteExclaimObj.SetActive(false);
+            }
+
             if (_lineRenderer == null)
             {
                 var lineObj = new GameObject("FishingLine");
                 lineObj.transform.SetParent(transform, false);
                 _lineRenderer = lineObj.AddComponent<LineRenderer>();
-                _lineRenderer.positionCount = 2;
-                _lineRenderer.startWidth = 0.025f;
-                _lineRenderer.endWidth = 0.02f;
-                _lineMat = CreateSolidMaterial(new Color(0.92f, 0.96f, 1.0f));
+                _lineRenderer.positionCount = 14;
+                _lineRenderer.startWidth = 0.028f;
+                _lineRenderer.endWidth = 0.018f;
+                _lineMat = CreateSolidMaterial(new Color(0.94f, 0.97f, 1.0f));
                 _lineRenderer.sharedMaterial = _lineMat;
             }
         }
@@ -324,6 +460,33 @@ namespace AF.Client.Homestead
         {
             if (_phase == FishingVisualPhase.Idle) return;
             _phaseTimer += Time.unscaledDeltaTime;
+            if (_nibbleDipTimer > 0f) _nibbleDipTimer = Mathf.Max(0f, _nibbleDipTimer - Time.unscaledDeltaTime);
+
+            if (_phase == FishingVisualPhase.CatchCelebrate)
+            {
+                _celebrateTimer -= Time.unscaledDeltaTime;
+                if (_celebrateTimer <= 0f) _playerAnim?.SetFishingAnimMode(2);
+                return;
+            }
+
+            // Pose rod dynamically
+            if (_rodVisual != null && _playerTransform != null)
+            {
+                if (_phase == FishingVisualPhase.CastAim)
+                {
+                    _rodVisual.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+                }
+                else if (_phase == FishingVisualPhase.Reeling)
+                {
+                    float strainPitch = Mathf.Lerp(54f, 78f, _reelTension01) + (_reelInsideBar ? 0f : Mathf.Sin(Time.unscaledTime * 34f) * 6f);
+                    float yawWobble = Mathf.Sin(Time.unscaledTime * 16f) * (2f + _reelTension01 * 5f);
+                    _rodVisual.transform.localRotation = Quaternion.Euler(strainPitch, yawWobble, 0f);
+                }
+                else
+                {
+                    _rodVisual.transform.localRotation = Quaternion.Euler(46f, 0f, 0f);
+                }
+            }
 
             if (_bobberVisual != null && _bobberVisual.activeSelf)
             {
@@ -331,31 +494,103 @@ namespace AF.Client.Homestead
                 {
                     float u = _phaseTimer / 0.38f;
                     Vector3 p = Vector3.Lerp(_castStartWorld, _bobberBaseWorld, u);
-                    p.y += Mathf.Sin(u * Mathf.PI) * 1.4f;
+                    p.y += Mathf.Sin(u * Mathf.PI) * 1.6f;
                     _bobberVisual.transform.position = p;
                 }
                 else if (_phase == FishingVisualPhase.BiteActive)
                 {
-                    float plunge = -0.18f - 0.08f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 16f));
+                    float plunge = -0.22f - 0.10f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 18f));
                     _bobberVisual.transform.position = _bobberBaseWorld + new Vector3(0f, plunge, 0f);
                 }
                 else if (_phase == FishingVisualPhase.Reeling)
                 {
-                    float jitterX = Mathf.Sin(Time.unscaledTime * 19f) * 0.22f;
-                    float jitterZ = Mathf.Cos(Time.unscaledTime * 13f) * 0.22f;
-                    _bobberVisual.transform.position = _bobberBaseWorld + new Vector3(jitterX, -0.05f, jitterZ);
+                    float amp = _reelInsideBar ? 0.18f : 0.34f;
+                    float jitterX = Mathf.Sin(Time.unscaledTime * 20f) * amp;
+                    float jitterZ = Mathf.Cos(Time.unscaledTime * 14f) * amp;
+                    _bobberVisual.transform.position = _bobberBaseWorld + new Vector3(jitterX, -0.06f, jitterZ);
+
+                    _reelSplashTimer -= Time.unscaledDeltaTime;
+                    if (_reelSplashTimer <= 0f)
+                    {
+                        _reelSplashTimer = _reelInsideBar ? 0.35f : 0.18f;
+                        SpawnWaterSplashBurst(_bobberVisual.transform.position, _reelInsideBar ? 2 : 3, new Color(0.84f, 0.95f, 1.0f));
+                        if (!_reelInsideBar)
+                        {
+                            TopDownCameraFollow.Instance?.AddShake(0.06f, 0.10f);
+                        }
+                    }
                 }
                 else
                 {
-                    float bob = Mathf.Sin(Time.unscaledTime * 3.2f) * 0.05f;
+                    float bob = Mathf.Sin(Time.unscaledTime * 3.4f) * 0.05f - (_nibbleDipTimer > 0f ? Mathf.Sin((_nibbleDipTimer / 0.28f) * Mathf.PI) * 0.14f : 0f);
                     _bobberVisual.transform.position = _bobberBaseWorld + new Vector3(0f, bob, 0f);
                 }
 
-                if (_lineRenderer != null && _lineRenderer.enabled)
+                // Update approaching fish shadow during BobberWait
+                if (_phase == FishingVisualPhase.BobberWait && _fishShadowVisual != null && _fishShadowVisual.activeSelf)
                 {
-                    _lineRenderer.SetPosition(0, GetRodTipWorld());
-                    _lineRenderer.SetPosition(1, _bobberVisual.transform.position);
+                    Vector3 targetPos = _bobberBaseWorld + new Vector3(-0.22f, -0.10f, 0f);
+                    Vector3 cur = Vector3.Lerp(_shadowStartWorld, targetPos, _shadowApproach01);
+                    cur.x += Mathf.Sin(Time.unscaledTime * 4f) * 0.06f;
+                    _fishShadowVisual.transform.position = cur;
+                    Vector3 dir = targetPos - _shadowStartWorld;
+                    dir.y = 0f;
+                    if (dir.sqrMagnitude > 0.001f)
+                    {
+                        _fishShadowVisual.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                    }
                 }
+
+                if (_biteExclaimObj != null && _biteExclaimObj.activeSelf)
+                {
+                    _biteExclaimObj.transform.position = _bobberBaseWorld + Vector3.up * (1.15f + Mathf.Sin(Time.unscaledTime * 16f) * 0.14f);
+                    if (Camera.main != null)
+                    {
+                        _biteExclaimObj.transform.rotation = Camera.main.transform.rotation;
+                    }
+                }
+
+                UpdateBezierFishingLine();
+            }
+        }
+
+        private void UpdateBezierFishingLine()
+        {
+            if (_lineRenderer == null || !_lineRenderer.enabled || _bobberVisual == null) return;
+            Vector3 p0 = GetRodTipWorld();
+            Vector3 p2 = _bobberVisual.transform.position;
+            float sag = _phase == FishingVisualPhase.Reeling
+                ? Mathf.Lerp(0.18f, 0.01f, _reelTension01)
+                : (_phase == FishingVisualPhase.BiteActive ? 0.02f : 0.42f);
+
+            Vector3 mid = (p0 + p2) * 0.5f;
+            mid.y -= sag;
+
+            int count = _lineRenderer.positionCount;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)(count - 1);
+                Vector3 a = Vector3.Lerp(p0, mid, t);
+                Vector3 b = Vector3.Lerp(mid, p2, t);
+                Vector3 pt = Vector3.Lerp(a, b, t);
+                if (_phase == FishingVisualPhase.Reeling && !_reelInsideBar && i > 0 && i < count - 1)
+                {
+                    pt += Random.insideUnitSphere * 0.03f;
+                }
+                _lineRenderer.SetPosition(i, pt);
+            }
+
+            if (_lineMat != null)
+            {
+                Color c = Color.white;
+                if (_phase == FishingVisualPhase.Reeling)
+                {
+                    c = _reelInsideBar
+                        ? Color.Lerp(new Color(0.88f, 0.96f, 1.0f), new Color(0.45f, 1.0f, 0.65f), _reelTension01)
+                        : Color.Lerp(new Color(1.0f, 0.78f, 0.25f), new Color(1.0f, 0.22f, 0.22f), Mathf.PingPong(Time.unscaledTime * 8f, 1f));
+                }
+                if (_lineMat.HasProperty("_BaseColor")) _lineMat.SetColor("_BaseColor", c);
+                _lineMat.color = c;
             }
         }
 
@@ -365,9 +600,9 @@ namespace AF.Client.Homestead
             _leapElapsed += Time.unscaledDeltaTime;
             float u = Mathf.Clamp01(_leapElapsed / _leapDuration);
             Vector3 pos = Vector3.Lerp(_leapStart, _leapEnd, u);
-            pos.y += Mathf.Sin(u * Mathf.PI) * 2.4f;
+            pos.y += Mathf.Sin(u * Mathf.PI) * 2.7f;
             _leapingFish.transform.position = pos;
-            _leapingFish.transform.Rotate(0f, 320f * Time.unscaledDeltaTime, 120f * Time.unscaledDeltaTime);
+            _leapingFish.transform.Rotate(0f, 360f * Time.unscaledDeltaTime, 130f * Time.unscaledDeltaTime);
 
             if (u >= 1f)
             {
@@ -384,10 +619,26 @@ namespace AF.Client.Homestead
             Destroy(ring.GetComponent<Collider>());
             ring.transform.position = worldPos;
             ring.transform.localScale = new Vector3(0.45f, 0.03f, 0.45f);
-            var mr = ring.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = CreateSolidMaterial(col);
+            ring.GetComponent<MeshRenderer>().sharedMaterial = CreateSolidMaterial(col);
             var chip = ring.AddComponent<LowPolyFractureChip>();
             chip.Launch(new Vector3(0f, 0.35f, 0f), new Vector3(0f, 90f, 0f), 0.45f);
+        }
+
+        private static void SpawnWaterSplashBurst(Vector3 origin, int count, Color col)
+        {
+            if (Application.isBatchMode) return;
+            Mesh chipMesh = LowPolyMeshFactory.CreateRockChipMesh();
+            Material mat = CreateSolidMaterial(col);
+            for (int i = 0; i < count; i++)
+            {
+                var drop = new GameObject("WaterSplashDrop");
+                drop.transform.position = origin + new Vector3(0f, 0.1f, 0f);
+                drop.transform.localScale = Vector3.one * Random.Range(0.28f, 0.52f);
+                drop.AddComponent<MeshFilter>().sharedMesh = chipMesh;
+                drop.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                Vector3 vel = new Vector3(Random.Range(-2.4f, 2.4f), Random.Range(2.4f, 4.4f), Random.Range(-2.4f, 2.4f));
+                drop.AddComponent<LowPolyFractureChip>().Launch(vel, Random.insideUnitSphere * 240f, 0.52f);
+            }
         }
 
         private static Material CreateSolidMaterial(Color color)
@@ -406,6 +657,7 @@ namespace AF.Client.Homestead
             if (_rodMat != null) Destroy(_rodMat);
             if (_bobberMat != null) Destroy(_bobberMat);
             if (_lineMat != null) Destroy(_lineMat);
+            if (_shadowMat != null) Destroy(_shadowMat);
         }
     }
 }

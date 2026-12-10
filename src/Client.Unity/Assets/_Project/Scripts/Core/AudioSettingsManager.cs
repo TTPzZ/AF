@@ -17,6 +17,7 @@ namespace AF.Client.Core
         private static float _musicVolume = 0.42f;
 
         private static AudioSource _sfxSource;
+        private static AudioSource _pitchedSfxSource;
         private static AudioClip _clickClip;
         private static AudioClip _mineHitClip;
         private static AudioClip _fishCatchClip;
@@ -50,6 +51,8 @@ namespace AF.Client.Core
         private static AudioClip _reelTickClip;
         private static AudioClip _recordFanfareClip;
         private static AudioClip _treasureOpenClip;
+        private static AudioClip _bobberNibbleClip;
+        private static AudioClip _lineStrainClip;
         private static readonly AudioClip[] _comboPopClips = new AudioClip[9];
 
         private struct SynthLayer
@@ -385,6 +388,38 @@ namespace AF.Client.Core
                 new SynthLayer { StartFreqHz = 988f, EndFreqHz = 1568f, Amplitude = 0.70f, DelayFraction = 0.28f, DecayPower = 1.5f, HarmonicMetallic = true });
         }
 
+        public static void PlayBobberNibble()
+        {
+            PlayMultiLayerClip(ref _bobberNibbleClip, "af_sfx_bobber_nibble", 0.14f, 0.34f, noiseMix: 0.18f,
+                new SynthLayer { StartFreqHz = 320f, EndFreqHz = 480f, Amplitude = 0.58f, DecayPower = 2.6f });
+        }
+
+        public static void PlayLineStrainCreak()
+        {
+            PlayMultiLayerClip(ref _lineStrainClip, "af_sfx_line_strain", 0.16f, 0.28f, noiseMix: 0.22f,
+                new SynthLayer { StartFreqHz = 210f, EndFreqHz = 165f, Amplitude = 0.50f, DecayPower = 2.2f, HarmonicMetallic = true });
+        }
+
+        public static void PlayReelTickPitched(float progress01)
+        {
+            EnsureInitialized();
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            if (_masterVolume <= 0.001f || _sfxVolume <= 0.001f) return;
+
+            EnsureAudioSource();
+            if (_pitchedSfxSource == null) return;
+            if (_reelTickClip == null)
+            {
+                _reelTickClip = CreateMultiLayerClip("af_sfx_reel_tick", 0.08f, 0.26f, 0.06f,
+                    new[] { new SynthLayer { StartFreqHz = 620f, EndFreqHz = 760f, Amplitude = 0.55f, DecayPower = 3.0f, HarmonicMetallic = true } });
+            }
+            if (_reelTickClip != null)
+            {
+                _pitchedSfxSource.pitch = Mathf.Lerp(0.86f, 1.54f, Mathf.Clamp01(progress01));
+                _pitchedSfxSource.PlayOneShot(_reelTickClip, _sfxVolume);
+            }
+        }
+
         private static void PlayMultiLayerClip(
             ref AudioClip clip,
             string clipName,
@@ -522,6 +557,10 @@ namespace AF.Client.Core
             _sfxSource = host.AddComponent<AudioSource>();
             _sfxSource.playOnAwake = false;
             _sfxSource.spatialBlend = 0f;
+
+            _pitchedSfxSource = host.AddComponent<AudioSource>();
+            _pitchedSfxSource.playOnAwake = false;
+            _pitchedSfxSource.spatialBlend = 0f;
         }
 
         private static AudioClip CreateToneClip(

@@ -71,6 +71,32 @@ namespace AF.Client.Tests.PlayMode
             yield return null;
             Assert.IsFalse(FishingMinigameUI.Instance.IsOpen);
             Assert.AreEqual(beforeCaught + 1, session.Profile.FishingProgress.TotalFishCaught);
+            Assert.GreaterOrEqual(fishingSpot.CurrentCatchStreak, 1);
+
+            // Verify Fishing Feel 2.5 camera focus, shadow nibble, tension & Catch Reveal card
+            FishingWorldVisualController.Instance.SetPhase(FishingVisualPhase.BobberWait);
+            FishingWorldVisualController.Instance.SetShadowApproachProgress(0.6f);
+            FishingWorldVisualController.Instance.TriggerNibblePulse();
+            Assert.IsTrue(TopDownCameraFollow.Instance != null && TopDownCameraFollow.Instance.IsFishingFocusActive);
+            Assert.AreEqual(0.6f, FishingWorldVisualController.Instance.CurrentShadowApproach01, 0.01f);
+
+            var revealDto = new AF.Shared.Dtos.FishingCatchV2ResponseDto
+            {
+                SpeciesId = "fish_golden_koi",
+                Rarity = FishRarity.Epic,
+                LengthCm = 88.5f,
+                WeightKg = 5.4f,
+                IsNewRecord = true,
+                XpGained = 95
+            };
+            FishingMinigameUI.Instance.ShowCatchReveal(revealDto, fishingSpot.CurrentCatchStreak, fishingSpot.StartInteractiveSession);
+            yield return null;
+            Assert.IsTrue(FishingMinigameUI.Instance.IsOpen);
+            Assert.AreEqual(FishingV2Phase.CatchReveal, FishingMinigameUI.Instance.CurrentV2Phase);
+            FishingMinigameUI.Instance.Close();
+            yield return null;
+            Assert.IsFalse(FishingMinigameUI.Instance.IsOpen);
+            Assert.IsFalse(TopDownCameraFollow.Instance != null && TopDownCameraFollow.Instance.IsFishingFocusActive);
         }
     }
 }

@@ -67,8 +67,9 @@ namespace AF.Backend.Services
             }
 
             var rng = () => Random.Shared.NextDouble();
+            int streak = Math.Clamp(req.CatchStreak, 0, 10);
             var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, rng);
-            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, rng);
+            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, rng, streak);
             var (lengthCm, weightKg) = FishingMath.RollFishMeasurements(spec, activeBaitId, req.CastPower, mutations, rng);
 
             var entry = fp.Almanac.FirstOrDefault(a => a.SpeciesId == spec.ItemId);
@@ -169,7 +170,7 @@ namespace AF.Backend.Services
                 }
             }
 
-            int xpGained = FishingMath.ComputeFishingV2Xp(spec, mutations, req.BiteReflexAccuracy, req.ReelQuality, isNewRecord);
+            int xpGained = FishingMath.ComputeFishingV2Xp(spec, mutations, req.BiteReflexAccuracy, req.ReelQuality, isNewRecord, streak);
             DbInventoryHelper.AddProfessionXp(fishingProf, xpGained);
 
             player.FishingProgressJson = JsonSerializer.Serialize(fp, BackendJsonOptions.Default);

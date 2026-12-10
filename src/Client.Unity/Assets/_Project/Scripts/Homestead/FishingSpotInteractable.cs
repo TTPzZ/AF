@@ -16,26 +16,16 @@ namespace AF.Client.Homestead
         [SerializeField] private string rareFishId = "fish_abyssal";
 
         private int _castCount;
+        private int _catchStreak;
 
+        public int CurrentCatchStreak => _catchStreak;
         public string InteractionPrompt => $"{LocalizationManager.Get("prompt.fishing")} [E]";
 
         public void Interact(GameObject interactor)
         {
             if (FishingMinigameUI.Instance != null)
             {
-                var session = GameSessionState.Instance;
-                var fp = session != null ? session.EnsureOfflineFishingProgress() : new FishingProgressDto();
-                bool hasWhirlpool = FishingWorldVisualController.Instance != null && FishingWorldVisualController.Instance.HasActiveWhirlpool;
-                HomesteadWeather weather = HomesteadWeatherController.Instance != null ? HomesteadWeatherController.Instance.CurrentWeather : HomesteadWeather.Sunny;
-                bool isNight = HomesteadDayNightController.Instance != null && HomesteadDayNightController.Instance.IsNight;
-
-                FishingMinigameUI.Instance.OpenV2(
-                    fp.EquippedRodTier,
-                    fp.EquippedBaitId,
-                    hasWhirlpool,
-                    weather,
-                    isNight,
-                    req => { _ = SubmitCatchV2Async(req); });
+                StartInteractiveSession();
             }
             else
             {
@@ -43,7 +33,30 @@ namespace AF.Client.Homestead
             }
         }
 
-        public async Task<bool> SubmitCatchV2Async(FishingCatchV2Request req)
+        public void StartInteractiveSession()
+        {
+            if (FishingMinigameUI.Instance == null) return;
+            var session = GameSessionState.Instance;
+            var fp = session != null ? session.EnsureOfflineFishingProgress() : new FishingProgressDto();
+            bool hasWhirlpool = FishingWorldVisualController.Instance != null && FishingWorldVisualController.Instance.HasActiveWhirlpool;
+            HomesteadWeather weather = HomesteadWeatherController.Instance != null ? HomesteadWeatherController.Instance.CurrentWeather : HomesteadWeather.Sunny;
+            bool isNight = HomesteadDayNightController.Instance != null && HomesteadDayNightController.Instance.IsNight;
+
+            FishingMinigameUI.Instance.OpenV2WithStreak(
+                fp.EquippedRodTier,
+                fp.EquippedBaitId,
+                hasWhirlpool,
+                weather,
+                isNight,
+                _catchStreak,
+                (req, interactiveReveal) => { _ = SubmitCatchV2Async(req, interactiveReveal); },
+                onFailed: () => { _catchStreak = 0; },
+                onRecastRequested: StartInteractiveSession);
+        }
+
+        public Task<bool> SubmitCatchV2Async(FishingCatchV2Request req) => SubmitCatchV2Async(req, interactiveReveal: false);
+
+        public async Task<bool> SubmitCatchV2Async(FishingCatchV2Request req, bool interactiveReveal)
         {
             if (req == null) req = new FishingCatchV2Request();
             var session = GameSessionState.Instance;
@@ -64,6 +77,7 @@ namespace AF.Client.Homestead
                 }
                 else
                 {
+                    _catchStreak = 0;
                     FishingWorldVisualController.Instance?.EndFishingVisuals();
                     session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
                     return false;
@@ -76,11 +90,22 @@ namespace AF.Client.Homestead
 
             if (resultDto == null)
             {
+                _catchStreak = 0;
                 FishingWorldVisualController.Instance?.EndFishingVisuals();
                 return false;
             }
 
-            FishingWorldVisualController.Instance?.EndFishingVisuals();
+            _catchStreak = Mathf.Min(10, _catchStreak + 1);
+
+            if (interactiveReveal && FishingMinigameUI.Instance != null)
+            {
+                FishingMinigameUI.Instance.ShowCatchReveal(resultDto, _catchStreak, StartInteractiveSession);
+            }
+            else
+            {
+                FishingWorldVisualController.Instance?.EndFishingVisuals();
+            }
+
             FishingWorldVisualController.Instance?.TriggerCaughtFishJump(resultDto.Rarity, resultDto.Mutations);
 
             string fishName = LocalizationManager.GetItemName(resultDto.SpeciesId);

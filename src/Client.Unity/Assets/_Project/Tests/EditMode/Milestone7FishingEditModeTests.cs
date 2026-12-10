@@ -112,6 +112,15 @@ namespace AF.Client.Tests.EditMode
             }
             Assert.AreNotEqual("ui.fish_hub_title", LocalizationTable.Get("ui.fish_hub_title", GameLanguage.Vietnamese));
             Assert.AreNotEqual("ui.fish_hub_title", LocalizationTable.Get("ui.fish_hub_title", GameLanguage.English));
+            Assert.AreNotEqual("ui.fishing_recast_btn", LocalizationTable.Get("ui.fishing_recast_btn", GameLanguage.Vietnamese));
+            Assert.AreNotEqual("ui.fishing_recast_btn", LocalizationTable.Get("ui.fishing_recast_btn", GameLanguage.English));
+            Assert.AreNotEqual("ui.fishing_nibble", LocalizationTable.Get("ui.fishing_nibble", GameLanguage.Vietnamese));
+            Assert.AreNotEqual("ui.fishing_nibble", LocalizationTable.Get("ui.fishing_nibble", GameLanguage.English));
+
+            var spec = GameCatalog.FishSpecies["fish_abyssal"];
+            int xp0 = FishingMath.ComputeFishingV2Xp(spec, FishMutationFlags.None, 0.9f, 0.9f, isRecord: false, catchStreak: 0);
+            int xp5 = FishingMath.ComputeFishingV2Xp(spec, FishMutationFlags.None, 0.9f, 0.9f, isRecord: false, catchStreak: 5);
+            Assert.Greater(xp5, xp0);
         }
     }
 }

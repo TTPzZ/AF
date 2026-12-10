@@ -616,7 +616,8 @@ namespace AF.Shared.Math
             HomesteadWeather weather,
             bool isNight,
             float reelQuality,
-            Func<double> rng)
+            Func<double> rng,
+            int catchStreak = 0)
         {
             GameCatalog.FishingRods.TryGetValue(rodTier, out var rod);
             FishingBaitDefinition bait = null;
@@ -625,10 +626,12 @@ namespace AF.Shared.Math
                 GameCatalog.FishingBaits.TryGetValue(baitId, out bait);
             }
 
+            int clampedStreak = System.Math.Max(0, System.Math.Min(10, catchStreak));
             double baseBonus = (rod != null ? rod.MutationBonus : 0.0)
                                + (bait != null ? bait.MutationBonus : 0.0)
                                + (zone == FishingCastZone.Whirlpool ? 0.14 : (zone == FishingCastZone.Deep ? 0.05 : 0.0))
-                               + (reelQuality >= 0.85f ? 0.08 : 0.0);
+                               + (reelQuality >= 0.85f ? 0.08 : 0.0)
+                               + clampedStreak * 0.025;
 
             FishMutationFlags result = FishMutationFlags.None;
             if (rng() < 0.08 + baseBonus * 0.70) result |= FishMutationFlags.Giant;
@@ -728,13 +731,18 @@ namespace AF.Shared.Math
             };
         }
 
-        public static int ComputeFishingV2Xp(FishSpeciesDefinition spec, FishMutationFlags mutations, float biteAcc, float reelQuality, bool isRecord)
+        public static int ComputeFishingV2Xp(FishSpeciesDefinition spec, FishMutationFlags mutations, float biteAcc, float reelQuality, bool isRecord, int catchStreak = 0)
         {
             int xp = spec != null ? spec.BaseXp : 15;
             if (mutations != FishMutationFlags.None) xp = (int)System.Math.Round(xp * 1.45);
             if (isRecord) xp += 20;
             if (biteAcc >= 0.8f) xp += 10;
             if (reelQuality >= 0.85f) xp += 12;
+            int clampedStreak = System.Math.Max(0, System.Math.Min(10, catchStreak));
+            if (clampedStreak > 0)
+            {
+                xp = (int)System.Math.Round(xp * (1.0 + clampedStreak * 0.10));
+            }
             return xp;
         }
     }

@@ -473,6 +473,16 @@ namespace AF.Shared.Localization
             Add("ui.dev_fish_starter", "Câu Cá 2.0: +Mồi & Vật Liệu Cần", "Fishing 2.0: +Baits & Rod Materials");
             Add("ui.dev_fish_max", "Câu Cá 2.0: Hạng 5 + Cần Thần Biển + Cá ĐB", "Fishing 2.0: Rank 5 + Sea-God Rod + Mutated");
             Add("ui.dev_fish_whirlpool", "Câu Cá 2.0: Gọi Xoáy Nước Cá Hiếm Ngay", "Fishing 2.0: Spawn Rare Whirlpool Now");
+            Add("ui.fishing_nibble", "...có bóng cá lượn tới! Đừng giật vội!", "...a fish shadow is nibbling! Wait for it!");
+            Add("ui.fishing_recast_btn", "Quăng Tiếp Ngay [Space]", "Cast Again [Space]");
+            Add("ui.fishing_stand_btn", "Đứng Dậy [Esc]", "Stand Up [Esc]");
+            Add("ui.fishing_new_species", "★ LOÀI MỚI BÁCH KHOA!", "★ NEW ALMANAC SPECIES!");
+            Add("ui.fishing_new_record", "★ KỶ LỤC KÍCH THƯỚC MỚI!", "★ NEW SIZE RECORD!");
+            Add("ui.fishing_streak_tag", "Chuỗi Câu x{0} (+{1}% XP & Đột Biến)", "Catch Streak x{0} (+{1}% XP & Mut)");
+            Add("ui.fishing_archetype_smooth", "Êm dịu", "Smooth");
+            Add("ui.fishing_archetype_darter", "Nhảy vọt", "Darter");
+            Add("ui.fishing_archetype_sinker", "Ghì đáy", "Sinker");
+            Add("ui.fishing_archetype_frenzy", "Cuồng nộ", "Frenzy");
         }
 
         private static void RegisterItems()

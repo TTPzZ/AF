@@ -1799,8 +1799,9 @@ namespace AF.Client.Core
             }
 
             double Rng() => UnityEngine.Random.value;
+            int streak = System.Math.Max(0, System.Math.Min(10, req.CatchStreak));
             var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, Rng);
-            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, Rng);
+            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, Rng, streak);
             var (lengthCm, weightKg) = FishingMath.RollFishMeasurements(spec, activeBaitId, req.CastPower, mutations, Rng);
 
             FishAlmanacEntryDto entry = null;
@@ -1868,7 +1869,7 @@ namespace AF.Client.Core
                 AddLocalInventory(treasureItemId, treasureQty);
             }
 
-            int xp = FishingMath.ComputeFishingV2Xp(spec, mutations, req.BiteReflexAccuracy, req.ReelQuality, isNewRecord);
+            int xp = FishingMath.ComputeFishingV2Xp(spec, mutations, req.BiteReflexAccuracy, req.ReelQuality, isNewRecord, streak);
             AddOfflineProfessionXp(ProfessionType.Fishing, xp);
             ProfileUpdated?.Invoke();
 

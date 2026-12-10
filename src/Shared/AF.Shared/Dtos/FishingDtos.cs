@@ -52,6 +52,7 @@ namespace AF.Shared.Dtos
         public float BiteReflexAccuracy { get; set; } = 0.5f;
         public float ReelQuality { get; set; } = 0.7f;
         public bool TreasureClaimed { get; set; }
+        public int CatchStreak { get; set; }
     }
 
     public class FishingCatchV2ResponseDto

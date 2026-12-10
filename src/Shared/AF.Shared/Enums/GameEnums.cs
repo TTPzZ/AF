@@ -58,4 +58,20 @@ namespace AF.Shared.Enums
         Completed,
         Cancelled
     }
+
+    public enum GameLanguage
+    {
+        Vietnamese = 0,
+        English = 1
+    }
+
+    public enum HomesteadStructureType
+    {
+        FarmPlot = 0,
+        CookingStation = 1,
+        Forge = 2,
+        Chest = 3,
+        Lantern = 4,
+        Fence = 5
+    }
 }

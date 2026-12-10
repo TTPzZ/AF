@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AF.Client.Core;
 using Unity.Netcode;
 using UnityEngine;
@@ -25,14 +26,13 @@ namespace AF.Client.Combat
 
         public BossStateModel Model { get; } = new BossStateModel(250f);
 
+        private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
+        private readonly List<Color> _originalBodyColors = new List<Color>();
+        private BossPhase _lastVisualPhase = (BossPhase)(-1);
         private bool _lootGranted;
 
         private void Awake()
         {
-            if (bodyRenderer == null)
-            {
-                bodyRenderer = GetComponent<Renderer>();
-            }
             if (telegraphRingTransform == null)
             {
                 var ring = transform.Find("TelegraphRing");
@@ -41,6 +41,32 @@ namespace AF.Client.Combat
                     telegraphRingTransform = ring;
                     telegraphRingRenderer = ring.GetComponent<Renderer>();
                 }
+            }
+            else if (telegraphRingRenderer == null)
+            {
+                telegraphRingRenderer = telegraphRingTransform.GetComponent<Renderer>();
+            }
+
+            _bodyRenderers.Clear();
+            _originalBodyColors.Clear();
+            var allRenderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                var r = allRenderers[i];
+                if (r == null) continue;
+                if (r == telegraphRingRenderer) continue;
+                if (telegraphRingTransform != null && r.transform.IsChildOf(telegraphRingTransform)) continue;
+
+                _bodyRenderers.Add(r);
+                Color baseCol = r.sharedMaterial != null
+                    ? (r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : r.sharedMaterial.color)
+                    : new Color(0.55f, 0.18f, 0.65f);
+                _originalBodyColors.Add(baseCol);
+            }
+
+            if (bodyRenderer == null && _bodyRenderers.Count > 0)
+            {
+                bodyRenderer = _bodyRenderers[0];
             }
         }
 
@@ -209,30 +235,46 @@ namespace AF.Client.Combat
         {
             GameSessionState.Instance.AddTripLoot("drop_beast_fang", 1);
             GameSessionState.Instance.AddTripLoot("drop_boss_core", 1);
-            GameSessionState.Instance.SetStatus("Boss Defeated! Added Beast Fang & Sentinel Core to Trip Loot. Return through Portal to extract!");
+            string msg = LocalizationManager.Get("status.BOSS_DEFEATED");
+            GameSessionState.Instance.SetStatus(msg);
+            GameSessionState.Instance.PushToast(msg);
+            AudioSettingsManager.PlayCraftSuccess();
         }
 
         private void UpdateVisualCues(BossPhase phase)
         {
-            if (bodyRenderer != null)
+            if (phase != _lastVisualPhase)
             {
-                switch (phase)
+                _lastVisualPhase = phase;
+
+                for (int i = 0; i < _bodyRenderers.Count; i++)
                 {
-                    case BossPhase.Telegraph:
-                        bodyRenderer.material.color = new Color(1f, 0.55f, 0.1f);
-                        break;
-                    case BossPhase.Attack:
-                        bodyRenderer.material.color = new Color(0.95f, 0.12f, 0.12f);
-                        break;
-                    case BossPhase.Staggered:
-                        bodyRenderer.material.color = new Color(0.25f, 0.9f, 0.95f);
-                        break;
-                    case BossPhase.Defeated:
-                        bodyRenderer.material.color = new Color(0.35f, 0.35f, 0.35f);
-                        break;
-                    default:
-                        bodyRenderer.material.color = new Color(0.55f, 0.18f, 0.65f);
-                        break;
+                    var r = _bodyRenderers[i];
+                    if (r == null) continue;
+
+                    Color target = _originalBodyColors[i];
+                    switch (phase)
+                    {
+                        case BossPhase.Telegraph:
+                            target = Color.Lerp(target, new Color(1f, 0.55f, 0.1f), 0.72f);
+                            break;
+                        case BossPhase.Attack:
+                            target = Color.Lerp(target, new Color(0.95f, 0.12f, 0.12f), 0.78f);
+                            break;
+                        case BossPhase.Staggered:
+                            target = Color.Lerp(target, new Color(0.25f, 0.9f, 0.95f), 0.75f);
+                            break;
+                        case BossPhase.Defeated:
+                            target = new Color(0.32f, 0.32f, 0.34f);
+                            break;
+                    }
+
+                    var mat = r.material;
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        mat.SetColor("_BaseColor", target);
+                    }
+                    mat.color = target;
                 }
             }
 
@@ -242,9 +284,15 @@ namespace AF.Client.Combat
                 telegraphRingTransform.gameObject.SetActive(showRing);
                 if (showRing && telegraphRingRenderer != null)
                 {
-                    telegraphRingRenderer.material.color = phase == BossPhase.Telegraph
+                    Color ringColor = phase == BossPhase.Telegraph
                         ? new Color(1f, 0.6f, 0.05f, 0.65f)
                         : new Color(1f, 0.1f, 0.1f, 0.85f);
+                    var mat = telegraphRingRenderer.material;
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        mat.SetColor("_BaseColor", ringColor);
+                    }
+                    mat.color = ringColor;
                 }
             }
         }

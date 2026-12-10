@@ -5,6 +5,7 @@ using AF.Client.Core;
 using AF.Client.Homestead;
 using AF.Client.Network;
 using AF.Client.UI;
+using AF.Shared.Enums;
 using NUnit.Framework;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -19,6 +20,18 @@ namespace AF.Client.Tests.PlayMode
     public class CoopAndNetworkPlayModeTests
     {
         private readonly List<GameObject> _createdObjects = new List<GameObject>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            LocalizationManager.SetLanguage(GameLanguage.English);
+        }
+
+        [TearDown]
+        public void ResetLocalizationTearDown()
+        {
+            LocalizationManager.ResetToDefault();
+        }
 
         [UnityTearDown]
         public IEnumerator TearDown()

@@ -12,7 +12,7 @@ namespace AF.Client.Combat
         private readonly List<InventoryStackDto> _contents = new List<InventoryStackDto>();
 
         public IReadOnlyList<InventoryStackDto> Contents => _contents;
-        public string InteractionPrompt => $"Recover Trip Loot ({_contents.Count} stacks) [E]";
+        public string InteractionPrompt => $"{LocalizationManager.Get("prompt.loot_bag")} ({_contents.Count}) [E]";
 
         public void Initialize(IEnumerable<InventoryStackDto> stacks)
         {
@@ -32,7 +32,8 @@ namespace AF.Client.Combat
             if (_contents.Count == 0) return;
 
             GameSessionState.Instance.RestoreTripLoot(_contents);
-            GameSessionState.Instance.SetStatus($"Recovered {_contents.Count} trip loot stack(s)!");
+            GameSessionState.Instance.SetStatus($"{LocalizationManager.Get("prompt.loot_bag")} (+{_contents.Count})");
+            AudioSettingsManager.PlayCraftSuccess();
             _contents.Clear();
 
             var netObj = GetComponent<NetworkObject>();

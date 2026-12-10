@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using AF.Client.Core;
 using AF.Client.Network;
+using AF.Client.Visuals;
 using AF.Shared.Dtos;
 using AF.Shared.Math;
 using Unity.Netcode;
@@ -40,7 +41,10 @@ namespace AF.Client.Combat
 
             SpawnLootBag(deathPosition, result.DroppedLootBag);
             session.ClearTripLoot();
-            session.SetStatus($"Defeated! Buff cleared, gear durability -{CombatMath.SoftcoreDurabilityLoss}, dropped {result.DroppedLootBag.Count} loot stacks.");
+            string statusMsg = LocalizationManager.Get("status.DEFEATED_SOFTCORE");
+            session.SetStatus(statusMsg);
+            session.PushToast(statusMsg);
+            AudioSettingsManager.PlayAlert();
 
             if (playerObject != null)
             {
@@ -74,13 +78,16 @@ namespace AF.Client.Combat
             }
             else
             {
-                bagObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                bagObj.name = "DeathLootBag";
+                bagObj = new GameObject("DeathLootBag");
                 bagObj.tag = "LootBag";
                 bagObj.transform.position = position + Vector3.up * 0.4f;
-                bagObj.transform.localScale = new Vector3(0.7f, 0.5f, 0.7f);
-                var col = bagObj.GetComponent<Collider>();
-                if (col != null) col.isTrigger = true;
+                var mf = bagObj.AddComponent<MeshFilter>();
+                mf.sharedMesh = LowPolyMeshFactory.CreateMeshByName("Mesh_LootBag");
+                var mr = bagObj.AddComponent<MeshRenderer>();
+                mr.material.color = new Color(0.85f, 0.64f, 0.20f);
+                var col = bagObj.AddComponent<BoxCollider>();
+                col.isTrigger = true;
+                col.size = new Vector3(0.8f, 0.6f, 0.8f);
                 bagObj.AddComponent<DeathLootBag>();
             }
 

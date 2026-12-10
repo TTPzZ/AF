@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using AF.Client.Core;
 using AF.Client.Network;
+using AF.Client.UI;
 using UnityEngine;
 
 namespace AF.Client.Homestead
@@ -9,11 +10,19 @@ namespace AF.Client.Homestead
     {
         [SerializeField] private string recipeId = "recipe_hearty_stew";
 
-        public string InteractionPrompt => $"Cook {recipeId} [E]";
+        public string InteractionPrompt => $"{LocalizationManager.Get("prompt.cooking")} [E]";
 
         public void Interact(GameObject interactor)
         {
-            _ = CookAsync();
+            AudioSettingsManager.PlayClick();
+            if (RpgMenuController.Instance != null)
+            {
+                RpgMenuController.Instance.OpenCrafting(focusBlacksmithing: false);
+            }
+            else
+            {
+                _ = CookAsync();
+            }
         }
 
         public async Task<bool> CookAsync(string overrideRecipeId = null)
@@ -22,7 +31,7 @@ namespace AF.Client.Homestead
             var session = GameSessionState.Instance;
             if (!session.IsAuthenticated)
             {
-                session.SetStatus("Sign in via Backend Terminal [Tab] to cook with Backend inventory.");
+                session.SetStatus(LocalizationManager.Get("ui.not_logged_in"));
                 return false;
             }
 
@@ -32,11 +41,14 @@ namespace AF.Client.Homestead
             if (res.Success && res.Data != null)
             {
                 session.UpdateBuffAndInventory(res.Data);
-                session.SetStatus($"Cooked {targetRecipe}! Buff active (+{res.Data.ActiveBuff?.MaxHpBonus ?? 0} HP / x{res.Data.ActiveBuff?.AttackDamageMultiplier ?? 1f:0.0} ATK).");
+                string msg = LocalizationManager.Format("status.COOKED", LocalizationManager.GetRecipeName(targetRecipe));
+                session.SetStatus(msg);
+                session.PushToast(msg);
+                AudioSettingsManager.PlayCraftSuccess();
                 return true;
             }
 
-            session.SetStatus(res.Error?.Message ?? "Cooking failed (check ingredients).");
+            session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
             return false;
         }
     }

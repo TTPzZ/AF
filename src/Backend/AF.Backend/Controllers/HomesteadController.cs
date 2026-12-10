@@ -23,57 +23,79 @@ namespace AF.Backend.Controllers
         [HttpGet("me")]
         public async Task<IActionResult> GetMine(CancellationToken ct)
         {
-            var result = await _service.GetHomesteadAsync(User.GetPlayerId(), ct);
-            return result.ToActionResult();
+            var playerId = User.GetPlayerId();
+            var result = await _service.GetHomesteadAsync(playerId, playerId, ct);
+            return result.ToActionResult(Request);
         }
 
         [HttpPut("me/settings")]
         public async Task<IActionResult> UpdateSettings([FromBody] HomesteadSettingsRequest req, CancellationToken ct)
         {
             var result = await _service.UpdateSettingsAsync(User.GetPlayerId(), req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/structures/place")]
+        public async Task<IActionResult> PlaceStructure([FromBody] PlaceStructureRequest req, CancellationToken ct)
+        {
+            var result = await _service.PlaceStructureAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPut("me/structures/{structureId:guid}/move")]
+        public async Task<IActionResult> MoveStructure(Guid structureId, [FromBody] MoveStructureRequest req, CancellationToken ct)
+        {
+            var result = await _service.MoveStructureAsync(User.GetPlayerId(), structureId, req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpDelete("me/structures/{structureId:guid}")]
+        public async Task<IActionResult> DemolishStructure(Guid structureId, CancellationToken ct)
+        {
+            var result = await _service.DemolishStructureAsync(User.GetPlayerId(), structureId, ct);
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/plant")]
         public async Task<IActionResult> Plant([FromBody] PlantCropRequest req, CancellationToken ct)
         {
             var result = await _service.PlantAsync(User.GetPlayerId(), req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/water")]
         public async Task<IActionResult> Water([FromBody] PlotActionRequest req, CancellationToken ct)
         {
             var result = await _service.WaterAsync(User.GetPlayerId(), req?.PlotIndex ?? -1, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/harvest")]
         public async Task<IActionResult> Harvest([FromBody] PlotActionRequest req, CancellationToken ct)
         {
             var result = await _service.HarvestAsync(User.GetPlayerId(), req?.PlotIndex ?? -1, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpGet("{ownerPlayerId:guid}")]
         public async Task<IActionResult> GetByOwner(Guid ownerPlayerId, CancellationToken ct)
         {
-            var result = await _service.GetHomesteadAsync(ownerPlayerId, ct);
-            return result.ToActionResult();
+            var result = await _service.GetHomesteadAsync(ownerPlayerId, User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("{ownerPlayerId:guid}/help-water")]
         public async Task<IActionResult> HelpWater(Guid ownerPlayerId, [FromBody] PlotActionRequest req, CancellationToken ct)
         {
             var result = await _service.HelpWaterAsync(User.GetPlayerId(), ownerPlayerId, req?.PlotIndex ?? -1, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("{ownerPlayerId:guid}/steal")]
         public async Task<IActionResult> Steal(Guid ownerPlayerId, [FromBody] PlotActionRequest req, CancellationToken ct)
         {
             var result = await _service.StealAsync(User.GetPlayerId(), ownerPlayerId, req?.PlotIndex ?? -1, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
     }
 }

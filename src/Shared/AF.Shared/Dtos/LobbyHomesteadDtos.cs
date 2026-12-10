@@ -45,22 +45,53 @@ namespace AF.Shared.Dtos
         public DateTime? ReadyAtUtc { get; set; }
     }
 
+    public class HomesteadStructureDto
+    {
+        public Guid Id { get; set; }
+        public HomesteadStructureType StructureType { get; set; }
+        public int GridX { get; set; }
+        public int GridY { get; set; }
+        public int RotationDegrees { get; set; }
+        public int? LinkedPlotIndex { get; set; }
+        public DateTime PlacedAtUtc { get; set; }
+    }
+
     public class HomesteadDto
     {
         public Guid OwnerPlayerId { get; set; }
         public string OwnerDisplayName { get; set; } = string.Empty;
+        public bool AllowVisitorVisit { get; set; } = true;
         public bool AllowVisitorSteal { get; set; }
         public int StealQuotaPerVisitor { get; set; }
         public int StealCooldownSeconds { get; set; }
+        public int GridWidth { get; set; } = 20;
+        public int GridHeight { get; set; } = 20;
         public DateTime UpdatedAtUtc { get; set; }
         public List<HomesteadPlotDto> Plots { get; set; } = new List<HomesteadPlotDto>();
+        public List<HomesteadStructureDto> Structures { get; set; } = new List<HomesteadStructureDto>();
     }
 
     public class HomesteadSettingsRequest
     {
+        public bool? AllowVisitorVisit { get; set; }
         public bool AllowVisitorSteal { get; set; }
         public int StealQuotaPerVisitor { get; set; } = 2;
         public int StealCooldownSeconds { get; set; } = 300;
+    }
+
+    public class PlaceStructureRequest
+    {
+        public HomesteadStructureType StructureType { get; set; }
+        public int GridX { get; set; }
+        public int GridY { get; set; }
+        public int RotationDegrees { get; set; }
+    }
+
+    public class MoveStructureRequest
+    {
+        public int GridX { get; set; }
+        public int GridY { get; set; }
+        public int RotationDegrees { get; set; }
     }
 
     public class PlantCropRequest

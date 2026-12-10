@@ -84,10 +84,13 @@ namespace AF.Backend.Services
             player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_wheat", Quantity = 5 });
             player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_herb", Quantity = 3 });
             player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "seed_fiber", Quantity = 3 });
+            player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "mat_wood", Quantity = 12 });
+            player.InventoryStacks.Add(new InventoryStackEntity { PlayerId = player.Id, ItemId = "mat_stone", Quantity = 8 });
 
             var homestead = new HomesteadEntity
             {
                 OwnerPlayerId = player.Id,
+                AllowVisitorVisit = true,
                 AllowVisitorSteal = false,
                 StealQuotaPerVisitor = 2,
                 StealCooldownSeconds = 300,
@@ -108,6 +111,8 @@ namespace AF.Backend.Services
                     StealCount = 0
                 });
             }
+
+            homestead.Structures.AddRange(StarterHomesteadLayout.CreateStarterStructures(player.Id, now));
 
             player.Homestead = homestead;
             _db.Players.Add(player);
@@ -246,20 +251,25 @@ namespace AF.Backend.Services
             await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
             await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
 
-            foreach (var ing in recipe.Ingredients)
-            {
-                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, ing.ItemId, ing.Quantity))
-                {
-                    return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {ing.ItemId} to cook {recipe.Name}.");
-                }
-            }
-
             var prof = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.CookingAlchemy);
             if (prof == null)
             {
                 prof = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.CookingAlchemy, Xp = 0, Level = 1 };
                 player.Professions.Add(prof);
                 _db.PlayerProfessions.Add(prof);
+            }
+
+            if (prof.Level < recipe.RequiredLevel)
+            {
+                return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status403Forbidden, "RECIPE_LEVEL_LOCKED", $"CookingAlchemy level {recipe.RequiredLevel} required for {recipe.Name}.");
+            }
+
+            foreach (var ing in recipe.Ingredients)
+            {
+                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, ing.ItemId, ing.Quantity))
+                {
+                    return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {ing.ItemId} to cook {recipe.Name}.");
+                }
             }
 
             DbInventoryHelper.AddProfessionXp(prof, recipe.XpReward);
@@ -285,6 +295,173 @@ namespace AF.Backend.Services
                 ActiveBuff = buff,
                 Professions = MapProfessions(player.Professions),
                 Inventory = MapInventory(player.InventoryStacks)
+            });
+        }
+
+        public async Task<ServiceResult<ForgeResponseDto>> ForgeAsync(Guid playerId, ForgeRequest req, CancellationToken ct)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.RecipeId) ||
+                !GameCatalog.Recipes.TryGetValue(req.RecipeId, out var recipe) ||
+                recipe.Profession != ProfessionType.Blacksmithing)
+            {
+                return ServiceResult<ForgeResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_RECIPE", "Valid Blacksmithing recipeId is required.");
+            }
+
+            if (!GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outputItem))
+            {
+                return ServiceResult<ForgeResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_ITEM", "Recipe output item not found.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<ForgeResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            var bsProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Blacksmithing);
+            if (bsProf == null)
+            {
+                bsProf = new PlayerProfessionEntity
+                {
+                    PlayerId = player.Id,
+                    ProfessionType = ProfessionType.Blacksmithing,
+                    Xp = 0,
+                    Level = 1
+                };
+                player.Professions.Add(bsProf);
+                _db.PlayerProfessions.Add(bsProf);
+            }
+
+            if (bsProf.Level < recipe.RequiredLevel)
+            {
+                return ServiceResult<ForgeResponseDto>.Fail(StatusCodes.Status403Forbidden, "RECIPE_LEVEL_LOCKED", $"Blacksmithing level {recipe.RequiredLevel} required for {recipe.Name}.");
+            }
+
+            foreach (var ing in recipe.Ingredients)
+            {
+                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, ing.ItemId, ing.Quantity))
+                {
+                    return ServiceResult<ForgeResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {ing.ItemId} to forge {recipe.Name}.");
+                }
+            }
+
+            var stats = CraftingMath.ComputeCraftedStats(outputItem, bsProf.Level);
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+
+            var equipment = new EquipmentInstanceEntity
+            {
+                Id = Guid.NewGuid(),
+                OwnerPlayerId = player.Id,
+                ItemId = outputItem.Id,
+                QualityTier = stats.Tier,
+                AttackBonus = stats.AttackBonus,
+                DefenseBonus = stats.DefenseBonus,
+                Durability = stats.MaxDurability,
+                MaxDurability = stats.MaxDurability,
+                IsEquipped = false,
+                CrafterPlayerId = player.Id,
+                CrafterName = player.DisplayName,
+                CraftedAtUtc = now
+            };
+
+            player.EquipmentInstances.Add(equipment);
+            _db.EquipmentInstances.Add(equipment);
+
+            DbInventoryHelper.AddProfessionXp(bsProf, recipe.XpReward);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<ForgeResponseDto>.Ok(new ForgeResponseDto
+            {
+                CraftedEquipment = MapEquipment(equipment),
+                Profile = MapProfile(player, now)
+            });
+        }
+
+        public async Task<ServiceResult<FishCatchResponseDto>> FishAsync(Guid playerId, FishCatchRequest req, CancellationToken ct)
+        {
+            if (req == null || !float.IsFinite(req.TimingAccuracy) || req.TimingAccuracy < 0f || req.TimingAccuracy > 1f)
+            {
+                return ServiceResult<FishCatchResponseDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_FISH_TIMING", "TimingAccuracy must be a finite number between 0 and 1.");
+            }
+
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
+
+            if (player == null)
+            {
+                return ServiceResult<FishCatchResponseDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
+            }
+
+            await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
+
+            var fishingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Fishing);
+            if (fishingProf == null)
+            {
+                fishingProf = new PlayerProfessionEntity
+                {
+                    PlayerId = player.Id,
+                    ProfessionType = ProfessionType.Fishing,
+                    Xp = 0,
+                    Level = 1
+                };
+                player.Professions.Add(fishingProf);
+                _db.PlayerProfessions.Add(fishingProf);
+            }
+
+            float rareChance = FishingMath.ComputeRareFishChance(fishingProf.Level, req.TimingAccuracy);
+            bool isPerfect = FishingMath.IsPerfectTiming(req.TimingAccuracy);
+            double roll = Random.Shared.NextDouble();
+
+            string caughtItemId;
+            bool isRare;
+            if (roll < rareChance * 0.65)
+            {
+                caughtItemId = "fish_golden_koi";
+                isRare = true;
+            }
+            else if (roll < rareChance)
+            {
+                caughtItemId = "fish_abyssal";
+                isRare = true;
+            }
+            else
+            {
+                caughtItemId = "fish_river";
+                isRare = false;
+            }
+
+            if (!DbInventoryHelper.CanAddItem(player.InventoryStacks, caughtItemId, 1))
+            {
+                return ServiceResult<FishCatchResponseDto>.Fail(StatusCodes.Status409Conflict, "INVENTORY_OVERFLOW", "Inventory stack quantity would exceed maximum limit.");
+            }
+
+            DbInventoryHelper.AddItem(_db, player.InventoryStacks, player.Id, caughtItemId, 1);
+
+            int xpGained = FishingMath.ComputeFishingXp(isRare, req.TimingAccuracy);
+            DbInventoryHelper.AddProfessionXp(fishingProf, xpGained);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            return ServiceResult<FishCatchResponseDto>.Ok(new FishCatchResponseDto
+            {
+                CaughtItemId = caughtItemId,
+                Quantity = 1,
+                XpGained = xpGained,
+                IsPerfectTiming = isPerfect,
+                IsRareCatch = isRare,
+                Profile = MapProfile(player, now)
             });
         }
 

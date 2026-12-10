@@ -41,6 +41,9 @@ namespace AF.Client.Core
         public event Action ProfileUpdated;
         public event Action<string> StatusChanged;
         public event Action TripLootUpdated;
+        public event Action HomesteadUpdated;
+        public event Action<bool> BuildModeChanged;
+        public event Action<string> ToastRequested;
 
         public bool IsAuthenticated => !string.IsNullOrEmpty(JwtToken) && Profile != null && Profile.Id != Guid.Empty;
 
@@ -90,6 +93,7 @@ namespace AF.Client.Core
             TripLoot.Clear();
             ProfileUpdated?.Invoke();
             TripLootUpdated?.Invoke();
+            HomesteadUpdated?.Invoke();
             SetStatus("Signed out");
         }
 
@@ -97,6 +101,115 @@ namespace AF.Client.Core
         {
             Profile = profile ?? new PlayerProfileDto();
             ProfileUpdated?.Invoke();
+        }
+
+        public void SetMyHomestead(HomesteadDto homestead)
+        {
+            MyHomestead = homestead;
+            HomesteadUpdated?.Invoke();
+        }
+
+        public void SetVisitedHomestead(HomesteadDto homestead)
+        {
+            VisitedHomestead = homestead;
+            HomesteadUpdated?.Invoke();
+        }
+
+        public void NotifyBuildModeChanged(bool active)
+        {
+            BuildModeChanged?.Invoke(active);
+        }
+
+        public void PushToast(string message)
+        {
+            ToastRequested?.Invoke(message ?? string.Empty);
+        }
+
+        public HomesteadDto EnsureOfflineStarterHomestead()
+        {
+            if (MyHomestead != null)
+            {
+                return MyHomestead;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            var ownerId = Profile != null ? Profile.Id : Guid.Empty;
+            var ownerName = Profile != null && !string.IsNullOrWhiteSpace(Profile.DisplayName)
+                ? Profile.DisplayName
+                : "Player";
+
+            var homestead = new HomesteadDto
+            {
+                OwnerPlayerId = ownerId,
+                OwnerDisplayName = ownerName,
+                AllowVisitorVisit = true,
+                AllowVisitorSteal = false,
+                StealQuotaPerVisitor = 2,
+                StealCooldownSeconds = 300,
+                GridWidth = HomesteadGridMath.GridWidth,
+                GridHeight = HomesteadGridMath.GridHeight,
+                UpdatedAtUtc = now
+            };
+
+            int plotIdx = 0;
+            for (int y = 8; y <= 9; y++)
+            {
+                for (int x = 7; x <= 9; x++)
+                {
+                    homestead.Plots.Add(new HomesteadPlotDto { PlotIndex = plotIdx });
+                    homestead.Structures.Add(new HomesteadStructureDto
+                    {
+                        Id = Guid.NewGuid(),
+                        StructureType = HomesteadStructureType.FarmPlot,
+                        GridX = x,
+                        GridY = y,
+                        RotationDegrees = 0,
+                        LinkedPlotIndex = plotIdx,
+                        PlacedAtUtc = now
+                    });
+                    plotIdx++;
+                }
+            }
+
+            homestead.Structures.Add(new HomesteadStructureDto
+            {
+                Id = Guid.NewGuid(),
+                StructureType = HomesteadStructureType.CookingStation,
+                GridX = 12,
+                GridY = 8,
+                RotationDegrees = 0,
+                PlacedAtUtc = now
+            });
+            homestead.Structures.Add(new HomesteadStructureDto
+            {
+                Id = Guid.NewGuid(),
+                StructureType = HomesteadStructureType.Forge,
+                GridX = 12,
+                GridY = 10,
+                RotationDegrees = 0,
+                PlacedAtUtc = now
+            });
+            homestead.Structures.Add(new HomesteadStructureDto
+            {
+                Id = Guid.NewGuid(),
+                StructureType = HomesteadStructureType.Chest,
+                GridX = 11,
+                GridY = 7,
+                RotationDegrees = 0,
+                PlacedAtUtc = now
+            });
+            homestead.Structures.Add(new HomesteadStructureDto
+            {
+                Id = Guid.NewGuid(),
+                StructureType = HomesteadStructureType.Lantern,
+                GridX = 10,
+                GridY = 7,
+                RotationDegrees = 0,
+                PlacedAtUtc = now
+            });
+
+            SetMyHomestead(homestead);
+            return homestead;
         }
 
         public void UpdateBuffAndInventory(CookResponseDto cookResponse)

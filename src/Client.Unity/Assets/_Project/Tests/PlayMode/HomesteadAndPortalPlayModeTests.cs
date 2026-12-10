@@ -5,6 +5,7 @@ using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.Homestead;
 using AF.Shared.Dtos;
+using AF.Shared.Enums;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -14,6 +15,18 @@ namespace AF.Client.Tests.PlayMode
     public class HomesteadAndPortalPlayModeTests
     {
         private readonly List<GameObject> _createdObjects = new List<GameObject>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            LocalizationManager.SetLanguage(GameLanguage.English);
+        }
+
+        [TearDown]
+        public void ResetLocalizationTearDown()
+        {
+            LocalizationManager.ResetToDefault();
+        }
 
         [UnityTearDown]
         public IEnumerator TearDown()

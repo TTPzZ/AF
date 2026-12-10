@@ -23,14 +23,14 @@ namespace AF.Backend.Controllers
         public async Task<IActionResult> Register([FromBody] AuthRegisterRequest req, CancellationToken ct)
         {
             var result = await _service.RegisterAsync(req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] AuthLoginRequest req, CancellationToken ct)
         {
             var result = await _service.LoginAsync(req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
     }
 }

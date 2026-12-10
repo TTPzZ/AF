@@ -1,0 +1,684 @@
+using System;
+using System.Collections.Generic;
+using AF.Client.Combat;
+using AF.Client.Core;
+using AF.Client.Homestead;
+using AF.Client.Network;
+using AF.Shared.Enums;
+using TMPro;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace AF.Client.UI
+{
+    public class GameplayHudController : MonoBehaviour
+    {
+        public static GameplayHudController Instance { get; private set; }
+
+        private struct ToastEntry
+        {
+            public string Message;
+            public float ExpiresAtRealtime;
+        }
+
+        private RectTransform _hudRoot;
+
+        // Top-Left
+        private TextMeshProUGUI _playerHeaderText;
+        private TextMeshProUGUI _networkBadgeText;
+        private Image _hpFill;
+        private TextMeshProUGUI _hpLabel;
+        private Image _staminaFill;
+        private TextMeshProUGUI _staminaLabel;
+        private TextMeshProUGUI _buffText;
+        private TextMeshProUGUI _tripLootText;
+
+        // Top-Center Boss + Visitor Banner
+        private GameObject _bossPanel;
+        private TextMeshProUGUI _bossNameText;
+        private TextMeshProUGUI _bossPhaseBadge;
+        private Image _bossHpFill;
+        private TextMeshProUGUI _bossHpLabel;
+        private GameObject _visitorBanner;
+        private TextMeshProUGUI _visitorBannerText;
+
+        // Bottom-Center Interact Prompt
+        private GameObject _interactPill;
+        private TextMeshProUGUI _interactText;
+
+        // Top-Right Status & Toast Feed
+        private TextMeshProUGUI _statusHeaderTitle;
+        private TextMeshProUGUI _statusCurrentText;
+        private TextMeshProUGUI _toastFeedText;
+        private TextMeshProUGUI _openRpgBtnLabel;
+
+        // Bottom-Left Hotkeys Legend
+        private TextMeshProUGUI _hotkeysText;
+
+        private readonly List<ToastEntry> _toasts = new List<ToastEntry>(6);
+        private readonly Collider[] _overlapBuffer = new Collider[32];
+        private SignalRWebSocketClient _cachedSignalR;
+        private PlayerCombatController _cachedPlayer;
+        private BossTelegraphAI _cachedBoss;
+        private float _nextFindTimer;
+        private float _nextPromptScanTimer;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            EnsureBuilt();
+        }
+
+        private void OnEnable()
+        {
+            LocalizationManager.LanguageChanged += OnLanguageChanged;
+            if (GameSessionState.Instance != null)
+            {
+                GameSessionState.Instance.ProfileUpdated += OnSessionChanged;
+                GameSessionState.Instance.StatusChanged += OnStatusChanged;
+                GameSessionState.Instance.ToastRequested += OnToastRequested;
+                GameSessionState.Instance.TripLootUpdated += OnSessionChanged;
+                GameSessionState.Instance.HomesteadUpdated += OnSessionChanged;
+            }
+            RefreshLocalization();
+            RefreshDynamicHud();
+        }
+
+        private void OnDisable()
+        {
+            LocalizationManager.LanguageChanged -= OnLanguageChanged;
+            if (GameSessionState.Instance != null)
+            {
+                GameSessionState.Instance.ProfileUpdated -= OnSessionChanged;
+                GameSessionState.Instance.StatusChanged -= OnStatusChanged;
+                GameSessionState.Instance.ToastRequested -= OnToastRequested;
+                GameSessionState.Instance.TripLootUpdated -= OnSessionChanged;
+                GameSessionState.Instance.HomesteadUpdated -= OnSessionChanged;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        public void EnsureBuilt()
+        {
+            var existing = transform.Find("HudRoot") as RectTransform;
+            if (existing != null)
+            {
+                _hudRoot = existing;
+                BindExistingWidgets();
+                if (_playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null)
+                {
+                    return;
+                }
+                AFUiTheme.ClearChildren(_hudRoot);
+            }
+            else
+            {
+                _hudRoot = AFUiTheme.CreateRect(transform, "HudRoot");
+                AFUiTheme.Stretch(_hudRoot);
+            }
+
+            BuildTopLeftPanel();
+            BuildTopCenterBossAndVisitor();
+            BuildBottomCenterInteractPrompt();
+            BuildTopRightStatusFeed();
+            BuildBottomLeftHotkeys();
+            RefreshLocalization();
+        }
+
+        private void BindExistingWidgets()
+        {
+            _playerHeaderText = _hudRoot.Find("TopLeftPanel/PlayerHeader")?.GetComponent<TextMeshProUGUI>();
+            _networkBadgeText = _hudRoot.Find("TopLeftPanel/NetworkBadge")?.GetComponent<TextMeshProUGUI>();
+            _hpFill = _hudRoot.Find("TopLeftPanel/HpBar/Fill")?.GetComponent<Image>();
+            _hpLabel = _hudRoot.Find("TopLeftPanel/HpBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _staminaFill = _hudRoot.Find("TopLeftPanel/StaminaBar/Fill")?.GetComponent<Image>();
+            _staminaLabel = _hudRoot.Find("TopLeftPanel/StaminaBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _buffText = _hudRoot.Find("TopLeftPanel/BuffRow/BuffLabel")?.GetComponent<TextMeshProUGUI>();
+            _tripLootText = _hudRoot.Find("TopLeftPanel/BuffRow/TripLootLabel")?.GetComponent<TextMeshProUGUI>();
+
+            _bossPanel = _hudRoot.Find("BossHudPanel")?.gameObject;
+            if (_bossPanel != null)
+            {
+                _bossNameText = _bossPanel.transform.Find("HeaderRow/BossName")?.GetComponent<TextMeshProUGUI>();
+                _bossPhaseBadge = _bossPanel.transform.Find("HeaderRow/BossPhaseBadge")?.GetComponent<TextMeshProUGUI>();
+                _bossHpFill = _bossPanel.transform.Find("BossHpBar/Fill")?.GetComponent<Image>();
+                _bossHpLabel = _bossPanel.transform.Find("BossHpBar/Label")?.GetComponent<TextMeshProUGUI>();
+            }
+
+            _visitorBanner = _hudRoot.Find("VisitorBanner")?.gameObject;
+            if (_visitorBanner != null)
+            {
+                _visitorBannerText = _visitorBanner.transform.Find("VisitorLabel")?.GetComponent<TextMeshProUGUI>();
+            }
+
+            _interactPill = _hudRoot.Find("InteractPromptPill")?.gameObject;
+            if (_interactPill != null)
+            {
+                _interactText = _interactPill.transform.Find("InteractLabel")?.GetComponent<TextMeshProUGUI>();
+            }
+
+            _statusHeaderTitle = _hudRoot.Find("StatusFeedPanel/HeaderRow/Title")?.GetComponent<TextMeshProUGUI>();
+            _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
+            if (openBtn != null)
+            {
+                openBtn.onClick.RemoveAllListeners();
+                openBtn.onClick.AddListener(OnOpenRpgClicked);
+            }
+            _statusCurrentText = _hudRoot.Find("StatusFeedPanel/CurrentStatus")?.GetComponent<TextMeshProUGUI>();
+            _toastFeedText = _hudRoot.Find("StatusFeedPanel/ToastFeed")?.GetComponent<TextMeshProUGUI>();
+
+            _hotkeysText = _hudRoot.Find("HotkeysLegendPanel/HotkeysLabel")?.GetComponent<TextMeshProUGUI>();
+        }
+
+        private void BuildTopLeftPanel()
+        {
+            var panel = AFUiTheme.CreatePanel(_hudRoot, "TopLeftPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderGold);
+            panel.anchorMin = new Vector2(0f, 1f);
+            panel.anchorMax = new Vector2(0f, 1f);
+            panel.pivot = new Vector2(0f, 1f);
+            panel.anchoredPosition = new Vector2(16f, -16f);
+            panel.sizeDelta = new Vector2(400f, 180f);
+
+            var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 10, 10);
+            vlg.spacing = 6f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = panel.gameObject.AddComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _playerHeaderText = AFUiTheme.CreateText(panel, "PlayerHeader", "Player | Gold: 0", 16f, bold: true, color: AFUiTheme.TextGold);
+            _playerHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+
+            _networkBadgeText = AFUiTheme.CreateText(panel, "NetworkBadge", "Offline | SignalR: Off", 13f, bold: false, color: AFUiTheme.TextSecondary);
+            _networkBadgeText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+
+            (_hpFill, _hpLabel) = AFUiTheme.CreateProgressBar(panel, "HpBar", AFUiTheme.HpFill, 22f, 13f);
+            (_staminaFill, _staminaLabel) = AFUiTheme.CreateProgressBar(panel, "StaminaBar", AFUiTheme.StaminaFill, 20f, 13f);
+
+            var buffRow = AFUiTheme.CreateRect(panel, "BuffRow");
+            buffRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            var hlg = buffRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 8f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+
+            _buffText = AFUiTheme.CreateText(buffRow, "BuffLabel", string.Empty, 13f, false, AFUiTheme.TextSuccess);
+            var buffLe = _buffText.gameObject.AddComponent<LayoutElement>();
+            buffLe.flexibleWidth = 1f;
+
+            _tripLootText = AFUiTheme.CreateText(buffRow, "TripLootLabel", string.Empty, 13f, true, AFUiTheme.TextWarning, TextAlignmentOptions.MidlineRight);
+            var lootLe = _tripLootText.gameObject.AddComponent<LayoutElement>();
+            lootLe.minWidth = 115f;
+        }
+
+        private void BuildTopCenterBossAndVisitor()
+        {
+            var bossRt = AFUiTheme.CreatePanel(_hudRoot, "BossHudPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BossHpFill);
+            _bossPanel = bossRt.gameObject;
+            bossRt.anchorMin = new Vector2(0.5f, 1f);
+            bossRt.anchorMax = new Vector2(0.5f, 1f);
+            bossRt.pivot = new Vector2(0.5f, 1f);
+            bossRt.anchoredPosition = new Vector2(0f, -16f);
+            bossRt.sizeDelta = new Vector2(540f, 76f);
+
+            var vlg = bossRt.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(14, 14, 8, 10);
+            vlg.spacing = 6f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+
+            var headerRow = AFUiTheme.CreateRect(bossRt, "HeaderRow");
+            headerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            var hlg = headerRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 10f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+
+            _bossNameText = AFUiTheme.CreateText(headerRow, "BossName", "Boss", 17f, true, AFUiTheme.TextPrimary);
+            _bossNameText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            _bossPhaseBadge = AFUiTheme.CreateText(headerRow, "BossPhaseBadge", string.Empty, 14f, true, AFUiTheme.TextWarning, TextAlignmentOptions.MidlineRight);
+            _bossPhaseBadge.gameObject.AddComponent<LayoutElement>().minWidth = 150f;
+
+            (_bossHpFill, _bossHpLabel) = AFUiTheme.CreateProgressBar(bossRt, "BossHpBar", AFUiTheme.BossHpFill, 22f, 13f);
+            _bossPanel.SetActive(false);
+
+            var visitorRt = AFUiTheme.CreatePanel(_hudRoot, "VisitorBanner", new Color(0.16f, 0.24f, 0.36f, 0.94f), true, AFUiTheme.BorderGold);
+            _visitorBanner = visitorRt.gameObject;
+            visitorRt.anchorMin = new Vector2(0.5f, 1f);
+            visitorRt.anchorMax = new Vector2(0.5f, 1f);
+            visitorRt.pivot = new Vector2(0.5f, 1f);
+            visitorRt.anchoredPosition = new Vector2(0f, -16f);
+            visitorRt.sizeDelta = new Vector2(520f, 38f);
+            _visitorBannerText = AFUiTheme.CreateText(visitorRt, "VisitorLabel", string.Empty, 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
+            AFUiTheme.Stretch(_visitorBannerText.rectTransform, 10f, 10f, 2f, 2f);
+            _visitorBanner.SetActive(false);
+        }
+
+        private void BuildBottomCenterInteractPrompt()
+        {
+            var pill = AFUiTheme.CreatePanel(_hudRoot, "InteractPromptPill", new Color(0.07f, 0.09f, 0.13f, 0.95f), true, AFUiTheme.BorderGold);
+            _interactPill = pill.gameObject;
+            pill.anchorMin = new Vector2(0.5f, 0f);
+            pill.anchorMax = new Vector2(0.5f, 0f);
+            pill.pivot = new Vector2(0.5f, 0f);
+            pill.anchoredPosition = new Vector2(0f, 96f);
+            pill.sizeDelta = new Vector2(440f, 42f);
+
+            _interactText = AFUiTheme.CreateText(pill, "InteractLabel", string.Empty, 16f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
+            AFUiTheme.Stretch(_interactText.rectTransform, 14f, 14f, 4f, 4f);
+            _interactPill.SetActive(false);
+        }
+
+        private void BuildTopRightStatusFeed()
+        {
+            var panel = AFUiTheme.CreatePanel(_hudRoot, "StatusFeedPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderSubtle);
+            panel.anchorMin = new Vector2(1f, 1f);
+            panel.anchorMax = new Vector2(1f, 1f);
+            panel.pivot = new Vector2(1f, 1f);
+            panel.anchoredPosition = new Vector2(-16f, -16f);
+            panel.sizeDelta = new Vector2(390f, 160f);
+
+            var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 10, 10);
+            vlg.spacing = 6f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = panel.gameObject.AddComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var headerRow = AFUiTheme.CreateRect(panel, "HeaderRow");
+            headerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 30f;
+            var hlg = headerRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 8f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+
+            _statusHeaderTitle = AFUiTheme.CreateText(headerRow, "Title", "Status", 14f, true, AFUiTheme.TextGold);
+            _statusHeaderTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 112f, height: 28f, fontSize: 13f);
+            _openRpgBtnLabel = btnLabel;
+
+            _statusCurrentText = AFUiTheme.CreateText(panel, "CurrentStatus", "Ready", 14f, false, AFUiTheme.TextPrimary);
+            var curLe = _statusCurrentText.gameObject.AddComponent<LayoutElement>();
+            curLe.minHeight = 20f;
+
+            _toastFeedText = AFUiTheme.CreateText(panel, "ToastFeed", string.Empty, 13f, false, AFUiTheme.TextSecondary);
+            var toastLe = _toastFeedText.gameObject.AddComponent<LayoutElement>();
+            toastLe.minHeight = 0f;
+        }
+
+        private void BuildBottomLeftHotkeys()
+        {
+            var panel = AFUiTheme.CreatePanel(_hudRoot, "HotkeysLegendPanel", new Color(0.06f, 0.08f, 0.11f, 0.86f), true, AFUiTheme.BorderSubtle);
+            panel.anchorMin = new Vector2(0f, 0f);
+            panel.anchorMax = new Vector2(0f, 0f);
+            panel.pivot = new Vector2(0f, 0f);
+            panel.anchoredPosition = new Vector2(16f, 16f);
+            panel.sizeDelta = new Vector2(760f, 34f);
+
+            _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 13f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
+            AFUiTheme.Stretch(_hotkeysText.rectTransform, 12f, 12f, 2f, 2f);
+        }
+
+        private void OnOpenRpgClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            RpgMenuController.Instance?.Toggle();
+        }
+
+        private void OnLanguageChanged(GameLanguage _)
+        {
+            RefreshLocalization();
+            RefreshDynamicHud();
+            ScanInteractablePrompt();
+        }
+
+        private void OnSessionChanged()
+        {
+            RefreshDynamicHud();
+        }
+
+        private void OnStatusChanged(string msg)
+        {
+            if (_statusCurrentText != null)
+            {
+                _statusCurrentText.text = msg ?? string.Empty;
+            }
+        }
+
+        private void OnToastRequested(string msg)
+        {
+            if (string.IsNullOrWhiteSpace(msg)) return;
+            _toasts.Add(new ToastEntry
+            {
+                Message = msg,
+                ExpiresAtRealtime = Time.realtimeSinceStartup + 6f
+            });
+            while (_toasts.Count > 4)
+            {
+                _toasts.RemoveAt(0);
+            }
+            UpdateToastText();
+        }
+
+        public void RefreshLocalization()
+        {
+            if (_statusHeaderTitle != null)
+            {
+                _statusHeaderTitle.text = LocalizationManager.Get("ui.status_feed");
+            }
+            if (_openRpgBtnLabel != null)
+            {
+                _openRpgBtnLabel.text = "[Tab] RPG";
+            }
+            if (_hotkeysText != null)
+            {
+                _hotkeysText.text = LocalizationManager.Get("ui.hotkeys_hint");
+            }
+            if (_bossNameText != null)
+            {
+                _bossNameText.text = LocalizationManager.Get("ui.boss_name");
+            }
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime >= _nextFindTimer)
+            {
+                _nextFindTimer = Time.unscaledTime + 0.5f;
+                if (_cachedSignalR == null) _cachedSignalR = FindFirstObjectByType<SignalRWebSocketClient>();
+                if (_cachedPlayer == null || !_cachedPlayer.IsLocalControlActive)
+                {
+                    var players = FindObjectsByType<PlayerCombatController>(FindObjectsSortMode.None);
+                    _cachedPlayer = null;
+                    for (int i = 0; i < players.Length; i++)
+                    {
+                        if (players[i] != null && players[i].IsLocalControlActive)
+                        {
+                            _cachedPlayer = players[i];
+                            break;
+                        }
+                    }
+                }
+                if (_cachedBoss == null) _cachedBoss = FindFirstObjectByType<BossTelegraphAI>();
+            }
+
+            RefreshDynamicHud();
+
+            if (Time.unscaledTime >= _nextPromptScanTimer)
+            {
+                _nextPromptScanTimer = Time.unscaledTime + 0.1f;
+                ScanInteractablePrompt();
+            }
+
+            if (_toasts.Count > 0)
+            {
+                bool removed = false;
+                float now = Time.realtimeSinceStartup;
+                for (int i = _toasts.Count - 1; i >= 0; i--)
+                {
+                    if (now >= _toasts[i].ExpiresAtRealtime)
+                    {
+                        _toasts.RemoveAt(i);
+                        removed = true;
+                    }
+                }
+                if (removed) UpdateToastText();
+            }
+        }
+
+        private void RefreshDynamicHud()
+        {
+            var session = GameSessionState.Instance;
+            if (session == null) return;
+
+            string sceneName = SceneManager.GetActiveScene().name;
+            string sceneLabel = sceneName == AFSceneNames.HomesteadScene
+                ? LocalizationManager.Get("ui.scene_homestead")
+                : (sceneName == AFSceneNames.BossArenaScene ? LocalizationManager.Get("ui.scene_boss") : sceneName);
+
+            string playerName = session.IsAuthenticated && !string.IsNullOrWhiteSpace(session.Profile?.DisplayName)
+                ? session.Profile.DisplayName
+                : LocalizationManager.Get("ui.offline");
+            long gold = session.Profile?.Gold ?? 0;
+
+            if (_playerHeaderText != null)
+            {
+                _playerHeaderText.text = $"{playerName}  •  {LocalizationManager.Get("ui.gold")}: {gold}  •  [{sceneLabel}]";
+            }
+
+            if (_networkBadgeText != null)
+            {
+                var nm = NetworkManager.Singleton;
+                string ngoStatus = (nm != null && nm.IsListening)
+                    ? (nm.IsHost ? "Host" : "Client")
+                    : LocalizationManager.Get("ui.offline");
+                string srStatus = (_cachedSignalR != null && _cachedSignalR.IsConnected)
+                    ? LocalizationManager.Get("ui.connected")
+                    : LocalizationManager.Get("ui.disconnected");
+                _networkBadgeText.text = $"NGO: {ngoStatus}  |  SignalR: {srStatus}";
+            }
+
+            float curHp = 100f;
+            float maxHp = 100f;
+            float curStam = 100f;
+            float maxStam = 100f;
+            if (_cachedPlayer != null)
+            {
+                curHp = _cachedPlayer.CombatModel.CurrentHp;
+                maxHp = Mathf.Max(1f, _cachedPlayer.CombatModel.MaxHp);
+                curStam = _cachedPlayer.CombatModel.CurrentStamina;
+                maxStam = Mathf.Max(1f, _cachedPlayer.CombatModel.MaxStamina);
+            }
+            else
+            {
+                var eff = session.GetEffectiveCombatStats();
+                maxHp = eff.MaxHp;
+                curHp = maxHp;
+                maxStam = eff.MaxStamina;
+                curStam = maxStam;
+            }
+
+            if (_hpFill != null) _hpFill.fillAmount = Mathf.Clamp01(curHp / maxHp);
+            if (_hpLabel != null) _hpLabel.text = $"{LocalizationManager.Get("ui.hp")}: {curHp:0}/{maxHp:0}";
+
+            if (_staminaFill != null) _staminaFill.fillAmount = Mathf.Clamp01(curStam / maxStam);
+            if (_staminaLabel != null) _staminaLabel.text = $"{LocalizationManager.Get("ui.stamina")}: {curStam:0}/{maxStam:0}";
+
+            if (_buffText != null)
+            {
+                var buff = session.Profile?.ActiveBuff;
+                if (buff != null && !string.IsNullOrEmpty(buff.SourceItemId) && buff.ExpiresAtUtc > DateTime.UtcNow)
+                {
+                    TimeSpan remaining = buff.ExpiresAtUtc - DateTime.UtcNow;
+                    int mins = Mathf.Max(0, (int)remaining.TotalMinutes);
+                    int secs = Mathf.Max(0, remaining.Seconds);
+                    string itemName = LocalizationManager.GetItemName(buff.SourceItemId);
+                    _buffText.text = LocalizationManager.Format("ui.buff_active", itemName, $"{mins:00}:{secs:00}");
+                    _buffText.color = AFUiTheme.TextSuccess;
+                }
+                else
+                {
+                    _buffText.text = LocalizationManager.Get("ui.buff_none");
+                    _buffText.color = AFUiTheme.TextSecondary;
+                }
+            }
+
+            if (_tripLootText != null)
+            {
+                _tripLootText.text = $"{LocalizationManager.Get("ui.trip_loot")}: {session.TripLoot.Count}";
+            }
+
+            if (_statusCurrentText != null && string.IsNullOrEmpty(_statusCurrentText.text))
+            {
+                _statusCurrentText.text = session.LastStatusMessage;
+            }
+
+            UpdateBossHud(sceneName);
+            UpdateVisitorBanner(session);
+        }
+
+        private void UpdateBossHud(string sceneName)
+        {
+            if (_bossPanel == null) return;
+
+            bool showBoss = false;
+            if (_cachedBoss != null && (sceneName == AFSceneNames.BossArenaScene || _cachedBoss.gameObject.activeInHierarchy))
+            {
+                float hp = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
+                    ? _cachedBoss.NetworkHp.Value
+                    : _cachedBoss.Model.CurrentHp;
+                float maxHp = Mathf.Max(1f, _cachedBoss.Model.MaxHp);
+                BossPhase phase = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
+                    ? (BossPhase)_cachedBoss.NetworkPhase.Value
+                    : _cachedBoss.Model.Phase;
+                bool defeated = (!_cachedBoss.IsSpawned || _cachedBoss.IsServer)
+                    ? _cachedBoss.Model.IsDefeated
+                    : (phase == BossPhase.Defeated || hp <= 0f);
+
+                if (!defeated && phase != BossPhase.Defeated && hp > 0f)
+                {
+                    showBoss = true;
+                    if (_bossHpFill != null) _bossHpFill.fillAmount = Mathf.Clamp01(hp / maxHp);
+                    if (_bossHpLabel != null) _bossHpLabel.text = $"{hp:0}/{maxHp:0}";
+
+                    if (_bossPhaseBadge != null)
+                    {
+                        if (phase == BossPhase.Staggered)
+                        {
+                            _bossPhaseBadge.text = LocalizationManager.Get("ui.boss_staggered");
+                            _bossPhaseBadge.color = AFUiTheme.TextSuccess;
+                        }
+                        else if (phase == BossPhase.Telegraph || phase == BossPhase.Attack)
+                        {
+                            _bossPhaseBadge.text = LocalizationManager.Get("ui.boss_telegraph");
+                            _bossPhaseBadge.color = AFUiTheme.TextWarning;
+                        }
+                        else
+                        {
+                            _bossPhaseBadge.text = string.Empty;
+                        }
+                    }
+                }
+            }
+
+            if (_bossPanel.activeSelf != showBoss)
+            {
+                _bossPanel.SetActive(showBoss);
+            }
+        }
+
+        private void UpdateVisitorBanner(GameSessionState session)
+        {
+            if (_visitorBanner == null) return;
+            var visited = session.VisitedHomestead;
+            Guid myId = session.Profile != null ? session.Profile.Id : Guid.Empty;
+            bool isVisiting = visited != null && visited.OwnerPlayerId != myId && (_bossPanel == null || !_bossPanel.activeSelf);
+
+            if (_visitorBanner.activeSelf != isVisiting)
+            {
+                _visitorBanner.SetActive(isVisiting);
+            }
+
+            if (isVisiting && _visitorBannerText != null)
+            {
+                string ownerName = string.IsNullOrWhiteSpace(visited.OwnerDisplayName)
+                    ? visited.OwnerPlayerId.ToString("N").Substring(0, 8)
+                    : visited.OwnerDisplayName;
+                _visitorBannerText.text = LocalizationManager.Format("ui.visitor_mode_banner", ownerName);
+            }
+        }
+
+        private void ScanInteractablePrompt()
+        {
+            if (_interactPill == null || _interactText == null) return;
+
+            bool modalBlocking = (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
+                                 || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen);
+
+            if (modalBlocking || _cachedPlayer == null)
+            {
+                if (_interactPill.activeSelf) _interactPill.SetActive(false);
+                return;
+            }
+
+            int count = Physics.OverlapSphereNonAlloc(_cachedPlayer.transform.position, 2.8f, _overlapBuffer);
+            IInteractable closest = null;
+            float bestDist = float.MaxValue;
+
+            for (int i = 0; i < count; i++)
+            {
+                var col = _overlapBuffer[i];
+                if (col == null) continue;
+                var interactable = col.GetComponentInParent<IInteractable>();
+                if (interactable == null) continue;
+                float d = Vector3.Distance(_cachedPlayer.transform.position, col.transform.position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    closest = interactable;
+                }
+            }
+
+            if (closest == null || string.IsNullOrWhiteSpace(closest.InteractionPrompt))
+            {
+                if (_interactPill.activeSelf) _interactPill.SetActive(false);
+                return;
+            }
+
+            string prompt = closest.InteractionPrompt;
+            if (!prompt.StartsWith("[E]", StringComparison.OrdinalIgnoreCase))
+            {
+                prompt = LocalizationManager.Get("ui.interact_prefix") + prompt;
+            }
+
+            _interactText.text = prompt;
+            if (!_interactPill.activeSelf) _interactPill.SetActive(true);
+        }
+
+        private void UpdateToastText()
+        {
+            if (_toastFeedText == null) return;
+            if (_toasts.Count == 0)
+            {
+                _toastFeedText.text = string.Empty;
+                return;
+            }
+
+            var lines = new string[_toasts.Count];
+            for (int i = 0; i < _toasts.Count; i++)
+            {
+                lines[i] = "• " + _toasts[_toasts.Count - 1 - i].Message;
+            }
+            _toastFeedText.text = string.Join("\n", lines);
+        }
+    }
+}

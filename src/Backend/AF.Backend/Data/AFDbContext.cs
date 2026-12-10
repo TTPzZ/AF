@@ -16,6 +16,7 @@ namespace AF.Backend.Data
         public DbSet<LobbyMemberEntity> LobbyMembers => Set<LobbyMemberEntity>();
         public DbSet<HomesteadEntity> Homesteads => Set<HomesteadEntity>();
         public DbSet<HomesteadPlotEntity> HomesteadPlots => Set<HomesteadPlotEntity>();
+        public DbSet<HomesteadStructureEntity> HomesteadStructures => Set<HomesteadStructureEntity>();
         public DbSet<HomesteadStealLogEntity> HomesteadStealLogs => Set<HomesteadStealLogEntity>();
         public DbSet<TradeSessionEntity> TradeSessions => Set<TradeSessionEntity>();
         public DbSet<EscrowContractEntity> EscrowContracts => Set<EscrowContractEntity>();
@@ -93,6 +94,7 @@ namespace AF.Backend.Data
             {
                 b.ToTable("Homesteads");
                 b.HasKey(e => e.OwnerPlayerId);
+                b.Property(e => e.AllowVisitorVisit).HasDefaultValue(true);
                 b.HasOne(e => e.OwnerPlayer)
                     .WithOne(p => p.Homestead)
                     .HasForeignKey<HomesteadEntity>(e => e.OwnerPlayerId)
@@ -107,6 +109,19 @@ namespace AF.Backend.Data
                 b.Property(e => e.CropId).HasMaxLength(64);
                 b.HasOne(e => e.Homestead)
                     .WithMany(h => h.Plots)
+                    .HasForeignKey(e => e.OwnerPlayerId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<HomesteadStructureEntity>(b =>
+            {
+                b.ToTable("HomesteadStructures");
+                b.HasKey(e => e.Id);
+                b.Property(e => e.StructureType).HasConversion<string>();
+                b.HasIndex(e => new { e.OwnerPlayerId, e.GridX, e.GridY }).IsUnique();
+                b.HasIndex(e => new { e.OwnerPlayerId, e.LinkedPlotIndex });
+                b.HasOne(e => e.Homestead)
+                    .WithMany(h => h.Structures)
                     .HasForeignKey(e => e.OwnerPlayerId)
                     .OnDelete(DeleteBehavior.Cascade);
             });

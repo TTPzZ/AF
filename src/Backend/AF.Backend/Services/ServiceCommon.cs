@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using AF.Backend.Data;
 using AF.Shared.Dtos;
 using AF.Shared.Enums;
+using AF.Shared.Localization;
 using AF.Shared.Math;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,43 @@ namespace AF.Backend.Services
         }
     }
 
+    public static class RequestLanguageHelper
+    {
+        public static GameLanguage Resolve(HttpRequest request)
+        {
+            if (request == null)
+            {
+                return GameLanguage.Vietnamese;
+            }
+
+            if (request.Query.TryGetValue("lang", out var queryLang))
+            {
+                var raw = queryLang.ToString().Trim();
+                if (raw.StartsWith("en", StringComparison.OrdinalIgnoreCase))
+                {
+                    return GameLanguage.English;
+                }
+
+                if (raw.StartsWith("vi", StringComparison.OrdinalIgnoreCase))
+                {
+                    return GameLanguage.Vietnamese;
+                }
+            }
+
+            var accept = request.Headers.AcceptLanguage.ToString();
+            if (!string.IsNullOrWhiteSpace(accept))
+            {
+                var firstToken = accept.Split(',')[0].Split(';')[0].Trim();
+                if (firstToken.StartsWith("en", StringComparison.OrdinalIgnoreCase))
+                {
+                    return GameLanguage.English;
+                }
+            }
+
+            return GameLanguage.Vietnamese;
+        }
+    }
+
     public sealed class ServiceResult<T>
     {
         public int StatusCode { get; private set; }
@@ -48,11 +86,25 @@ namespace AF.Backend.Services
         public static ServiceResult<T> Fail(int statusCode, string code, string message) =>
             new() { StatusCode = statusCode, Error = new ApiErrorDto { Code = code, Message = message } };
 
-        public IActionResult ToActionResult()
+        public IActionResult ToActionResult(HttpRequest request = null)
         {
             if (IsSuccess)
             {
                 return new ObjectResult(Value) { StatusCode = StatusCode };
+            }
+
+            if (Error != null)
+            {
+                var lang = RequestLanguageHelper.Resolve(request);
+                var localized = LocalizationTable.GetErrorMessage(Error.Code, lang, Error.Message);
+                return new ObjectResult(new ApiErrorDto
+                {
+                    Code = Error.Code,
+                    Message = localized
+                })
+                {
+                    StatusCode = StatusCode
+                };
             }
 
             return new ObjectResult(Error) { StatusCode = StatusCode };

@@ -1,0 +1,565 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AF.Client.Visuals
+{
+    public static class LowPolyMeshFactory
+    {
+        public static Dictionary<string, Mesh> BuildAllMeshes()
+        {
+            var dict = new Dictionary<string, Mesh>(StringComparer.Ordinal)
+            {
+                ["Mesh_Hero_Torso"] = CreateHeroTorso(),
+                ["Mesh_Hero_Head"] = CreateHeroHead(),
+                ["Mesh_Hero_Limb"] = CreateHeroLimb(),
+                ["Mesh_Hero_Shield"] = CreateHeroShield(),
+                ["Mesh_Hero_Sword"] = CreateHeroSword(),
+                ["Mesh_Greatsword"] = CreateGreatsword(),
+                ["Mesh_Crop_Sprout"] = CreateCropSprout(),
+                ["Mesh_Crop_Growing"] = CreateCropGrowing(),
+                ["Mesh_Crop_Ready"] = CreateCropReady(),
+                ["Mesh_FarmPlot"] = CreateFarmPlot(),
+                ["Mesh_CookingStation"] = CreateCookingStation(),
+                ["Mesh_Forge"] = CreateForge(),
+                ["Mesh_Chest"] = CreateChest(),
+                ["Mesh_Lantern"] = CreateLantern(),
+                ["Mesh_Fence"] = CreateFence(),
+                ["Mesh_FishingPier"] = CreateFishingPier(),
+                ["Mesh_OreNode"] = CreateOreNode(),
+                ["Mesh_PortalArch"] = CreatePortalArch(),
+                ["Mesh_TerminalBoard"] = CreateTerminalBoard(),
+                ["Mesh_LootBag"] = CreateLootBag(),
+                ["Mesh_PineTree"] = CreatePineTree(),
+                ["Mesh_RockBoulders"] = CreateRockBoulders(),
+                ["Mesh_Boss_SentinelBody"] = CreateBossSentinelBody(),
+                ["Mesh_Boss_SentinelWeapon"] = CreateBossSentinelWeapon()
+            };
+            return dict;
+        }
+
+        public static Mesh CreateMeshByName(string meshName)
+        {
+            switch (meshName)
+            {
+                case "Mesh_Hero_Torso": return CreateHeroTorso();
+                case "Mesh_Hero_Head": return CreateHeroHead();
+                case "Mesh_Hero_Limb": return CreateHeroLimb();
+                case "Mesh_Hero_Shield": return CreateHeroShield();
+                case "Mesh_Hero_Sword": return CreateHeroSword();
+                case "Mesh_Greatsword": return CreateGreatsword();
+                case "Mesh_Crop_Sprout": return CreateCropSprout();
+                case "Mesh_Crop_Growing": return CreateCropGrowing();
+                case "Mesh_Crop_Ready": return CreateCropReady();
+                case "Mesh_FarmPlot": return CreateFarmPlot();
+                case "Mesh_CookingStation": return CreateCookingStation();
+                case "Mesh_Forge": return CreateForge();
+                case "Mesh_Chest": return CreateChest();
+                case "Mesh_Lantern": return CreateLantern();
+                case "Mesh_Fence": return CreateFence();
+                case "Mesh_FishingPier": return CreateFishingPier();
+                case "Mesh_OreNode": return CreateOreNode();
+                case "Mesh_PortalArch": return CreatePortalArch();
+                case "Mesh_TerminalBoard": return CreateTerminalBoard();
+                case "Mesh_LootBag": return CreateLootBag();
+                case "Mesh_PineTree": return CreatePineTree();
+                case "Mesh_RockBoulders": return CreateRockBoulders();
+                case "Mesh_Boss_SentinelBody": return CreateBossSentinelBody();
+                case "Mesh_Boss_SentinelWeapon": return CreateBossSentinelWeapon();
+                default: return CreateRockChipMesh();
+            }
+        }
+
+        public static Mesh CreateRockChipMesh()
+        {
+            var builder = new MeshBuilder();
+            builder.AddOctahedron(Vector3.zero, new Vector3(0.14f, 0.11f, 0.12f), new Vector3(22f, 35f, 15f));
+            return builder.ToFlatShadedMesh("Mesh_RockChip");
+        }
+
+        private static Mesh CreateHeroTorso()
+        {
+            var b = new MeshBuilder();
+            // Tapered tunic torso (wider at chest/shoulders)
+            b.AddTaperedBox(new Vector3(0f, 0.22f, 0f), new Vector3(0.46f, 0.56f, 0.28f), 1.24f, 1.15f);
+            // Waist belt ridge
+            b.AddBox(new Vector3(0f, -0.02f, 0f), new Vector3(0.50f, 0.10f, 0.32f), Vector3.zero);
+            // Shoulder pauldrons
+            b.AddTaperedBox(new Vector3(-0.30f, 0.42f, 0f), new Vector3(0.18f, 0.14f, 0.28f), 0.78f, 0.85f);
+            b.AddTaperedBox(new Vector3(0.30f, 0.42f, 0f), new Vector3(0.18f, 0.14f, 0.28f), 0.78f, 0.85f);
+            // Tunic hem
+            b.AddTaperedBox(new Vector3(0f, -0.14f, 0f), new Vector3(0.54f, 0.16f, 0.34f), 0.88f, 0.90f);
+            return b.ToFlatShadedMesh("Mesh_Hero_Torso");
+        }
+
+        private static Mesh CreateHeroHead()
+        {
+            var b = new MeshBuilder();
+            // Stylized faceted head
+            b.AddTaperedBox(new Vector3(0f, 0.16f, 0f), new Vector3(0.30f, 0.32f, 0.30f), 0.95f, 0.95f);
+            // Helmet cap & brow ridge
+            b.AddTaperedBox(new Vector3(0f, 0.30f, 0f), new Vector3(0.34f, 0.14f, 0.34f), 0.72f, 0.75f);
+            b.AddBox(new Vector3(0f, 0.22f, 0.15f), new Vector3(0.28f, 0.06f, 0.08f), new Vector3(12f, 0f, 0f));
+            // Crest plume
+            b.AddTaperedBox(new Vector3(0f, 0.40f, -0.04f), new Vector3(0.08f, 0.12f, 0.26f), 0.6f, 0.8f);
+            return b.ToFlatShadedMesh("Mesh_Hero_Head");
+        }
+
+        private static Mesh CreateHeroLimb()
+        {
+            var b = new MeshBuilder();
+            // Limb pivoted near top (0, 0, 0) extending downward to -0.62
+            b.AddTaperedBox(new Vector3(0f, -0.28f, 0f), new Vector3(0.16f, 0.56f, 0.16f), 1.15f, 1.15f);
+            // Cuff / boot accent
+            b.AddBox(new Vector3(0f, -0.52f, 0.02f), new Vector3(0.18f, 0.12f, 0.20f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hero_Limb");
+        }
+
+        private static Mesh CreateHeroShield()
+        {
+            var b = new MeshBuilder();
+            // Kite/heater shield plate
+            b.AddTaperedBox(new Vector3(0f, 0f, 0f), new Vector3(0.40f, 0.52f, 0.06f), 1.15f, 1.0f);
+            // Lower shield point
+            b.AddTaperedBox(new Vector3(0f, -0.34f, 0f), new Vector3(0.24f, 0.18f, 0.055f), 1.65f, 1.0f);
+            // Center boss
+            b.AddOctahedron(new Vector3(0f, 0.04f, -0.05f), new Vector3(0.10f, 0.10f, 0.06f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hero_Shield");
+        }
+
+        private static Mesh CreateHeroSword()
+        {
+            var b = new MeshBuilder();
+            // Grip
+            b.AddCylinder(new Vector3(0f, 0.06f, 0f), 0.03f, 0.03f, 0.22f, 6, Vector3.zero);
+            // Pommel
+            b.AddOctahedron(new Vector3(0f, -0.06f, 0f), new Vector3(0.05f, 0.05f, 0.05f), Vector3.zero);
+            // Crossguard
+            b.AddBox(new Vector3(0f, 0.18f, 0f), new Vector3(0.26f, 0.05f, 0.07f), Vector3.zero);
+            // Blade
+            b.AddTaperedBox(new Vector3(0f, 0.54f, 0f), new Vector3(0.08f, 0.68f, 0.035f), 0.65f, 0.65f);
+            // Tip
+            b.AddCylinder(new Vector3(0f, 0.96f, 0f), 0.042f, 0.002f, 0.18f, 4, new Vector3(0f, 45f, 0f));
+            return b.ToFlatShadedMesh("Mesh_Hero_Sword");
+        }
+
+        private static Mesh CreateGreatsword()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.10f, 0f), 0.038f, 0.038f, 0.34f, 6, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, -0.08f, 0f), new Vector3(0.07f, 0.07f, 0.07f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.28f, 0f), new Vector3(0.42f, 0.07f, 0.09f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 0.86f, 0f), new Vector3(0.14f, 1.12f, 0.045f), 0.72f, 0.65f);
+            b.AddCylinder(new Vector3(0f, 1.54f, 0f), 0.07f, 0.002f, 0.26f, 4, new Vector3(0f, 45f, 0f));
+            return b.ToFlatShadedMesh("Mesh_Greatsword");
+        }
+
+        private static Mesh CreateCropSprout()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.12f, 0f), 0.04f, 0.025f, 0.24f, 5, Vector3.zero);
+            b.AddBox(new Vector3(-0.08f, 0.22f, 0f), new Vector3(0.16f, 0.04f, 0.09f), new Vector3(0f, 0f, 28f));
+            b.AddBox(new Vector3(0.08f, 0.24f, 0f), new Vector3(0.16f, 0.04f, 0.09f), new Vector3(0f, 0f, -25f));
+            return b.ToFlatShadedMesh("Mesh_Crop_Sprout");
+        }
+
+        private static Mesh CreateCropGrowing()
+        {
+            var b = new MeshBuilder();
+            Vector3[] offsets =
+            {
+                new Vector3(-0.18f, 0f, -0.14f),
+                new Vector3(0.18f, 0f, -0.14f),
+                new Vector3(-0.14f, 0f, 0.18f),
+                new Vector3(0.16f, 0f, 0.16f),
+                new Vector3(0f, 0f, 0f)
+            };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                float h = 0.42f + (i % 2) * 0.12f;
+                b.AddCylinder(offsets[i] + new Vector3(0f, h * 0.5f, 0f), 0.045f, 0.02f, h, 5, new Vector3((i - 2) * 4f, i * 45f, (i % 2 == 0 ? 5f : -5f)));
+                b.AddBox(offsets[i] + new Vector3(0.08f, h * 0.72f, 0f), new Vector3(0.18f, 0.05f, 0.10f), new Vector3(0f, i * 65f, -30f));
+            }
+            return b.ToFlatShadedMesh("Mesh_Crop_Growing");
+        }
+
+        private static Mesh CreateCropReady()
+        {
+            var b = new MeshBuilder();
+            for (int x = -1; x <= 1; x++)
+            {
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (x == 0 && z == 0) continue;
+                    Vector3 pos = new Vector3(x * 0.24f, 0f, z * 0.24f);
+                    float h = 0.72f + ((x + z) & 1) * 0.10f;
+                    b.AddCylinder(pos + new Vector3(0f, h * 0.5f, 0f), 0.04f, 0.02f, h, 5, new Vector3(z * 6f, 0f, -x * 6f));
+                    b.AddTaperedBox(pos + new Vector3(0f, h + 0.08f, 0f), new Vector3(0.10f, 0.22f, 0.10f), 0.55f, 0.55f);
+                }
+            }
+            // Center tall cluster
+            b.AddCylinder(new Vector3(0f, 0.46f, 0f), 0.055f, 0.03f, 0.92f, 6, Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 0.98f, 0f), new Vector3(0.14f, 0.26f, 0.14f), 0.55f, 0.55f);
+            return b.ToFlatShadedMesh("Mesh_Crop_Ready");
+        }
+
+        private static Mesh CreateFarmPlot()
+        {
+            var b = new MeshBuilder();
+            // Raised soil bed
+            b.AddTaperedBox(new Vector3(0f, 0.09f, 0f), new Vector3(1.66f, 0.18f, 1.66f), 0.94f, 0.94f);
+            // Furrow ridges
+            b.AddBox(new Vector3(0f, 0.18f, -0.42f), new Vector3(1.38f, 0.05f, 0.18f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.18f, 0.00f), new Vector3(1.38f, 0.05f, 0.18f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.18f, 0.42f), new Vector3(1.38f, 0.05f, 0.18f), Vector3.zero);
+            // 4 wooden timber border rails
+            b.AddBox(new Vector3(0f, 0.12f, -0.84f), new Vector3(1.82f, 0.22f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.12f, 0.84f), new Vector3(1.82f, 0.22f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(-0.84f, 0.12f, 0f), new Vector3(0.14f, 0.22f, 1.56f), Vector3.zero);
+            b.AddBox(new Vector3(0.84f, 0.12f, 0f), new Vector3(0.14f, 0.22f, 1.56f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_FarmPlot");
+        }
+
+        private static Mesh CreateCookingStation()
+        {
+            var b = new MeshBuilder();
+            // Stone hearth base
+            b.AddTaperedBox(new Vector3(0f, 0.38f, 0f), new Vector3(1.45f, 0.76f, 1.15f), 0.92f, 0.92f);
+            // Top stone slab
+            b.AddBox(new Vector3(0f, 0.80f, 0f), new Vector3(1.56f, 0.10f, 1.24f), Vector3.zero);
+            // Iron cauldron
+            b.AddCylinder(new Vector3(-0.22f, 1.05f, 0.06f), 0.26f, 0.34f, 0.42f, 8, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.22f, 1.28f, 0.06f), 0.36f, 0.32f, 0.08f, 8, Vector3.zero);
+            // Chimney stack
+            b.AddTaperedBox(new Vector3(0.45f, 1.35f, -0.25f), new Vector3(0.36f, 1.10f, 0.36f), 0.75f, 0.75f);
+            return b.ToFlatShadedMesh("Mesh_CookingStation");
+        }
+
+        private static Mesh CreateForge()
+        {
+            var b = new MeshBuilder();
+            // Stone furnace base
+            b.AddTaperedBox(new Vector3(-0.28f, 0.55f, -0.15f), new Vector3(1.00f, 1.10f, 0.95f), 0.86f, 0.86f);
+            // Chimney
+            b.AddTaperedBox(new Vector3(-0.28f, 1.48f, -0.22f), new Vector3(0.48f, 0.92f, 0.48f), 0.72f, 0.72f);
+            // Anvil stump
+            b.AddCylinder(new Vector3(0.50f, 0.30f, 0.25f), 0.24f, 0.20f, 0.60f, 7, Vector3.zero);
+            // Anvil body & horn
+            b.AddBox(new Vector3(0.50f, 0.68f, 0.25f), new Vector3(0.46f, 0.18f, 0.24f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0.80f, 0.70f, 0.25f), new Vector3(0.24f, 0.12f, 0.16f), 0.45f, 0.45f, new Vector3(0f, 0f, -90f));
+            return b.ToFlatShadedMesh("Mesh_Forge");
+        }
+
+        private static Mesh CreateChest()
+        {
+            var b = new MeshBuilder();
+            // Lower wooden body
+            b.AddTaperedBox(new Vector3(0f, 0.28f, 0f), new Vector3(1.16f, 0.56f, 0.76f), 1.06f, 1.04f);
+            // Beveled lid
+            b.AddTaperedBox(new Vector3(0f, 0.68f, 0f), new Vector3(1.22f, 0.26f, 0.80f), 0.84f, 0.75f);
+            // Iron bands & front clasp
+            b.AddBox(new Vector3(-0.38f, 0.48f, 0f), new Vector3(0.10f, 0.68f, 0.82f), Vector3.zero);
+            b.AddBox(new Vector3(0.38f, 0.48f, 0f), new Vector3(0.10f, 0.68f, 0.82f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.56f, 0.41f), new Vector3(0.16f, 0.20f, 0.06f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Chest");
+        }
+
+        private static Mesh CreateLantern()
+        {
+            var b = new MeshBuilder();
+            // Stone base
+            b.AddCylinder(new Vector3(0f, 0.12f, 0f), 0.26f, 0.20f, 0.24f, 6, Vector3.zero);
+            // Timber post
+            b.AddBox(new Vector3(0f, 1.15f, 0f), new Vector3(0.16f, 1.95f, 0.16f), Vector3.zero);
+            // Top arm
+            b.AddBox(new Vector3(0.24f, 2.02f, 0f), new Vector3(0.54f, 0.12f, 0.14f), Vector3.zero);
+            // Lantern cap + cage
+            b.AddCylinder(new Vector3(0.46f, 1.72f, 0f), 0.18f, 0.14f, 0.34f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0.46f, 1.93f, 0f), 0.22f, 0.04f, 0.12f, 6, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Lantern");
+        }
+
+        private static Mesh CreateFence()
+        {
+            var b = new MeshBuilder();
+            // Left & right posts
+            b.AddTaperedBox(new Vector3(-0.72f, 0.56f, 0f), new Vector3(0.18f, 1.12f, 0.18f), 0.85f, 0.85f);
+            b.AddTaperedBox(new Vector3(0.72f, 0.56f, 0f), new Vector3(0.18f, 1.12f, 0.18f), 0.85f, 0.85f);
+            // Two horizontal rails
+            b.AddBox(new Vector3(0f, 0.82f, 0f), new Vector3(1.88f, 0.13f, 0.10f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.42f, 0f), new Vector3(1.88f, 0.13f, 0.10f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Fence");
+        }
+
+        private static Mesh CreateFishingPier()
+        {
+            var b = new MeshBuilder();
+            // 4 wooden pilings
+            b.AddCylinder(new Vector3(-0.95f, 0.25f, -0.75f), 0.12f, 0.10f, 0.80f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0.95f, 0.25f, -0.75f), 0.12f, 0.10f, 0.80f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.95f, 0.25f, 0.75f), 0.12f, 0.10f, 0.80f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0.95f, 0.25f, 0.75f), 0.12f, 0.10f, 0.80f, 6, Vector3.zero);
+            // Planks
+            for (int i = -2; i <= 2; i++)
+            {
+                b.AddBox(new Vector3(i * 0.42f, 0.48f, 0f), new Vector3(0.36f, 0.08f, 1.75f), Vector3.zero);
+            }
+            // Mooring post
+            b.AddCylinder(new Vector3(0.95f, 0.78f, 0.75f), 0.11f, 0.09f, 0.52f, 6, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_FishingPier");
+        }
+
+        private static Mesh CreateOreNode()
+        {
+            var b = new MeshBuilder();
+            // Jagged rock mound
+            b.AddOctahedron(new Vector3(0f, 0.35f, 0f), new Vector3(0.75f, 0.55f, 0.68f), new Vector3(8f, 15f, -5f));
+            b.AddOctahedron(new Vector3(-0.36f, 0.25f, 0.24f), new Vector3(0.45f, 0.35f, 0.42f), new Vector3(-12f, 40f, 10f));
+            b.AddOctahedron(new Vector3(0.38f, 0.24f, -0.18f), new Vector3(0.44f, 0.32f, 0.40f), new Vector3(14f, -20f, -15f));
+            // Protruding ore crystal spikes
+            b.AddCylinder(new Vector3(0.05f, 0.78f, 0.04f), 0.18f, 0.02f, 0.68f, 5, new Vector3(12f, 10f, -14f));
+            b.AddCylinder(new Vector3(-0.24f, 0.66f, -0.14f), 0.14f, 0.02f, 0.52f, 5, new Vector3(-18f, 35f, 22f));
+            b.AddCylinder(new Vector3(0.28f, 0.62f, 0.18f), 0.13f, 0.02f, 0.48f, 5, new Vector3(20f, -25f, -18f));
+            return b.ToFlatShadedMesh("Mesh_OreNode");
+        }
+
+        private static Mesh CreatePortalArch()
+        {
+            var b = new MeshBuilder();
+            // Stepped plinth
+            b.AddTaperedBox(new Vector3(0f, 0.15f, 0f), new Vector3(2.8f, 0.30f, 1.1f), 0.92f, 0.92f);
+            // Left & right carved pillars
+            b.AddTaperedBox(new Vector3(-1.05f, 1.45f, 0f), new Vector3(0.48f, 2.35f, 0.55f), 0.85f, 0.85f);
+            b.AddTaperedBox(new Vector3(1.05f, 1.45f, 0f), new Vector3(0.48f, 2.35f, 0.55f), 0.85f, 0.85f);
+            // Arch lintel & keystone
+            b.AddTaperedBox(new Vector3(0f, 2.75f, 0f), new Vector3(2.65f, 0.42f, 0.60f), 0.82f, 0.90f);
+            b.AddOctahedron(new Vector3(0f, 3.06f, 0f), new Vector3(0.28f, 0.30f, 0.28f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_PortalArch");
+        }
+
+        private static Mesh CreateTerminalBoard()
+        {
+            var b = new MeshBuilder();
+            // Base & two posts
+            b.AddBox(new Vector3(0f, 0.10f, 0f), new Vector3(1.4f, 0.20f, 0.7f), Vector3.zero);
+            b.AddBox(new Vector3(-0.55f, 0.95f, 0f), new Vector3(0.14f, 1.7f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(0.55f, 0.95f, 0f), new Vector3(0.14f, 1.7f, 0.14f), Vector3.zero);
+            // Board panel
+            b.AddBox(new Vector3(0f, 1.15f, 0f), new Vector3(1.18f, 0.88f, 0.12f), new Vector3(-8f, 0f, 0f));
+            // Sloped awning roof
+            b.AddTaperedBox(new Vector3(0f, 1.82f, 0f), new Vector3(1.50f, 0.24f, 0.55f), 0.65f, 0.60f);
+            return b.ToFlatShadedMesh("Mesh_TerminalBoard");
+        }
+
+        private static Mesh CreateLootBag()
+        {
+            var b = new MeshBuilder();
+            // Plump tied pouch
+            b.AddOctahedron(new Vector3(0f, 0.26f, 0f), new Vector3(0.36f, 0.30f, 0.34f), new Vector3(0f, 18f, 0f));
+            // Cinched neck collar
+            b.AddCylinder(new Vector3(0f, 0.48f, 0f), 0.16f, 0.10f, 0.12f, 6, Vector3.zero);
+            // Flared top ruffle
+            b.AddCylinder(new Vector3(0f, 0.59f, 0f), 0.10f, 0.20f, 0.14f, 6, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_LootBag");
+        }
+
+        private static Mesh CreatePineTree()
+        {
+            var b = new MeshBuilder();
+            // Trunk
+            b.AddCylinder(new Vector3(0f, 0.85f, 0f), 0.24f, 0.15f, 1.7f, 6, Vector3.zero);
+            // 3 conical foliage tiers
+            b.AddCylinder(new Vector3(0f, 1.95f, 0f), 1.30f, 0.22f, 1.45f, 6, new Vector3(0f, 0f, 0f));
+            b.AddCylinder(new Vector3(0f, 2.85f, 0f), 1.02f, 0.18f, 1.25f, 6, new Vector3(0f, 30f, 0f));
+            b.AddCylinder(new Vector3(0f, 3.65f, 0f), 0.68f, 0.03f, 1.05f, 6, new Vector3(0f, 15f, 0f));
+            return b.ToFlatShadedMesh("Mesh_PineTree");
+        }
+
+        private static Mesh CreateRockBoulders()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(new Vector3(0f, 0.42f, 0f), new Vector3(0.85f, 0.62f, 0.78f), new Vector3(10f, 24f, -8f));
+            b.AddOctahedron(new Vector3(-0.62f, 0.26f, 0.34f), new Vector3(0.52f, 0.38f, 0.46f), new Vector3(-16f, 50f, 12f));
+            b.AddOctahedron(new Vector3(0.58f, 0.22f, -0.28f), new Vector3(0.46f, 0.34f, 0.42f), new Vector3(18f, -35f, -14f));
+            return b.ToFlatShadedMesh("Mesh_RockBoulders");
+        }
+
+        private static Mesh CreateBossSentinelBody()
+        {
+            var b = new MeshBuilder();
+            // Massive torso armor
+            b.AddTaperedBox(new Vector3(0f, 0.15f, 0f), new Vector3(1.15f, 1.05f, 0.78f), 1.32f, 1.25f);
+            // Shoulder armor plates + spikes
+            b.AddTaperedBox(new Vector3(-0.82f, 0.56f, 0f), new Vector3(0.48f, 0.42f, 0.72f), 0.80f, 0.85f, new Vector3(0f, 0f, 15f));
+            b.AddTaperedBox(new Vector3(0.82f, 0.56f, 0f), new Vector3(0.48f, 0.42f, 0.72f), 0.80f, 0.85f, new Vector3(0f, 0f, -15f));
+            b.AddCylinder(new Vector3(-0.92f, 0.92f, 0f), 0.12f, 0.02f, 0.42f, 5, new Vector3(0f, 0f, 18f));
+            b.AddCylinder(new Vector3(0.92f, 0.92f, 0f), 0.12f, 0.02f, 0.42f, 5, new Vector3(0f, 0f, -18f));
+            // Crested sentinel helm
+            b.AddTaperedBox(new Vector3(0f, 0.92f, 0.06f), new Vector3(0.48f, 0.48f, 0.48f), 0.85f, 0.85f);
+            b.AddCylinder(new Vector3(-0.24f, 1.24f, 0.06f), 0.09f, 0.02f, 0.36f, 4, new Vector3(0f, 0f, 20f));
+            b.AddCylinder(new Vector3(0.24f, 1.24f, 0.06f), 0.09f, 0.02f, 0.36f, 4, new Vector3(0f, 0f, -20f));
+            // Heavy pillar legs
+            b.AddTaperedBox(new Vector3(-0.36f, -0.72f, 0f), new Vector3(0.36f, 0.82f, 0.42f), 1.15f, 1.15f);
+            b.AddTaperedBox(new Vector3(0.36f, -0.72f, 0f), new Vector3(0.36f, 0.82f, 0.42f), 1.15f, 1.15f);
+            return b.ToFlatShadedMesh("Mesh_Boss_SentinelBody");
+        }
+
+        private static Mesh CreateBossSentinelWeapon()
+        {
+            var b = new MeshBuilder();
+            // Long haft
+            b.AddCylinder(new Vector3(0f, 0.40f, 0f), 0.055f, 0.055f, 2.10f, 6, Vector3.zero);
+            // Massive hammer/halberd head
+            b.AddBox(new Vector3(0f, 1.32f, 0f), new Vector3(0.34f, 0.42f, 0.68f), Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 1.68f, 0f), 0.14f, 0.02f, 0.42f, 4, new Vector3(0f, 45f, 0f));
+            return b.ToFlatShadedMesh("Mesh_Boss_SentinelWeapon");
+        }
+
+        private sealed class MeshBuilder
+        {
+            private readonly List<Vector3> _verts = new List<Vector3>();
+            private readonly List<int> _tris = new List<int>();
+            private readonly List<Vector2> _uvs = new List<Vector2>();
+
+            public void AddBox(Vector3 center, Vector3 size, Vector3 euler)
+            {
+                AddTaperedBox(center, size, 1f, 1f, euler);
+            }
+
+            public void AddTaperedBox(Vector3 center, Vector3 size, float topScaleX, float topScaleZ, Vector3 euler = default)
+            {
+                Quaternion rot = Quaternion.Euler(euler);
+                float hx = size.x * 0.5f;
+                float hy = size.y * 0.5f;
+                float hz = size.z * 0.5f;
+                float tx = hx * topScaleX;
+                float tz = hz * topScaleZ;
+
+                Vector3[] p =
+                {
+                    new Vector3(-hx, -hy, -hz), // 0: bottom back left
+                    new Vector3( hx, -hy, -hz), // 1: bottom back right
+                    new Vector3( hx, -hy,  hz), // 2: bottom front right
+                    new Vector3(-hx, -hy,  hz), // 3: bottom front left
+                    new Vector3(-tx,  hy, -tz), // 4: top back left
+                    new Vector3( tx,  hy, -tz), // 5: top back right
+                    new Vector3( tx,  hy,  tz), // 6: top front right
+                    new Vector3(-tx,  hy,  tz)  // 7: top front left
+                };
+
+                for (int i = 0; i < 8; i++)
+                {
+                    p[i] = center + rot * p[i];
+                }
+
+                // Bottom
+                AddQuad(p[0], p[1], p[2], p[3]);
+                // Top
+                AddQuad(p[7], p[6], p[5], p[4]);
+                // Front (+Z)
+                AddQuad(p[3], p[2], p[6], p[7]);
+                // Back (-Z)
+                AddQuad(p[1], p[0], p[4], p[5]);
+                // Left (-X)
+                AddQuad(p[0], p[3], p[7], p[4]);
+                // Right (+X)
+                AddQuad(p[2], p[1], p[5], p[6]);
+            }
+
+            public void AddCylinder(Vector3 center, float radiusBottom, float radiusTop, float height, int sides, Vector3 euler)
+            {
+                sides = Mathf.Max(3, sides);
+                Quaternion rot = Quaternion.Euler(euler);
+                float hy = height * 0.5f;
+
+                Vector3 bottomCenter = center + rot * new Vector3(0f, -hy, 0f);
+                Vector3 topCenter = center + rot * new Vector3(0f, hy, 0f);
+
+                var bRing = new Vector3[sides];
+                var tRing = new Vector3[sides];
+
+                for (int i = 0; i < sides; i++)
+                {
+                    float ang = (i / (float)sides) * Mathf.PI * 2f;
+                    float cos = Mathf.Cos(ang);
+                    float sin = Mathf.Sin(ang);
+                    bRing[i] = center + rot * new Vector3(cos * radiusBottom, -hy, sin * radiusBottom);
+                    tRing[i] = center + rot * new Vector3(cos * radiusTop, hy, sin * radiusTop);
+                }
+
+                for (int i = 0; i < sides; i++)
+                {
+                    int next = (i + 1) % sides;
+                    // Side face (outward normal)
+                    AddQuad(bRing[next], bRing[i], tRing[i], tRing[next]);
+
+                    if (radiusBottom > 0.001f)
+                    {
+                        AddTri(bottomCenter, bRing[i], bRing[next]);
+                    }
+                    if (radiusTop > 0.001f)
+                    {
+                        AddTri(topCenter, tRing[next], tRing[i]);
+                    }
+                }
+            }
+
+            public void AddOctahedron(Vector3 center, Vector3 radii, Vector3 euler)
+            {
+                Quaternion rot = Quaternion.Euler(euler);
+                Vector3 top = center + rot * new Vector3(0f, radii.y, 0f);
+                Vector3 bottom = center + rot * new Vector3(0f, -radii.y, 0f);
+                Vector3 right = center + rot * new Vector3(radii.x, 0f, 0f);
+                Vector3 left = center + rot * new Vector3(-radii.x, 0f, 0f);
+                Vector3 front = center + rot * new Vector3(0f, 0f, radii.z);
+                Vector3 back = center + rot * new Vector3(0f, 0f, -radii.z);
+
+                // Upper 4 faces
+                AddTri(top, front, right);
+                AddTri(top, right, back);
+                AddTri(top, back, left);
+                AddTri(top, left, front);
+
+                // Lower 4 faces
+                AddTri(bottom, right, front);
+                AddTri(bottom, back, right);
+                AddTri(bottom, left, back);
+                AddTri(bottom, front, left);
+            }
+
+            private void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                AddTri(a, b, c);
+                AddTri(a, c, d);
+            }
+
+            private void AddTri(Vector3 a, Vector3 b, Vector3 c)
+            {
+                int baseIdx = _verts.Count;
+                _verts.Add(a);
+                _verts.Add(b);
+                _verts.Add(c);
+                _tris.Add(baseIdx);
+                _tris.Add(baseIdx + 1);
+                _tris.Add(baseIdx + 2);
+                _uvs.Add(new Vector2(0f, 0f));
+                _uvs.Add(new Vector2(1f, 0f));
+                _uvs.Add(new Vector2(0.5f, 1f));
+            }
+
+            public Mesh ToFlatShadedMesh(string meshName)
+            {
+                var mesh = new Mesh
+                {
+                    name = meshName
+                };
+                mesh.SetVertices(_verts);
+                mesh.SetTriangles(_tris, 0);
+                mesh.SetUVs(0, _uvs);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+        }
+    }
+}

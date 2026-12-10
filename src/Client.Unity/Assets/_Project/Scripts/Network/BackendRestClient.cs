@@ -22,6 +22,8 @@ namespace AF.Client.Network
 
     public class BackendRestClient
     {
+        public static GameLanguage DefaultLanguage { get; set; } = GameLanguage.Vietnamese;
+
         public string BaseUrl { get; set; }
         public string AuthToken { get; set; } = string.Empty;
 
@@ -79,6 +81,22 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<ForgeResponseDto>> ForgeAsync(string recipeId, CancellationToken ct = default) =>
+            SendAsync<ForgeRequest, ForgeResponseDto>(
+                "POST",
+                "/api/players/me/forge",
+                new ForgeRequest { RecipeId = recipeId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FishCatchResponseDto>> FishAsync(float timingAccuracy, CancellationToken ct = default) =>
+            SendAsync<FishCatchRequest, FishCatchResponseDto>(
+                "POST",
+                "/api/players/me/fish",
+                new FishCatchRequest { TimingAccuracy = timingAccuracy },
+                includeAuth: true,
+                ct);
+
         public Task<BackendApiResult<PlayerProfileDto>> EquipAsync(Guid equipmentInstanceId, CancellationToken ct = default) =>
             SendAsync<object, PlayerProfileDto>(
                 "POST",
@@ -114,6 +132,15 @@ namespace AF.Client.Network
 
         public Task<BackendApiResult<HomesteadDto>> UpdateHomesteadSettingsAsync(HomesteadSettingsRequest req, CancellationToken ct = default) =>
             SendAsync<HomesteadSettingsRequest, HomesteadDto>("PUT", "/api/homestead/me/settings", req, includeAuth: true, ct);
+
+        public Task<BackendApiResult<HomesteadDto>> PlaceStructureAsync(PlaceStructureRequest req, CancellationToken ct = default) =>
+            SendAsync<PlaceStructureRequest, HomesteadDto>("POST", "/api/homestead/me/structures/place", req, includeAuth: true, ct);
+
+        public Task<BackendApiResult<HomesteadDto>> MoveStructureAsync(Guid structureId, MoveStructureRequest req, CancellationToken ct = default) =>
+            SendAsync<MoveStructureRequest, HomesteadDto>("PUT", $"/api/homestead/me/structures/{structureId}/move", req, includeAuth: true, ct);
+
+        public Task<BackendApiResult<HomesteadDto>> DemolishStructureAsync(Guid structureId, CancellationToken ct = default) =>
+            SendAsync<object, HomesteadDto>("DELETE", $"/api/homestead/me/structures/{structureId}", null, includeAuth: true, ct);
 
         public Task<BackendApiResult<HomesteadDto>> PlantCropAsync(int plotIndex, string seedItemId, CancellationToken ct = default) =>
             SendAsync<PlantCropRequest, HomesteadDto>(
@@ -271,6 +298,7 @@ namespace AF.Client.Network
             using var req = new UnityWebRequest(url, method);
             req.downloadHandler = new DownloadHandlerBuffer();
             req.timeout = 10;
+            req.SetRequestHeader("Accept-Language", DefaultLanguage == GameLanguage.English ? "en" : "vi");
 
             if (jsonBody != null && method != "GET")
             {

@@ -163,9 +163,21 @@ namespace AF.Backend.Services
             }
 
             var players = await DbInventoryHelper.LockPlayersInOrderAsync(_db, new[] { contract.ClientPlayerId, blacksmithId }, ct);
-            if (!players.Any(p => p.Id == blacksmithId))
+            var blacksmith = players.FirstOrDefault(p => p.Id == blacksmithId);
+            if (blacksmith == null)
             {
                 return ServiceResult<EscrowContractDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Blacksmith player not found.");
+            }
+
+            if (GameCatalog.Recipes.TryGetValue(contract.RecipeId, out var recipe))
+            {
+                await _db.Entry(blacksmith).Collection(p => p.Professions).LoadAsync(ct);
+                var bsProf = blacksmith.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Blacksmithing);
+                int bsLevel = bsProf?.Level ?? 1;
+                if (bsLevel < recipe.RequiredLevel)
+                {
+                    return ServiceResult<EscrowContractDto>.Fail(StatusCodes.Status403Forbidden, "RECIPE_LEVEL_LOCKED", $"Blacksmithing level {recipe.RequiredLevel} required for {recipe.Name}.");
+                }
             }
 
             var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
@@ -235,6 +247,11 @@ namespace AF.Backend.Services
                 };
                 blacksmith.Professions.Add(bsProf);
                 _db.PlayerProfessions.Add(bsProf);
+            }
+
+            if (bsProf.Level < recipe.RequiredLevel)
+            {
+                return ServiceResult<EscrowContractDto>.Fail(StatusCodes.Status403Forbidden, "RECIPE_LEVEL_LOCKED", $"Blacksmithing level {recipe.RequiredLevel} required for {recipe.Name}.");
             }
 
             if (blacksmith.Gold > long.MaxValue - contract.GoldFee)

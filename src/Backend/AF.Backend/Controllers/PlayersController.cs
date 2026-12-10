@@ -24,35 +24,49 @@ namespace AF.Backend.Controllers
         public async Task<IActionResult> Me(CancellationToken ct)
         {
             var result = await _service.GetProfileAsync(User.GetPlayerId(), ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/gather")]
         public async Task<IActionResult> Gather([FromBody] GatherRequest req, CancellationToken ct)
         {
             var result = await _service.GatherAsync(User.GetPlayerId(), req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/cook")]
         public async Task<IActionResult> Cook([FromBody] CookRequest req, CancellationToken ct)
         {
             var result = await _service.CookAsync(User.GetPlayerId(), req, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/forge")]
+        public async Task<IActionResult> Forge([FromBody] ForgeRequest req, CancellationToken ct)
+        {
+            var result = await _service.ForgeAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/fish")]
+        public async Task<IActionResult> Fish([FromBody] FishCatchRequest req, CancellationToken ct)
+        {
+            var result = await _service.FishAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/equipment/{equipmentInstanceId:guid}/equip")]
         public async Task<IActionResult> Equip(Guid equipmentInstanceId, CancellationToken ct)
         {
             var result = await _service.EquipAsync(User.GetPlayerId(), equipmentInstanceId, ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
 
         [HttpPost("me/death-penalty")]
         public async Task<IActionResult> DeathPenalty([FromBody] DeathPenaltyRequest req, CancellationToken ct)
         {
             var result = await _service.ApplyDeathPenaltyAsync(User.GetPlayerId(), ct);
-            return result.ToActionResult();
+            return result.ToActionResult(Request);
         }
     }
 }

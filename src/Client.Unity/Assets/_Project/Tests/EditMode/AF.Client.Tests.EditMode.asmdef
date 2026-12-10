@@ -6,7 +6,9 @@
     "AF.Client.Editor",
     "Unity.InputSystem",
     "Unity.Netcode.Runtime",
-    "Unity.Networking.Transport"
+    "Unity.Networking.Transport",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [
     "Editor"

@@ -26,7 +26,20 @@ namespace AF.Client.Homestead
             set => extractTripLootOnUse = value;
         }
 
-        public string InteractionPrompt => $"Teleport -> {targetSceneName} [E]";
+        public string InteractionPrompt => BuildPrompt();
+
+        private string BuildPrompt()
+        {
+            if (targetSceneName == AFSceneNames.BossArenaScene)
+            {
+                return $"{LocalizationManager.Get("prompt.portal_boss")} [E]";
+            }
+            if (targetSceneName == AFSceneNames.HomesteadScene)
+            {
+                return $"{LocalizationManager.Get("prompt.portal_homestead")} [E]";
+            }
+            return $"Teleport -> {targetSceneName} [E]";
+        }
 
         public void Interact(GameObject interactor)
         {

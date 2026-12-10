@@ -111,4 +111,30 @@ namespace AF.Shared.Dtos
         public int DurabilityLossApplied { get; set; }
         public bool BuffCleared { get; set; }
     }
+
+    public class ForgeRequest
+    {
+        public string RecipeId { get; set; } = string.Empty;
+    }
+
+    public class ForgeResponseDto
+    {
+        public EquipmentInstanceDto CraftedEquipment { get; set; } = new EquipmentInstanceDto();
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
+
+    public class FishCatchRequest
+    {
+        public float TimingAccuracy { get; set; }
+    }
+
+    public class FishCatchResponseDto
+    {
+        public string CaughtItemId { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
+        public int XpGained { get; set; }
+        public bool IsPerfectTiming { get; set; }
+        public bool IsRareCatch { get; set; }
+        public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
+    }
 }

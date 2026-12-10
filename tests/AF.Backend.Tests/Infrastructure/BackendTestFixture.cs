@@ -200,6 +200,7 @@ namespace AF.Backend.Tests.Infrastructure
                 const string truncateSql = @"
                     TRUNCATE TABLE
                         ""HomesteadStealLogs"",
+                        ""HomesteadStructures"",
                         ""HomesteadPlots"",
                         ""Homesteads"",
                         ""LobbyMembers"",

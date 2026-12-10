@@ -224,5 +224,101 @@ namespace AF.Backend.Tests
             Assert.Equal(DateTimeKind.Utc, escrowUnity.AcceptedAtUtc.Value.Kind);
             Assert.Equal(DateTimeKind.Utc, escrowUnity.CompletedAtUtc.Value.Kind);
         }
+
+        [Fact]
+        public void CrossSerializer_RoundTrips_Milestone2_Dtos_WithStructuresAndFishingAndForge()
+        {
+            var now = new DateTime(2026, 12, 10, 14, 15, 30, DateTimeKind.Utc);
+            var ownerId = Guid.NewGuid();
+            var structId = Guid.NewGuid();
+            var eqId = Guid.NewGuid();
+
+            var homestead = new HomesteadDto
+            {
+                OwnerPlayerId = ownerId,
+                OwnerDisplayName = "GridOwner",
+                AllowVisitorVisit = false,
+                AllowVisitorSteal = true,
+                StealQuotaPerVisitor = 2,
+                StealCooldownSeconds = 300,
+                GridWidth = 20,
+                GridHeight = 20,
+                UpdatedAtUtc = now,
+                Structures = new List<HomesteadStructureDto>
+                {
+                    new HomesteadStructureDto
+                    {
+                        Id = structId,
+                        StructureType = HomesteadStructureType.Forge,
+                        GridX = 12,
+                        GridY = 10,
+                        RotationDegrees = 90,
+                        LinkedPlotIndex = null,
+                        PlacedAtUtc = now
+                    }
+                }
+            };
+
+            var stjHs = SystemTextJson.Serialize(homestead, BackendTestFixture.SystemTextJsonOptions);
+            Assert.Contains("\"structureType\":\"Forge\"", stjHs);
+            var unityHs = JsonConvert.DeserializeObject<HomesteadDto>(stjHs, BackendTestFixture.UnityNewtonsoftSettings);
+            Assert.False(unityHs.AllowVisitorVisit);
+            Assert.Equal(20, unityHs.GridWidth);
+            Assert.Single(unityHs.Structures);
+            Assert.Equal(HomesteadStructureType.Forge, unityHs.Structures[0].StructureType);
+            Assert.Equal(DateTimeKind.Utc, unityHs.Structures[0].PlacedAtUtc.Kind);
+
+            var forgeResp = new ForgeResponseDto
+            {
+                CraftedEquipment = new EquipmentInstanceDto
+                {
+                    Id = eqId,
+                    ItemId = "equip_golden_blade",
+                    QualityTier = QualityTier.Superior,
+                    AttackBonus = 46,
+                    DefenseBonus = 0,
+                    Durability = 138,
+                    MaxDurability = 138,
+                    IsEquipped = false,
+                    CrafterPlayerId = ownerId,
+                    CrafterName = "GridOwner",
+                    CraftedAtUtc = now
+                },
+                Profile = new PlayerProfileDto { Id = ownerId, Username = "gridowner", DisplayName = "GridOwner", Gold = 200 }
+            };
+
+            var unityForge = JsonConvert.DeserializeObject<ForgeResponseDto>(
+                SystemTextJson.Serialize(forgeResp, BackendTestFixture.SystemTextJsonOptions),
+                BackendTestFixture.UnityNewtonsoftSettings);
+            Assert.Equal(QualityTier.Superior, unityForge.CraftedEquipment.QualityTier);
+            Assert.Equal(DateTimeKind.Utc, unityForge.CraftedEquipment.CraftedAtUtc.Kind);
+
+            var fishResp = new FishCatchResponseDto
+            {
+                CaughtItemId = "fish_golden_koi",
+                Quantity = 1,
+                XpGained = 53,
+                IsPerfectTiming = true,
+                IsRareCatch = true,
+                Profile = new PlayerProfileDto { Id = ownerId, Username = "gridowner", DisplayName = "GridOwner" }
+            };
+            var unityFish = JsonConvert.DeserializeObject<FishCatchResponseDto>(
+                SystemTextJson.Serialize(fishResp, BackendTestFixture.SystemTextJsonOptions),
+                BackendTestFixture.UnityNewtonsoftSettings);
+            Assert.Equal("fish_golden_koi", unityFish.CaughtItemId);
+            Assert.True(unityFish.IsPerfectTiming);
+            Assert.True(unityFish.IsRareCatch);
+            Assert.Equal(53, unityFish.XpGained);
+
+            var settingsReq = new HomesteadSettingsRequest
+            {
+                AllowVisitorSteal = true,
+                AllowVisitorVisit = null
+            };
+            var stjSettings = SystemTextJson.Serialize(settingsReq, BackendTestFixture.SystemTextJsonOptions);
+            var unitySettings = JsonConvert.DeserializeObject<HomesteadSettingsRequest>(stjSettings, BackendTestFixture.UnityNewtonsoftSettings);
+            Assert.Null(unitySettings.AllowVisitorVisit);
+            Assert.True(unitySettings.AllowVisitorSteal);
+        }
     }
 }

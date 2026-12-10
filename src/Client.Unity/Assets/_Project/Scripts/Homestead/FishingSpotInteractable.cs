@@ -1,7 +1,9 @@
 using System.Threading.Tasks;
 using AF.Client.Core;
 using AF.Client.Network;
+using AF.Client.UI;
 using AF.Shared.Enums;
+using AF.Shared.Math;
 using UnityEngine;
 
 namespace AF.Client.Homestead
@@ -13,13 +15,21 @@ namespace AF.Client.Homestead
 
         private int _castCount;
 
-        public string InteractionPrompt => "Fish at River Spot [E]";
+        public string InteractionPrompt => $"{LocalizationManager.Get("prompt.fishing")} [E]";
 
         public void Interact(GameObject interactor)
         {
-            _ = CatchFishAsync();
+            if (FishingMinigameUI.Instance != null)
+            {
+                FishingMinigameUI.Instance.Open(accuracy => { _ = CatchFishAsync(accuracy); });
+            }
+            else
+            {
+                _ = CatchFishAsync(0.5f);
+            }
         }
 
+        // Preserved deterministic Milestone 1 API for existing tests
         public async Task<bool> CatchFishAsync()
         {
             _castCount++;
@@ -34,17 +44,103 @@ namespace AF.Client.Homestead
                 if (res.Success && res.Data != null)
                 {
                     session.SetProfile(res.Data);
-                    session.SetStatus($"Caught {caughtId} (+Fishing XP)!");
+                    session.SetStatus(LocalizationManager.Format("status.FISHING_GOOD", LocalizationManager.GetItemName(caughtId), 15));
+                    AudioSettingsManager.PlayFishCatch();
                     return true;
                 }
 
-                session.SetStatus(res.Error?.Message ?? "Fishing gather failed.");
+                session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
                 return false;
             }
 
             session.AddLocalInventory(caughtId, 1);
-            session.SetStatus($"Caught {caughtId} (offline session).");
+            session.SetStatus(LocalizationManager.Format("status.FISHING_GOOD", LocalizationManager.GetItemName(caughtId), 15));
+            AudioSettingsManager.PlayFishCatch();
             return true;
+        }
+
+        // Milestone 2 timing-bar fishing API
+        public async Task<bool> CatchFishAsync(float timingAccuracy)
+        {
+            float clampedAcc = Mathf.Clamp01(float.IsNaN(timingAccuracy) ? 0f : timingAccuracy);
+            var session = GameSessionState.Instance;
+
+            if (session.IsAuthenticated)
+            {
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.FishAsync(clampedAcc);
+                if (res.Success && res.Data != null)
+                {
+                    if (res.Data.Profile != null)
+                    {
+                        session.SetProfile(res.Data.Profile);
+                    }
+
+                    string fishName = LocalizationManager.GetItemName(res.Data.CaughtItemId);
+                    string statusKey = res.Data.IsPerfectTiming
+                        ? "status.FISHING_PERFECT"
+                        : (res.Data.IsRareCatch ? "status.FISHING_RARE" : "status.FISHING_GOOD");
+                    string msg = LocalizationManager.Format(statusKey, fishName, res.Data.XpGained);
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                    AudioSettingsManager.PlayFishCatch();
+                    return true;
+                }
+
+                session.SetStatus(res.Error?.Message ?? LocalizationManager.GetErrorMessage(res.Error?.Code));
+                return false;
+            }
+
+            int fishingLevel = GetLocalFishingLevel(session);
+            float rareChance = FishingMath.ComputeRareFishChance(fishingLevel, clampedAcc);
+            bool isPerfect = FishingMath.IsPerfectTiming(clampedAcc);
+            bool isRare = Random.value < rareChance;
+            string caughtId = isRare ? (Random.value < 0.5f ? "fish_golden_koi" : rareFishId) : primaryFishId;
+            int xpGained = FishingMath.ComputeFishingXp(isRare, clampedAcc);
+
+            session.AddLocalInventory(caughtId, 1);
+            AddLocalProfessionXp(session, ProfessionType.Fishing, xpGained);
+
+            string itemName = LocalizationManager.GetItemName(caughtId);
+            string key = isPerfect ? "status.FISHING_PERFECT" : (isRare ? "status.FISHING_RARE" : "status.FISHING_GOOD");
+            string offlineMsg = LocalizationManager.Format(key, itemName, xpGained);
+            session.SetStatus(offlineMsg);
+            session.PushToast(offlineMsg);
+            AudioSettingsManager.PlayFishCatch();
+            return true;
+        }
+
+        private static int GetLocalFishingLevel(GameSessionState session)
+        {
+            var profs = session.Profile?.Professions;
+            if (profs != null)
+            {
+                for (int i = 0; i < profs.Count; i++)
+                {
+                    if (profs[i].Profession == ProfessionType.Fishing)
+                    {
+                        return Mathf.Max(1, profs[i].Level);
+                    }
+                }
+            }
+            return 1;
+        }
+
+        private static void AddLocalProfessionXp(GameSessionState session, ProfessionType prof, int xp)
+        {
+            var profs = session.Profile?.Professions;
+            if (profs == null || xp <= 0) return;
+
+            for (int i = 0; i < profs.Count; i++)
+            {
+                if (profs[i].Profession == prof)
+                {
+                    profs[i].Xp += xp;
+                    profs[i].Level = ProfessionMath.GetLevelFromXp(profs[i].Xp);
+                    return;
+                }
+            }
         }
     }
 }

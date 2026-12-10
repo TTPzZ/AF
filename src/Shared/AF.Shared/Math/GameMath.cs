@@ -196,4 +196,111 @@ namespace AF.Shared.Math
             return result;
         }
     }
+
+    public static class HomesteadGridMath
+    {
+        public const int GridWidth = 20;
+        public const int GridHeight = 20;
+        public const float CellSize = 2.0f;
+
+        public static bool IsInBounds(int gridX, int gridY)
+        {
+            return gridX >= 0 && gridX < GridWidth && gridY >= 0 && gridY < GridHeight;
+        }
+
+        public static int NormalizeRotation(int degrees)
+        {
+            int normalized = ((degrees % 360) + 360) % 360;
+            return (normalized / 90) * 90;
+        }
+
+        public static (float WorldX, float WorldZ) GridToWorldCenter(int gridX, int gridY)
+        {
+            float worldX = (gridX - GridWidth * 0.5f + 0.5f) * CellSize;
+            float worldZ = (gridY - GridHeight * 0.5f + 0.5f) * CellSize;
+            return (worldX, worldZ);
+        }
+
+        public static (int GridX, int GridY) WorldToGrid(float worldX, float worldZ)
+        {
+            int gridX = (int)System.Math.Floor(worldX / CellSize + GridWidth * 0.5f);
+            int gridY = (int)System.Math.Floor(worldZ / CellSize + GridHeight * 0.5f);
+            return (gridX, gridY);
+        }
+
+        public static List<RecipeIngredient> ComputeDemolishRefund(HomesteadStructureType type)
+        {
+            var refunds = new List<RecipeIngredient>();
+            if (!GameCatalog.Structures.TryGetValue(type, out var def) || def.BuildCosts == null)
+            {
+                return refunds;
+            }
+
+            for (int i = 0; i < def.BuildCosts.Count; i++)
+            {
+                var cost = def.BuildCosts[i];
+                if (cost == null || cost.Quantity <= 0 || string.IsNullOrEmpty(cost.ItemId))
+                {
+                    continue;
+                }
+
+                refunds.Add(new RecipeIngredient
+                {
+                    ItemId = cost.ItemId,
+                    Quantity = (cost.Quantity + 1) / 2
+                });
+            }
+
+            return refunds;
+        }
+    }
+
+    public static class FishingMath
+    {
+        private static float ClampTimingAccuracy(float timingAccuracy)
+        {
+            if (float.IsNaN(timingAccuracy) || float.IsInfinity(timingAccuracy))
+            {
+                return 0f;
+            }
+
+            if (timingAccuracy < 0f) return 0f;
+            if (timingAccuracy > 1f) return 1f;
+            return timingAccuracy;
+        }
+
+        public static float ComputeRareFishChance(int fishingLevel, float timingAccuracy)
+        {
+            int clampedLevel = System.Math.Max(1, fishingLevel);
+            float clampedAcc = ClampTimingAccuracy(timingAccuracy);
+
+            float baseChance = 0.08f + System.Math.Min(0.32f, (clampedLevel - 1) * 0.02f);
+            float timingBonus = clampedAcc >= 0.85f ? 0.35f : clampedAcc * 0.25f;
+            return System.Math.Min(0.85f, baseChance + timingBonus);
+        }
+
+        public static int ComputeFishingXp(bool isRare, float timingAccuracy)
+        {
+            float clampedAcc = ClampTimingAccuracy(timingAccuracy);
+            int baseXp = isRare ? 35 : 15;
+            float mult = clampedAcc >= 0.85f ? 1.5f : 1.0f + System.Math.Max(0f, clampedAcc) * 0.25f;
+            return (int)System.Math.Round(baseXp * mult);
+        }
+
+        public static bool IsPerfectTiming(float timingAccuracy)
+        {
+            return !float.IsNaN(timingAccuracy) && !float.IsInfinity(timingAccuracy) && timingAccuracy >= 0.85f;
+        }
+    }
+
+    public static class MiningMath
+    {
+        public const int NodeMaxHits = 3;
+        public const float NodeRespawnSeconds = 12f;
+
+        public static float ComputeRareOreChance(int miningLevel)
+        {
+            return System.Math.Min(0.65f, 0.08f + System.Math.Max(0, miningLevel - 1) * 0.03f);
+        }
+    }
 }

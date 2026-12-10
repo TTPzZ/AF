@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using AF.Client.Core;
 using AF.Client.Network;
 using AF.Shared.Dtos;
@@ -159,6 +160,108 @@ namespace AF.Client.Tests.PlayMode
 
             var discTask = hub.DisconnectAsync();
             while (!discTask.IsCompleted) yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator LiveBackend_WhenReachable_CompletesMilestone2ForgeFishAndHomestead20x20Flow()
+        {
+            string baseUrl = GameSessionState.ResolveDefaultBackendUrl();
+            var probe = new BackendRestClient(baseUrl);
+            var healthTask = probe.CheckHealthAsync();
+            while (!healthTask.IsCompleted) yield return null;
+
+            if (!healthTask.Result)
+            {
+                Assert.Ignore($"Live backend at {baseUrl} not reachable; skipping live M2 smoke test.");
+                yield break;
+            }
+
+            string suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+            var c1 = new BackendRestClient(baseUrl);
+            var c2 = new BackendRestClient(baseUrl);
+
+            var reg1Task = c1.RegisterAsync($"m2u1_{suffix}", "Pass123!", "M2One");
+            while (!reg1Task.IsCompleted) yield return null;
+            Assert.IsTrue(reg1Task.Result.Success, $"Register m2u1 failed: {reg1Task.Result.Error?.Message}");
+            c1.SetAuthToken(reg1Task.Result.Data.Token);
+            Guid u1Id = reg1Task.Result.Data.Player.Id;
+
+            var reg2Task = c2.RegisterAsync($"m2u2_{suffix}", "Pass123!", "M2Two");
+            while (!reg2Task.IsCompleted) yield return null;
+            Assert.IsTrue(reg2Task.Result.Success, $"Register m2u2 failed: {reg2Task.Result.Error?.Message}");
+            c2.SetAuthToken(reg2Task.Result.Data.Token);
+
+            // 1. Forge mastery check + self-forge crafter signature
+            var lockedForge = c1.ForgeAsync("recipe_golden_blade");
+            while (!lockedForge.IsCompleted) yield return null;
+            Assert.IsFalse(lockedForge.Result.Success);
+            Assert.AreEqual(403, lockedForge.Result.StatusCode);
+            Assert.AreEqual("RECIPE_LEVEL_LOCKED", lockedForge.Result.Error?.Code);
+
+            var gf1 = c1.GatherAsync("ore_iron", 3, ProfessionType.Mining);
+            while (!gf1.IsCompleted) yield return null;
+            var gf2 = c1.GatherAsync("ore_coal", 2, ProfessionType.Mining);
+            while (!gf2.IsCompleted) yield return null;
+            var gf3 = c1.GatherAsync("crop_fiber", 1, ProfessionType.Farming);
+            while (!gf3.IsCompleted) yield return null;
+
+            var selfForge = c1.ForgeAsync("recipe_iron_blade");
+            while (!selfForge.IsCompleted) yield return null;
+            Assert.IsTrue(selfForge.Result.Success, $"Self-forge failed: {selfForge.Result.Error?.Message}");
+            Assert.AreEqual("M2One", selfForge.Result.Data.CraftedEquipment.CrafterName);
+
+            // 2. Fish timing endpoint
+            var fishTask = c1.FishAsync(0.95f);
+            while (!fishTask.IsCompleted) yield return null;
+            Assert.IsTrue(fishTask.Result.Success, $"FishAsync failed: {fishTask.Result.Error?.Message}");
+            Assert.IsTrue(fishTask.Result.Data.IsPerfectTiming);
+            Assert.Greater(fishTask.Result.Data.XpGained, 0);
+            Assert.IsFalse(string.IsNullOrEmpty(fishTask.Result.Data.CaughtItemId));
+
+            // 3. Homestead 20x20 place -> move -> friend visit -> AllowVisitorVisit=false (403) -> demolish
+            var placeTask = c1.PlaceStructureAsync(new PlaceStructureRequest
+            {
+                StructureType = HomesteadStructureType.Fence,
+                GridX = 2,
+                GridY = 2,
+                RotationDegrees = 0
+            });
+            while (!placeTask.IsCompleted) yield return null;
+            Assert.IsTrue(placeTask.Result.Success, $"PlaceStructure failed: {placeTask.Result.Error?.Message}");
+            var fence = placeTask.Result.Data.Structures.FirstOrDefault(s => s.StructureType == HomesteadStructureType.Fence && s.GridX == 2 && s.GridY == 2);
+            Assert.IsNotNull(fence);
+
+            var moveTask = c1.MoveStructureAsync(fence.Id, new MoveStructureRequest
+            {
+                GridX = 3,
+                GridY = 4,
+                RotationDegrees = 90
+            });
+            while (!moveTask.IsCompleted) yield return null;
+            Assert.IsTrue(moveTask.Result.Success, $"MoveStructure failed: {moveTask.Result.Error?.Message}");
+
+            // Friend offline visit sees exact moved structure layout
+            var visitOk = c2.GetHomesteadAsync(u1Id);
+            while (!visitOk.IsCompleted) yield return null;
+            Assert.IsTrue(visitOk.Result.Success, $"Friend visit failed: {visitOk.Result.Error?.Message}");
+            Assert.IsTrue(visitOk.Result.Data.Structures.Any(s => s.Id == fence.Id && s.GridX == 3 && s.GridY == 4 && s.RotationDegrees == 90));
+
+            // Disable AllowVisitorVisit -> 403 VISIT_DISABLED
+            var disableVisit = c1.UpdateHomesteadSettingsAsync(new HomesteadSettingsRequest { AllowVisitorVisit = false });
+            while (!disableVisit.IsCompleted) yield return null;
+            Assert.IsTrue(disableVisit.Result.Success);
+
+            var visitDenied = c2.GetHomesteadAsync(u1Id);
+            while (!visitDenied.IsCompleted) yield return null;
+            Assert.IsFalse(visitDenied.Result.Success);
+            Assert.AreEqual(403, visitDenied.Result.StatusCode);
+            Assert.AreEqual("VISIT_DISABLED", visitDenied.Result.Error?.Code);
+
+            // Demolish structure
+            var demolishTask = c1.DemolishStructureAsync(fence.Id);
+            while (!demolishTask.IsCompleted) yield return null;
+            Assert.IsTrue(demolishTask.Result.Success);
+            Assert.IsFalse(demolishTask.Result.Data.Structures.Any(s => s.Id == fence.Id));
         }
     }
 }

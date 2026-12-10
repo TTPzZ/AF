@@ -84,6 +84,7 @@ namespace AF.Backend.Data
     public class HomesteadEntity
     {
         public Guid OwnerPlayerId { get; set; }
+        public bool AllowVisitorVisit { get; set; } = true;
         public bool AllowVisitorSteal { get; set; }
         public int StealQuotaPerVisitor { get; set; } = 2;
         public int StealCooldownSeconds { get; set; } = 300;
@@ -91,6 +92,21 @@ namespace AF.Backend.Data
 
         public PlayerEntity OwnerPlayer { get; set; }
         public List<HomesteadPlotEntity> Plots { get; set; } = new();
+        public List<HomesteadStructureEntity> Structures { get; set; } = new();
+    }
+
+    public class HomesteadStructureEntity
+    {
+        public Guid Id { get; set; }
+        public Guid OwnerPlayerId { get; set; }
+        public HomesteadStructureType StructureType { get; set; }
+        public int GridX { get; set; }
+        public int GridY { get; set; }
+        public int RotationDegrees { get; set; }
+        public int? LinkedPlotIndex { get; set; }
+        public DateTime PlacedAtUtc { get; set; }
+
+        public HomesteadEntity Homestead { get; set; }
     }
 
     public class HomesteadPlotEntity
@@ -148,5 +164,26 @@ namespace AF.Backend.Data
         public DateTime CreatedAtUtc { get; set; }
         public DateTime? AcceptedAtUtc { get; set; }
         public DateTime? CompletedAtUtc { get; set; }
+    }
+
+    public static class StarterHomesteadLayout
+    {
+        public static List<HomesteadStructureEntity> CreateStarterStructures(Guid ownerPlayerId, DateTime utcNow)
+        {
+            var placedAt = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+            return new List<HomesteadStructureEntity>
+            {
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 7, GridY = 8, RotationDegrees = 0, LinkedPlotIndex = 0, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 8, GridY = 8, RotationDegrees = 0, LinkedPlotIndex = 1, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 9, GridY = 8, RotationDegrees = 0, LinkedPlotIndex = 2, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 7, GridY = 9, RotationDegrees = 0, LinkedPlotIndex = 3, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 8, GridY = 9, RotationDegrees = 0, LinkedPlotIndex = 4, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.FarmPlot, GridX = 9, GridY = 9, RotationDegrees = 0, LinkedPlotIndex = 5, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.CookingStation, GridX = 12, GridY = 8, RotationDegrees = 0, LinkedPlotIndex = null, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.Forge, GridX = 12, GridY = 10, RotationDegrees = 0, LinkedPlotIndex = null, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.Chest, GridX = 11, GridY = 7, RotationDegrees = 0, LinkedPlotIndex = null, PlacedAtUtc = placedAt },
+                new HomesteadStructureEntity { Id = Guid.NewGuid(), OwnerPlayerId = ownerPlayerId, StructureType = HomesteadStructureType.Lantern, GridX = 10, GridY = 7, RotationDegrees = 0, LinkedPlotIndex = null, PlacedAtUtc = placedAt }
+            };
+        }
     }
 }

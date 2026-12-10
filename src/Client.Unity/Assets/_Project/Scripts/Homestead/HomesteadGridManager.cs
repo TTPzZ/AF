@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using AF.Client.Core;
+using AF.Client.Network;
+using AF.Client.Visuals;
+using AF.Shared.Dtos;
+using AF.Shared.Enums;
+using AF.Shared.Math;
+using UnityEngine;
+
+namespace AF.Client.Homestead
+{
+    public class HomesteadGridManager : MonoBehaviour
+    {
+        public static HomesteadGridManager Instance { get; private set; }
+
+        private readonly Dictionary<Guid, GameObject> _spawnedStructures = new Dictionary<Guid, GameObject>();
+        private readonly Dictionary<string, Mesh> _meshCache = new Dictionary<string, Mesh>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Material> _materialCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+
+        private Transform _structuresRoot;
+        private Transform _gridBoundaryRoot;
+        private bool _initialLoadStarted;
+
+        public HomesteadDto ActiveHomestead
+        {
+            get
+            {
+                var session = GameSessionState.Instance;
+                return session.VisitedHomestead ?? session.MyHomestead;
+            }
+        }
+
+        public bool IsVisitorMode
+        {
+            get
+            {
+                var session = GameSessionState.Instance;
+                if (session.VisitedHomestead == null) return false;
+                Guid myId = session.Profile != null ? session.Profile.Id : Guid.Empty;
+                return session.VisitedHomestead.OwnerPlayerId != myId;
+            }
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            EnsureRoots();
+            BuildGridBoundaryVisual();
+        }
+
+        private void OnEnable()
+        {
+            var session = GameSessionState.Instance;
+            session.HomesteadUpdated += RebuildFromSession;
+            session.ProfileUpdated += OnProfileUpdated;
+            LocalizationManager.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnDisable()
+        {
+            if (GameSessionState.Instance != null)
+            {
+                GameSessionState.Instance.HomesteadUpdated -= RebuildFromSession;
+                GameSessionState.Instance.ProfileUpdated -= OnProfileUpdated;
+            }
+            LocalizationManager.LanguageChanged -= OnLanguageChanged;
+        }
+
+        private void Start()
+        {
+            _ = EnsureInitialHomesteadLoadedAsync();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        private void OnProfileUpdated()
+        {
+            var session = GameSessionState.Instance;
+            if (session.IsAuthenticated && session.MyHomestead == null && !_initialLoadStarted)
+            {
+                _ = EnsureInitialHomesteadLoadedAsync();
+            }
+        }
+
+        private void OnLanguageChanged(GameLanguage _)
+        {
+            // Prompts resolve dynamically; no full rebuild needed unless labels exist.
+        }
+
+        public async Task EnsureInitialHomesteadLoadedAsync()
+        {
+            var session = GameSessionState.Instance;
+            if (session.VisitedHomestead != null)
+            {
+                RebuildFromSession();
+                return;
+            }
+
+            if (session.IsAuthenticated)
+            {
+                if (session.MyHomestead != null)
+                {
+                    RebuildFromSession();
+                    return;
+                }
+
+                _initialLoadStarted = true;
+                var client = new BackendRestClient(session.BackendBaseUrl);
+                client.SetAuthToken(session.JwtToken);
+                var res = await client.GetMyHomesteadAsync();
+                if (res.Success && res.Data != null)
+                {
+                    session.SetMyHomestead(res.Data);
+                    return;
+                }
+            }
+
+            if (session.MyHomestead == null)
+            {
+                session.EnsureOfflineStarterHomestead();
+            }
+            else
+            {
+                RebuildFromSession();
+            }
+        }
+
+        public void RebuildFromSession()
+        {
+            EnsureRoots();
+
+            foreach (var kvp in _spawnedStructures)
+            {
+                if (kvp.Value != null)
+                {
+                    Destroy(kvp.Value);
+                }
+            }
+            _spawnedStructures.Clear();
+
+            var homestead = ActiveHomestead;
+            if (homestead == null || homestead.Structures == null) return;
+
+            for (int i = 0; i < homestead.Structures.Count; i++)
+            {
+                var s = homestead.Structures[i];
+                if (s == null) continue;
+                SpawnStructureVisual(s);
+            }
+        }
+
+        public HomesteadStructureDto FindStructureAtCell(int gridX, int gridY)
+        {
+            var homestead = ActiveHomestead;
+            if (homestead?.Structures == null) return null;
+            for (int i = 0; i < homestead.Structures.Count; i++)
+            {
+                var s = homestead.Structures[i];
+                if (s != null && s.GridX == gridX && s.GridY == gridY)
+                {
+                    return s;
+                }
+            }
+            return null;
+        }
+
+        public bool IsCellOccupied(int gridX, int gridY, Guid? ignoreStructureId = null)
+        {
+            var homestead = ActiveHomestead;
+            if (homestead?.Structures == null) return false;
+            for (int i = 0; i < homestead.Structures.Count; i++)
+            {
+                var s = homestead.Structures[i];
+                if (s == null) continue;
+                if (ignoreStructureId.HasValue && s.Id == ignoreStructureId.Value) continue;
+                if (s.GridX == gridX && s.GridY == gridY) return true;
+            }
+            return false;
+        }
+
+        public Mesh GetMesh(string meshName)
+        {
+            if (_meshCache.TryGetValue(meshName, out var cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Mesh created = LowPolyMeshFactory.CreateMeshByName(meshName);
+            _meshCache[meshName] = created;
+            return created;
+        }
+
+        public Material GetMaterial(string key, Color color, bool emissive = false)
+        {
+            if (_materialCache.TryGetValue(key, out var mat) && mat != null)
+            {
+                return mat;
+            }
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            mat = new Material(shader);
+            mat.name = key;
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", color);
+            }
+            mat.color = color;
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", 0.2f);
+            }
+            if (emissive && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", color * 2.0f);
+            }
+            _materialCache[key] = mat;
+            return mat;
+        }
+
+        private void EnsureRoots()
+        {
+            if (_structuresRoot == null)
+            {
+                var existing = transform.Find("HomesteadStructuresRoot");
+                if (existing != null)
+                {
+                    _structuresRoot = existing;
+                }
+                else
+                {
+                    var go = new GameObject("HomesteadStructuresRoot");
+                    go.transform.SetParent(transform, false);
+                    _structuresRoot = go.transform;
+                }
+            }
+
+            if (_gridBoundaryRoot == null)
+            {
+                var existing = transform.Find("HomesteadGridBoundary");
+                if (existing != null)
+                {
+                    _gridBoundaryRoot = existing;
+                }
+                else
+                {
+                    var go = new GameObject("HomesteadGridBoundary");
+                    go.transform.SetParent(transform, false);
+                    _gridBoundaryRoot = go.transform;
+                }
+            }
+        }
+
+        private void BuildGridBoundaryVisual()
+        {
+            if (_gridBoundaryRoot == null || _gridBoundaryRoot.childCount > 0) return;
+
+            float halfWidth = HomesteadGridMath.GridWidth * HomesteadGridMath.CellSize * 0.5f;
+            float halfHeight = HomesteadGridMath.GridHeight * HomesteadGridMath.CellSize * 0.5f;
+            var borderMat = GetMaterial("GridBorder", new Color(0.55f, 0.45f, 0.30f));
+
+            CreateBoundaryStrip("BorderNorth", new Vector3(0f, 0.03f, halfHeight), new Vector3(halfWidth * 2f + 0.2f, 0.06f, 0.16f), borderMat);
+            CreateBoundaryStrip("BorderSouth", new Vector3(0f, 0.03f, -halfHeight), new Vector3(halfWidth * 2f + 0.2f, 0.06f, 0.16f), borderMat);
+            CreateBoundaryStrip("BorderEast", new Vector3(halfWidth, 0.03f, 0f), new Vector3(0.16f, 0.06f, halfHeight * 2f + 0.2f), borderMat);
+            CreateBoundaryStrip("BorderWest", new Vector3(-halfWidth, 0.03f, 0f), new Vector3(0.16f, 0.06f, halfHeight * 2f + 0.2f), borderMat);
+        }
+
+        private void CreateBoundaryStrip(string stripName, Vector3 pos, Vector3 scale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = stripName;
+            go.transform.SetParent(_gridBoundaryRoot, false);
+            go.transform.position = pos;
+            go.transform.localScale = scale;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var r = go.GetComponent<Renderer>();
+            if (r != null) r.sharedMaterial = mat;
+        }
+
+        private void SpawnStructureVisual(HomesteadStructureDto s)
+        {
+            var (worldX, worldZ) = HomesteadGridMath.GridToWorldCenter(s.GridX, s.GridY);
+            int rotDeg = HomesteadGridMath.NormalizeRotation(s.RotationDegrees);
+
+            var root = new GameObject($"Struct_{s.StructureType}_{s.GridX}_{s.GridY}");
+            root.transform.SetParent(_structuresRoot, false);
+            root.transform.position = new Vector3(worldX, 0f, worldZ);
+            root.transform.rotation = Quaternion.Euler(0f, rotDeg, 0f);
+
+            var marker = root.AddComponent<HomesteadStructureMarker>();
+            marker.StructureId = s.Id;
+            marker.StructureType = s.StructureType;
+            marker.GridX = s.GridX;
+            marker.GridY = s.GridY;
+            marker.RotationDegrees = rotDeg;
+            marker.LinkedPlotIndex = s.LinkedPlotIndex;
+
+            var mf = root.AddComponent<MeshFilter>();
+            var mr = root.AddComponent<MeshRenderer>();
+            var col = root.AddComponent<BoxCollider>();
+
+            switch (s.StructureType)
+            {
+                case HomesteadStructureType.FarmPlot:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_FarmPlot");
+                    mr.sharedMaterial = GetMaterial("Struct_Soil", new Color(0.42f, 0.28f, 0.18f));
+                    col.center = new Vector3(0f, 0.14f, 0f);
+                    col.size = new Vector3(1.85f, 0.28f, 1.85f);
+
+                    var cropObj = new GameObject("CropVisual");
+                    cropObj.transform.SetParent(root.transform, false);
+                    cropObj.transform.localPosition = new Vector3(0f, 0.20f, 0f);
+                    var cropMf = cropObj.AddComponent<MeshFilter>();
+                    cropMf.sharedMesh = GetMesh("Mesh_Crop_Sprout");
+                    var cropMr = cropObj.AddComponent<MeshRenderer>();
+                    cropMr.sharedMaterial = GetMaterial("Struct_Crop", new Color(0.25f, 0.80f, 0.30f));
+                    cropObj.SetActive(false);
+
+                    var plot = root.AddComponent<HomesteadPlotInteractable>();
+                    plot.PlotIndex = s.LinkedPlotIndex ?? 0;
+                    break;
+
+                case HomesteadStructureType.CookingStation:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_CookingStation");
+                    mr.sharedMaterial = GetMaterial("Struct_Cooking", new Color(0.80f, 0.38f, 0.18f));
+                    col.center = new Vector3(0f, 0.70f, 0f);
+                    col.size = new Vector3(1.55f, 1.40f, 1.25f);
+                    root.AddComponent<CookingStationInteractable>();
+                    break;
+
+                case HomesteadStructureType.Forge:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_Forge");
+                    mr.sharedMaterial = GetMaterial("Struct_Forge", new Color(0.36f, 0.30f, 0.29f));
+                    col.center = new Vector3(0f, 0.85f, 0f);
+                    col.size = new Vector3(1.75f, 1.70f, 1.35f);
+                    root.AddComponent<ForgeStationInteractable>();
+                    break;
+
+                case HomesteadStructureType.Chest:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_Chest");
+                    mr.sharedMaterial = GetMaterial("Struct_Chest", new Color(0.62f, 0.40f, 0.21f));
+                    col.center = new Vector3(0f, 0.42f, 0f);
+                    col.size = new Vector3(1.25f, 0.84f, 0.85f);
+                    root.AddComponent<ChestInteractable>();
+                    break;
+
+                case HomesteadStructureType.Lantern:
+                    mf.sharedMesh = GetMesh("Mesh_Lantern");
+                    mr.sharedMaterial = GetMaterial("Struct_Lantern", new Color(0.45f, 0.30f, 0.17f));
+                    col.center = new Vector3(0f, 1.05f, 0f);
+                    col.size = new Vector3(0.75f, 2.10f, 0.65f);
+
+                    var core = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    core.name = "LanternCore";
+                    core.transform.SetParent(root.transform, false);
+                    core.transform.localPosition = new Vector3(0.46f, 1.72f, 0f);
+                    core.transform.localScale = new Vector3(0.18f, 0.24f, 0.18f);
+                    var coreCol = core.GetComponent<Collider>();
+                    if (coreCol != null) Destroy(coreCol);
+                    core.GetComponent<Renderer>().sharedMaterial = GetMaterial("Struct_LanternCore", new Color(1.0f, 0.75f, 0.42f), emissive: true);
+
+                    var lightObj = new GameObject("LanternLight");
+                    lightObj.transform.SetParent(root.transform, false);
+                    lightObj.transform.localPosition = new Vector3(0.46f, 1.72f, 0f);
+                    var ptLight = lightObj.AddComponent<Light>();
+                    ptLight.type = LightType.Point;
+                    ptLight.color = new Color(1.0f, 0.745f, 0.42f); // #FFBE6B
+                    ptLight.intensity = 1.8f;
+                    ptLight.range = 8.0f;
+                    ptLight.shadows = LightShadows.None;
+                    break;
+
+                case HomesteadStructureType.Fence:
+                    mf.sharedMesh = GetMesh("Mesh_Fence");
+                    mr.sharedMaterial = GetMaterial("Struct_Fence", new Color(0.55f, 0.37f, 0.22f));
+                    col.center = new Vector3(0f, 0.56f, 0f);
+                    col.size = new Vector3(1.88f, 1.12f, 0.28f);
+                    break;
+            }
+
+            _spawnedStructures[s.Id] = root;
+        }
+    }
+}

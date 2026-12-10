@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using AF.Client.Core;
 using AF.Client.Homestead;
+using AF.Client.UI;
 using AF.Shared.Math;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace AF.Client.Combat
@@ -34,6 +37,8 @@ namespace AF.Client.Combat
         public CombatStateModel CombatModel { get; } = new CombatStateModel();
 
         private CharacterController _cc;
+        private PlayerAnimationDriver _animDriver;
+        private HomesteadBuildModeController _buildModeController;
         private InputAction _moveAction;
         private InputAction _aimAction;
         private InputAction _attackAction;
@@ -42,7 +47,12 @@ namespace AF.Client.Combat
         private InputAction _interactAction;
         private Vector2 _moveInput;
         private Vector3 _facingDirection = Vector3.forward;
-        private Renderer _bodyRenderer;
+
+        private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
+        private readonly List<Color> _originalBodyColors = new List<Color>();
+        private int _lastTintState = -1;
+
+        private bool _isBuildModeActive;
         private float _lastServerAttackTime = -10f;
         private float _lastServerParryTime = -10f;
 
@@ -51,7 +61,9 @@ namespace AF.Client.Combat
         private void Awake()
         {
             _cc = GetComponent<CharacterController>();
-            _bodyRenderer = GetComponentInChildren<Renderer>();
+            _animDriver = GetComponent<PlayerAnimationDriver>();
+            _buildModeController = FindFirstObjectByType<HomesteadBuildModeController>();
+            CacheBodyRenderers();
             RefreshStatsFromSession(resetVitals: true);
             BindInputActions();
         }
@@ -59,6 +71,7 @@ namespace AF.Client.Combat
         private void OnEnable()
         {
             GameSessionState.Instance.ProfileUpdated += OnProfileUpdated;
+            GameSessionState.Instance.BuildModeChanged += OnBuildModeChanged;
             EnableInputActions(true);
         }
 
@@ -67,6 +80,7 @@ namespace AF.Client.Combat
             if (GameSessionState.Instance != null)
             {
                 GameSessionState.Instance.ProfileUpdated -= OnProfileUpdated;
+                GameSessionState.Instance.BuildModeChanged -= OnBuildModeChanged;
             }
             EnableInputActions(false);
         }
@@ -90,6 +104,29 @@ namespace AF.Client.Combat
             inputActions = asset;
             BindInputActions();
             if (enabled) EnableInputActions(true);
+        }
+
+        private void CacheBodyRenderers()
+        {
+            _bodyRenderers.Clear();
+            _originalBodyColors.Clear();
+
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                string n = r.gameObject.name;
+                if (n == "Sword" || n == "Shield" || n == "WeaponSocket")
+                {
+                    continue;
+                }
+                _bodyRenderers.Add(r);
+                Color baseCol = r.sharedMaterial != null
+                    ? (r.sharedMaterial.HasProperty("_BaseColor") ? r.sharedMaterial.GetColor("_BaseColor") : r.sharedMaterial.color)
+                    : new Color(0.25f, 0.65f, 0.95f);
+                _originalBodyColors.Add(baseCol);
+            }
         }
 
         private void BindInputActions()
@@ -127,6 +164,11 @@ namespace AF.Client.Combat
             RefreshStatsFromSession(resetVitals: false);
         }
 
+        private void OnBuildModeChanged(bool active)
+        {
+            _isBuildModeActive = active;
+        }
+
         public void RefreshStatsFromSession(bool resetVitals)
         {
             var stats = GameSessionState.Instance.GetEffectiveCombatStats();
@@ -157,6 +199,18 @@ namespace AF.Client.Combat
             HandleInputs();
             MoveCharacter();
 
+            if (_animDriver != null)
+            {
+                float horizSpeed = _moveInput.magnitude * (CombatModel.IsInvulnerable ? dodgeSpeed : moveSpeed);
+                if (CombatModel.IsInvulnerable && _moveInput.sqrMagnitude < 0.01f)
+                {
+                    horizSpeed = dodgeSpeed;
+                }
+                _animDriver.SetMovementSpeed(horizSpeed);
+                _animDriver.SetParrying(CombatModel.IsParrying);
+                _animDriver.SetDead(CombatModel.IsDead);
+            }
+
             if (IsSpawned && IsOwner)
             {
                 NetworkHp.Value = CombatModel.CurrentHp;
@@ -167,8 +221,32 @@ namespace AF.Client.Combat
             UpdateVisualTint(CombatModel.IsInvulnerable, CombatModel.IsParrying);
         }
 
+        private bool IsModalBlockingInput()
+        {
+            if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return true;
+            if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
+            if (RpgMenuController.IsAnyInputFocused()) return true;
+            return false;
+        }
+
+        private bool IsBuildModeBlockingAttack()
+        {
+            if (_isBuildModeActive) return true;
+            if (_buildModeController == null)
+            {
+                _buildModeController = FindFirstObjectByType<HomesteadBuildModeController>();
+            }
+            return _buildModeController != null && _buildModeController.IsBuildModeActive;
+        }
+
         private void HandleInputs()
         {
+            if (IsModalBlockingInput())
+            {
+                _moveInput = Vector2.zero;
+                return;
+            }
+
             if (_moveAction != null)
             {
                 _moveInput = _moveAction.ReadValue<Vector2>();
@@ -192,7 +270,8 @@ namespace AF.Client.Combat
                 TriggerParry();
             }
 
-            if (_attackAction != null && _attackAction.WasPressedThisFrame())
+            bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (!IsBuildModeBlockingAttack() && !pointerOverUi && _attackAction != null && _attackAction.WasPressedThisFrame())
             {
                 TriggerAttack();
             }
@@ -251,8 +330,20 @@ namespace AF.Client.Combat
             _cc.Move(velocity * Time.deltaTime);
         }
 
-        public bool TriggerDodge() => CombatModel.TryStartDodge();
-        public bool TriggerParry() => CombatModel.TryStartParry();
+        public bool TriggerDodge()
+        {
+            bool started = CombatModel.TryStartDodge();
+            if (started)
+            {
+                _animDriver?.TriggerDodge();
+            }
+            return started;
+        }
+
+        public bool TriggerParry()
+        {
+            return CombatModel.TryStartParry();
+        }
 
         public bool TriggerAttack()
         {
@@ -260,6 +351,9 @@ namespace AF.Client.Combat
             {
                 return false;
             }
+
+            _animDriver?.TriggerAttack();
+            AudioSettingsManager.PlayClick();
 
             var hits = Physics.OverlapSphere(transform.position + _facingDirection * 1.2f, attackRange);
             for (int i = 0; i < hits.Length; i++)
@@ -358,11 +452,12 @@ namespace AF.Client.Combat
 
             if (resolution == HitResolution.Parried)
             {
-                GameSessionState.Instance.SetStatus("PARRIED! Boss staggered!");
+                GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.PARRIED"));
+                AudioSettingsManager.PlayCraftSuccess();
             }
             else if (resolution == HitResolution.Dodged)
             {
-                GameSessionState.Instance.SetStatus("DODGED (i-frames)!");
+                GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.DODGED"));
             }
         }
 
@@ -403,11 +498,12 @@ namespace AF.Client.Combat
                 {
                     RequestBossParryStaggerServerRpc(sourceBoss.NetworkObjectId);
                 }
-                GameSessionState.Instance.SetStatus("PARRIED! Boss staggered!");
+                GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.PARRIED"));
+                AudioSettingsManager.PlayCraftSuccess();
             }
             else if (res == HitResolution.Dodged)
             {
-                GameSessionState.Instance.SetStatus("DODGED (i-frames)!");
+                GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.DODGED"));
             }
             else if (res == HitResolution.Died)
             {
@@ -421,7 +517,8 @@ namespace AF.Client.Combat
             }
             else if (taken > 0f)
             {
-                GameSessionState.Instance.SetStatus($"Hit for {taken:0} dmg (HP {CombatModel.CurrentHp:0}/{CombatModel.MaxHp:0})");
+                GameSessionState.Instance.SetStatus(LocalizationManager.Format("status.HIT", $"{taken:0}"));
+                AudioSettingsManager.PlayAlert();
             }
 
             if (IsSpawned && IsOwner)
@@ -434,18 +531,34 @@ namespace AF.Client.Combat
 
         private void UpdateVisualTint(bool invuln, bool parrying)
         {
-            if (_bodyRenderer == null) return;
-            if (parrying)
+            int state = parrying ? 2 : (invuln ? 1 : 0);
+            if (state == _lastTintState || _bodyRenderers.Count == 0)
             {
-                _bodyRenderer.material.color = new Color(0.2f, 0.95f, 1f);
+                return;
             }
-            else if (invuln)
+            _lastTintState = state;
+
+            for (int i = 0; i < _bodyRenderers.Count; i++)
             {
-                _bodyRenderer.material.color = new Color(1f, 0.95f, 0.3f);
-            }
-            else
-            {
-                _bodyRenderer.material.color = new Color(0.25f, 0.65f, 0.95f);
+                var r = _bodyRenderers[i];
+                if (r == null) continue;
+
+                Color target = _originalBodyColors[i];
+                if (parrying)
+                {
+                    target = Color.Lerp(target, new Color(0.2f, 0.95f, 1f), 0.72f);
+                }
+                else if (invuln)
+                {
+                    target = Color.Lerp(target, new Color(1f, 0.95f, 0.3f), 0.72f);
+                }
+
+                var mat = r.material;
+                if (mat.HasProperty("_BaseColor"))
+                {
+                    mat.SetColor("_BaseColor", target);
+                }
+                mat.color = target;
             }
         }
     }

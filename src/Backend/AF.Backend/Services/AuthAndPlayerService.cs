@@ -465,7 +465,11 @@ namespace AF.Backend.Services
             });
         }
 
-        public async Task<ServiceResult<PlayerProfileDto>> EquipAsync(Guid playerId, Guid equipmentInstanceId, CancellationToken ct)
+        public async Task<ServiceResult<PlayerProfileDto>> EquipAsync(
+            Guid playerId,
+            Guid equipmentInstanceId,
+            EquippedSlotKind? targetSlot,
+            CancellationToken ct)
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
             var player = await DbInventoryHelper.LockPlayerAsync(_db, playerId, ct);
@@ -491,6 +495,28 @@ namespace AF.Backend.Services
                 return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "NOT_EQUIPPABLE", "Item cannot be equipped.");
             }
 
+            EquippedSlotKind resolvedSlot;
+            if (targetDef.Slot == EquipmentSlot.Armor)
+            {
+                if (targetSlot.HasValue && targetSlot.Value != EquippedSlotKind.Armor)
+                {
+                    return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_EQUIP_SLOT", "Invalid equipment slot for armor.");
+                }
+                resolvedSlot = EquippedSlotKind.Armor;
+            }
+            else if (targetDef.Slot == EquipmentSlot.Weapon)
+            {
+                if (targetSlot.HasValue && targetSlot.Value != EquippedSlotKind.PrimaryWeapon && targetSlot.Value != EquippedSlotKind.SecondaryWeapon)
+                {
+                    return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "INVALID_EQUIP_SLOT", "Invalid equipment slot for weapon.");
+                }
+                resolvedSlot = targetSlot ?? EquippedSlotKind.PrimaryWeapon;
+            }
+            else
+            {
+                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status400BadRequest, "NOT_EQUIPPABLE", "Item cannot be equipped.");
+            }
+
             await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
             await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
             await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
@@ -500,10 +526,16 @@ namespace AF.Backend.Services
                 if (eq.Id == targetEq.Id)
                 {
                     eq.IsEquipped = true;
+                    eq.EquippedSlot = resolvedSlot;
                 }
-                else if (eq.IsEquipped && GameCatalog.Items.TryGetValue(eq.ItemId, out var def) && def.Slot == targetDef.Slot)
+                else
                 {
-                    eq.IsEquipped = false;
+                    var effectiveEqSlot = ResolveEffectiveSlot(eq);
+                    if (effectiveEqSlot == resolvedSlot)
+                    {
+                        eq.IsEquipped = false;
+                        eq.EquippedSlot = EquippedSlotKind.None;
+                    }
                 }
             }
 
@@ -511,6 +543,27 @@ namespace AF.Backend.Services
             await tx.CommitAsync(ct);
 
             return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+        }
+
+        private static EquippedSlotKind ResolveEffectiveSlot(EquipmentInstanceEntity eq)
+        {
+            if (eq == null || !eq.IsEquipped)
+            {
+                return EquippedSlotKind.None;
+            }
+
+            if (eq.EquippedSlot != EquippedSlotKind.None)
+            {
+                return eq.EquippedSlot;
+            }
+
+            if (GameCatalog.Items.TryGetValue(eq.ItemId, out var def))
+            {
+                if (def.Slot == EquipmentSlot.Armor) return EquippedSlotKind.Armor;
+                if (def.Slot == EquipmentSlot.Weapon) return EquippedSlotKind.PrimaryWeapon;
+            }
+
+            return EquippedSlotKind.None;
         }
 
         public async Task<ServiceResult<DeathPenaltyResponseDto>> ApplyDeathPenaltyAsync(Guid playerId, CancellationToken ct)
@@ -633,6 +686,7 @@ namespace AF.Backend.Services
                 Durability = e.Durability,
                 MaxDurability = e.MaxDurability,
                 IsEquipped = e.IsEquipped,
+                EquippedSlot = ResolveEffectiveSlot(e),
                 CrafterPlayerId = e.CrafterPlayerId,
                 CrafterName = e.CrafterName,
                 CraftedAtUtc = DateTimeUtcHelper.EnsureUtc(e.CraftedAtUtc)

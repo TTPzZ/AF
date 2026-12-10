@@ -9,6 +9,7 @@ namespace AF.Shared.Catalog
         public string Name { get; set; } = string.Empty;
         public ItemCategory Category { get; set; }
         public EquipmentSlot Slot { get; set; } = EquipmentSlot.None;
+        public WeaponArchetype WeaponArchetype { get; set; } = WeaponArchetype.LightSword;
         public int BaseAttack { get; set; }
         public int BaseDefense { get; set; }
         public int MaxDurability { get; set; }

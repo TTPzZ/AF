@@ -114,6 +114,21 @@ namespace AF.Shared.Math
         public List<InventoryStackDto> DroppedLootBag { get; set; } = new List<InventoryStackDto>();
     }
 
+    public class WeaponProfile
+    {
+        public WeaponArchetype Archetype { get; set; }
+        public float[] ComboMultipliers { get; set; } = new float[3];
+        public float[] ComboStaminaCosts { get; set; } = new float[3];
+        public float AttackLockSec { get; set; }
+        public float AttackCooldownSec { get; set; }
+        public float ComboResetSec { get; set; }
+        public float Range { get; set; }
+        public float ArcDegrees { get; set; }
+        public float LungeSpeed { get; set; }
+        public float ProjectileSpeed { get; set; }
+        public bool SupportsCharge { get; set; }
+    }
+
     public static class CombatMath
     {
         public const float MaxHp = 100f;
@@ -124,9 +139,75 @@ namespace AF.Shared.Math
         public const float DodgeIFrameDurationSec = 0.35f;
         public const float AttackStaminaCost = 18f;
         public const float ParryStaminaCost = 15f;
-        public const float ParryWindowDurationSec = 0.28f;
+        public const float ParryWindowDurationSec = 0.22f;
+        public const float ParryActiveWindowSec = 0.22f;
+        public const float ParryWhiffRecoverySec = 0.25f;
+        public const float ParryStaminaRefund = 12f;
         public const float ParryStaggerDurationSec = 2.0f;
+        public const float InputBufferWindowSec = 0.15f;
+        public const int MaxFlaskCharges = 3;
+        public const float FlaskHealAmount = 55f;
+        public const float FlaskDrinkDurationSec = 0.55f;
+        public const float RiposteDamageMultiplier = 2.2f;
+        public const float RiposteBossMaxHpPercent = 0.08f;
+        public const float ParryReflectBossMaxHpPercent = 0.06f;
+        public const float GreatswordChargeThresholdSec = 0.35f;
+        public const float GreatswordChargeDamageMultiplier = 1.95f;
+        public const float GreatswordChargeStaminaCost = 32f;
+        public const float ArmorMitigationFactor = 0.65f;
         public const int SoftcoreDurabilityLoss = 10;
+
+        public static WeaponProfile GetWeaponProfile(WeaponArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case WeaponArchetype.HeavyGreatsword:
+                    return new WeaponProfile
+                    {
+                        Archetype = WeaponArchetype.HeavyGreatsword,
+                        ComboMultipliers = new[] { 1.35f, 1.55f, 2.05f },
+                        ComboStaminaCosts = new[] { 24f, 26f, 30f },
+                        AttackLockSec = 0.20f,
+                        AttackCooldownSec = 0.52f,
+                        ComboResetSec = 1.0f,
+                        Range = 3.6f,
+                        ArcDegrees = 155f,
+                        LungeSpeed = 2.6f,
+                        ProjectileSpeed = 0f,
+                        SupportsCharge = true
+                    };
+                case WeaponArchetype.RangedBowStaff:
+                    return new WeaponProfile
+                    {
+                        Archetype = WeaponArchetype.RangedBowStaff,
+                        ComboMultipliers = new[] { 0.85f, 0.90f, 1.20f },
+                        ComboStaminaCosts = new[] { 14f, 14f, 18f },
+                        AttackLockSec = 0.08f,
+                        AttackCooldownSec = 0.30f,
+                        ComboResetSec = 0.70f,
+                        Range = 16.0f,
+                        ArcDegrees = 30f,
+                        LungeSpeed = 0f,
+                        ProjectileSpeed = 22.0f,
+                        SupportsCharge = false
+                    };
+                default:
+                    return new WeaponProfile
+                    {
+                        Archetype = WeaponArchetype.LightSword,
+                        ComboMultipliers = new[] { 1.0f, 1.12f, 1.38f },
+                        ComboStaminaCosts = new[] { AttackStaminaCost, 15f, 20f },
+                        AttackLockSec = 0.11f,
+                        AttackCooldownSec = 0.28f,
+                        ComboResetSec = 0.75f,
+                        Range = 2.8f,
+                        ArcDegrees = 120f,
+                        LungeSpeed = 3.5f,
+                        ProjectileSpeed = 0f,
+                        SupportsCharge = false
+                    };
+            }
+        }
 
         public static (int AttackBonus, int DefenseBonus) GetEffectiveEquipmentStats(EquipmentInstanceDto gear)
         {

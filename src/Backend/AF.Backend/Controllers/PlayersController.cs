@@ -56,9 +56,12 @@ namespace AF.Backend.Controllers
         }
 
         [HttpPost("me/equipment/{equipmentInstanceId:guid}/equip")]
-        public async Task<IActionResult> Equip(Guid equipmentInstanceId, CancellationToken ct)
+        public async Task<IActionResult> Equip(
+            Guid equipmentInstanceId,
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] EquipRequest req,
+            CancellationToken ct)
         {
-            var result = await _service.EquipAsync(User.GetPlayerId(), equipmentInstanceId, ct);
+            var result = await _service.EquipAsync(User.GetPlayerId(), equipmentInstanceId, req?.TargetSlot, ct);
             return result.ToActionResult(Request);
         }
 

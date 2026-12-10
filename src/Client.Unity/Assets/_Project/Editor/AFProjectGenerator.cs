@@ -460,7 +460,9 @@ namespace AF.Client.Editor
                 { ""name"": ""Attack"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0004"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false },
                 { ""name"": ""Parry"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0005"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false },
                 { ""name"": ""Dodge"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0006"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false },
-                { ""name"": ""Interact"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0007"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false }
+                { ""name"": ""Interact"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0007"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false },
+                { ""name"": ""SwapWeapon"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0008"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false },
+                { ""name"": ""UseFlask"", ""type"": ""Button"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0009"", ""expectedControlType"": ""Button"", ""processors"": """", ""interactions"": """", ""initialStateCheck"": false }
             ],
             ""bindings"": [
                 { ""name"": ""WASD"", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0010"", ""path"": ""2DVector"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Move"", ""isComposite"": true, ""isPartOfComposite"": false },
@@ -478,7 +480,11 @@ namespace AF.Client.Editor
                 { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0022"", ""path"": ""<Keyboard>/space"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Dodge"", ""isComposite"": false, ""isPartOfComposite"": false },
                 { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0023"", ""path"": ""<Gamepad>/buttonSouth"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Dodge"", ""isComposite"": false, ""isPartOfComposite"": false },
                 { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0024"", ""path"": ""<Keyboard>/e"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Interact"", ""isComposite"": false, ""isPartOfComposite"": false },
-                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0025"", ""path"": ""<Gamepad>/buttonNorth"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Interact"", ""isComposite"": false, ""isPartOfComposite"": false }
+                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0025"", ""path"": ""<Gamepad>/buttonNorth"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""Interact"", ""isComposite"": false, ""isPartOfComposite"": false },
+                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0026"", ""path"": ""<Keyboard>/q"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""SwapWeapon"", ""isComposite"": false, ""isPartOfComposite"": false },
+                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0027"", ""path"": ""<Gamepad>/buttonEast"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""SwapWeapon"", ""isComposite"": false, ""isPartOfComposite"": false },
+                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0028"", ""path"": ""<Keyboard>/f"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""UseFlask"", ""isComposite"": false, ""isPartOfComposite"": false },
+                { ""name"": """", ""id"": ""7c5178c6-1234-4a51-9b1c-8c1e9d1a0029"", ""path"": ""<Gamepad>/dpad/up"", ""interactions"": """", ""processors"": """", ""groups"": """", ""action"": ""UseFlask"", ""isComposite"": false, ""isPartOfComposite"": false }
             ]
         }
     ],
@@ -902,10 +908,17 @@ namespace AF.Client.Editor
             so.FindProperty("lootBagPrefab").objectReferenceValue = lootBagPrefab;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            // Boss Instance
+            // Boss Instance (520 HP 2-Phase Arena encounter)
             var boss = (GameObject)PrefabUtility.InstantiatePrefab(bossPrefab);
             boss.name = "ArenaSentinelBoss";
             boss.transform.position = new Vector3(0f, 1.2f, 6.5f);
+            var bossAi = boss.GetComponent<BossTelegraphAI>();
+            if (bossAi != null)
+            {
+                var bossSo = new SerializedObject(bossAi);
+                bossSo.FindProperty("bossMaxHp").floatValue = 520f;
+                bossSo.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             // Mining Ore Nodes (with stylized low-poly mesh + BoxCollider)
             CreateMiningNode("MiningNode_Iron", new Vector3(-9f, 0f, 2f), "ore_iron", meshes["Mesh_OreNode"], matOreIron);

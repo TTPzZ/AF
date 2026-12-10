@@ -1,4 +1,5 @@
 using System;
+using AF.Shared.Enums;
 using AF.Shared.Math;
 
 namespace AF.Client.Combat
@@ -9,6 +10,15 @@ namespace AF.Client.Combat
         Parried,
         Damaged,
         Died
+    }
+
+    public enum BufferedCombatAction
+    {
+        None = 0,
+        Attack = 1,
+        Dodge = 2,
+        Parry = 3,
+        Flask = 4
     }
 
     public class CombatStateModel
@@ -23,13 +33,40 @@ namespace AF.Client.Combat
         public float AttackDamageMultiplier { get; private set; } = 1.0f;
         public float StaminaRegenMultiplier { get; private set; } = 1.0f;
 
+        public WeaponArchetype ActiveArchetype { get; private set; } = WeaponArchetype.LightSword;
+        public int ComboStep { get; private set; }
+        public int LastAttackComboIndex { get; private set; }
+        public float ComboResetTimer { get; private set; }
+
         public float DodgeTimer { get; private set; }
         public float ParryTimer { get; private set; }
+        public float ParryRecoveryTimer { get; private set; }
+        public float AttackLockTimer { get; private set; }
         public float AttackCooldownTimer { get; private set; }
         public float StaminaRegenDelayTimer { get; private set; }
 
+        public BufferedCombatAction BufferedAction { get; private set; } = BufferedCombatAction.None;
+        public float InputBufferTimer { get; private set; }
+
+        public bool IsCharging { get; private set; }
+        public float ChargeElapsed { get; private set; }
+        public bool IsChargeReady => IsCharging && ChargeElapsed >= CombatMath.GreatswordChargeThresholdSec;
+
+        public int MaxFlaskCharges { get; private set; } = CombatMath.MaxFlaskCharges;
+        public int FlaskCharges { get; private set; } = CombatMath.MaxFlaskCharges;
+        public float FlaskDrinkTimer { get; private set; }
+        public bool IsDrinkingFlask => FlaskDrinkTimer > 0f;
+        public bool FlaskCompletedThisTick { get; private set; }
+        public bool FlaskInterruptedThisTick { get; private set; }
+
+        public bool LastAttackWasRiposte { get; private set; }
+        public bool LastAttackWasCharged { get; private set; }
+        public bool LastHitWasUnparryable { get; private set; }
+
         public bool IsInvulnerable => DodgeTimer > 0f;
         public bool IsParrying => ParryTimer > 0f;
+        public bool IsInParryRecovery => ParryRecoveryTimer > 0f;
+        public bool IsAttackLocked => AttackLockTimer > 0f;
         public bool IsDead => CurrentHp <= 0f;
 
         public void ConfigureStats(
@@ -60,14 +97,45 @@ namespace AF.Client.Combat
             }
         }
 
+        public void SetWeaponArchetype(WeaponArchetype archetype)
+        {
+            if (ActiveArchetype != archetype)
+            {
+                ActiveArchetype = archetype;
+                ComboStep = 0;
+                ComboResetTimer = 0f;
+                IsCharging = false;
+                ChargeElapsed = 0f;
+            }
+        }
+
         public void ReviveFull()
         {
             CurrentHp = MaxHp;
             CurrentStamina = MaxStamina;
             DodgeTimer = 0f;
             ParryTimer = 0f;
+            ParryRecoveryTimer = 0f;
+            AttackLockTimer = 0f;
             AttackCooldownTimer = 0f;
             StaminaRegenDelayTimer = 0f;
+            ComboStep = 0;
+            ComboResetTimer = 0f;
+            BufferedAction = BufferedCombatAction.None;
+            InputBufferTimer = 0f;
+            IsCharging = false;
+            ChargeElapsed = 0f;
+            FlaskDrinkTimer = 0f;
+            FlaskCompletedThisTick = false;
+            FlaskInterruptedThisTick = false;
+            RefillFlasks();
+        }
+
+        public void RefillFlasks()
+        {
+            MaxFlaskCharges = CombatMath.MaxFlaskCharges;
+            FlaskCharges = MaxFlaskCharges;
+            FlaskDrinkTimer = 0f;
         }
 
         public bool TryConsumeStamina(float cost)
@@ -82,8 +150,52 @@ namespace AF.Client.Combat
             return true;
         }
 
+        public void BufferAction(BufferedCombatAction action)
+        {
+            if (action == BufferedCombatAction.None || IsDead)
+            {
+                return;
+            }
+
+            BufferedAction = action;
+            InputBufferTimer = CombatMath.InputBufferWindowSec;
+        }
+
+        public BufferedCombatAction ConsumeBufferedAction()
+        {
+            if (InputBufferTimer <= 0f || BufferedAction == BufferedCombatAction.None)
+            {
+                return BufferedCombatAction.None;
+            }
+
+            var action = BufferedAction;
+            BufferedAction = BufferedCombatAction.None;
+            InputBufferTimer = 0f;
+            return action;
+        }
+
+        public bool TryBeginCharge()
+        {
+            var profile = CombatMath.GetWeaponProfile(ActiveArchetype);
+            if (!profile.SupportsCharge || IsDead || IsInvulnerable || IsParrying || IsDrinkingFlask)
+            {
+                return false;
+            }
+
+            IsCharging = true;
+            ChargeElapsed = 0f;
+            return true;
+        }
+
+        public void CancelCharge()
+        {
+            IsCharging = false;
+            ChargeElapsed = 0f;
+        }
+
         public bool TryStartDodge()
         {
+            // Hades-style emergency dash-cancel: allowed anytime when not dead or already invulnerable
             if (IsDead || IsInvulnerable)
             {
                 return false;
@@ -96,12 +208,18 @@ namespace AF.Client.Combat
 
             DodgeTimer = CombatMath.DodgeIFrameDurationSec;
             ParryTimer = 0f;
+            ParryRecoveryTimer = 0f;
+            AttackLockTimer = 0f;
+            AttackCooldownTimer = 0f;
+            IsCharging = false;
+            ChargeElapsed = 0f;
+            FlaskDrinkTimer = 0f;
             return true;
         }
 
         public bool TryStartParry()
         {
-            if (IsDead || IsParrying || IsInvulnerable)
+            if (IsDead || IsParrying || IsInvulnerable || IsInParryRecovery || AttackLockTimer > 0f)
             {
                 return false;
             }
@@ -111,32 +229,97 @@ namespace AF.Client.Combat
                 return false;
             }
 
-            ParryTimer = CombatMath.ParryWindowDurationSec;
+            ParryTimer = CombatMath.ParryActiveWindowSec;
+            AttackCooldownTimer = 0f;
+            IsCharging = false;
+            ChargeElapsed = 0f;
+            FlaskDrinkTimer = 0f;
             return true;
         }
 
         public bool TryStartAttack(out float computedDamage)
         {
+            return TryStartAttack(out computedDamage, targetIsStaggered: false, bossMaxHp: 0f, isCharged: false);
+        }
+
+        public bool TryStartAttack(out float computedDamage, bool targetIsStaggered, float bossMaxHp, bool isCharged = false)
+        {
             computedDamage = 0f;
-            if (IsDead || AttackCooldownTimer > 0f)
+            LastAttackWasRiposte = false;
+            LastAttackWasCharged = false;
+
+            if (IsDead || AttackCooldownTimer > 0f || IsInParryRecovery || IsDrinkingFlask || IsInvulnerable)
             {
                 return false;
             }
 
-            if (!TryConsumeStamina(CombatMath.AttackStaminaCost))
+            var profile = CombatMath.GetWeaponProfile(ActiveArchetype);
+            int stepIndex = Math.Clamp(ComboStep, 0, 2);
+
+            bool executeCharged = isCharged && profile.SupportsCharge;
+            float stamCost = executeCharged
+                ? CombatMath.GreatswordChargeStaminaCost
+                : profile.ComboStaminaCosts[stepIndex];
+
+            if (!TryConsumeStamina(stamCost))
             {
                 return false;
             }
 
-            AttackCooldownTimer = 0.4f;
-            float baseDmg = 15f + WeaponAttackBonus;
-            computedDamage = baseDmg * AttackDamageMultiplier;
+            float stepMult = executeCharged
+                ? CombatMath.GreatswordChargeDamageMultiplier
+                : profile.ComboMultipliers[stepIndex];
+
+            float rawDmg = (15f + WeaponAttackBonus) * stepMult * AttackDamageMultiplier;
+
+            if (targetIsStaggered && ActiveArchetype != WeaponArchetype.RangedBowStaff)
+            {
+                float maxHpPct = bossMaxHp > 0f ? bossMaxHp * CombatMath.RiposteBossMaxHpPercent : 0f;
+                rawDmg = rawDmg * CombatMath.RiposteDamageMultiplier + maxHpPct;
+                LastAttackWasRiposte = true;
+            }
+
+            computedDamage = rawDmg;
+            LastAttackWasCharged = executeCharged;
+            LastAttackComboIndex = executeCharged ? 2 : stepIndex;
+
+            AttackLockTimer = executeCharged ? profile.AttackLockSec * 1.15f : profile.AttackLockSec;
+            AttackCooldownTimer = executeCharged ? profile.AttackCooldownSec * 1.1f : profile.AttackCooldownSec;
+            ComboStep = executeCharged ? 0 : (stepIndex + 1) % 3;
+            ComboResetTimer = profile.ComboResetSec;
+            IsCharging = false;
+            ChargeElapsed = 0f;
+            return true;
+        }
+
+        public bool TryStartFlask()
+        {
+            if (IsDead || IsDrinkingFlask || IsInvulnerable || IsParrying || IsInParryRecovery || AttackLockTimer > 0f)
+            {
+                return false;
+            }
+
+            if (FlaskCharges <= 0 || CurrentHp >= MaxHp - 0.01f)
+            {
+                return false;
+            }
+
+            FlaskDrinkTimer = CombatMath.FlaskDrinkDurationSec;
+            IsCharging = false;
+            ChargeElapsed = 0f;
             return true;
         }
 
         public HitResolution ReceiveIncomingHit(float rawDamage, out float damageTaken)
         {
+            return ReceiveIncomingHit(rawDamage, out damageTaken, isParryable: true);
+        }
+
+        public HitResolution ReceiveIncomingHit(float rawDamage, out float damageTaken, bool isParryable)
+        {
             damageTaken = 0f;
+            LastHitWasUnparryable = false;
+
             if (IsDead)
             {
                 return HitResolution.Died;
@@ -149,11 +332,30 @@ namespace AF.Client.Combat
 
             if (IsParrying)
             {
+                if (isParryable)
+                {
+                    ParryTimer = 0f;
+                    ParryRecoveryTimer = 0f;
+                    CurrentStamina = Math.Min(MaxStamina, CurrentStamina + CombatMath.ParryStaminaRefund);
+                    return HitResolution.Parried;
+                }
+
+                // Unparryable red attack breaks through Parry attempt!
                 ParryTimer = 0f;
-                return HitResolution.Parried;
+                LastHitWasUnparryable = true;
             }
 
-            float mitigated = Math.Max(1f, rawDamage - ArmorDefenseBonus * 0.5f);
+            if (IsDrinkingFlask)
+            {
+                FlaskDrinkTimer = 0f;
+                FlaskInterruptedThisTick = true;
+            }
+
+            IsCharging = false;
+            ChargeElapsed = 0f;
+
+            float floor = rawDamage >= 4f ? 4f : 1f;
+            float mitigated = Math.Max(floor, rawDamage - ArmorDefenseBonus * CombatMath.ArmorMitigationFactor);
             damageTaken = mitigated;
             CurrentHp = Math.Max(0f, CurrentHp - mitigated);
 
@@ -162,6 +364,9 @@ namespace AF.Client.Combat
 
         public void Tick(float deltaTime)
         {
+            FlaskCompletedThisTick = false;
+            FlaskInterruptedThisTick = false;
+
             if (deltaTime <= 0f) return;
 
             if (DodgeTimer > 0f)
@@ -172,6 +377,20 @@ namespace AF.Client.Combat
             if (ParryTimer > 0f)
             {
                 ParryTimer = Math.Max(0f, ParryTimer - deltaTime);
+                if (ParryTimer <= 0f)
+                {
+                    // Natural expiration without landing a parry triggers brief whiff recovery
+                    ParryRecoveryTimer = CombatMath.ParryWhiffRecoverySec;
+                }
+            }
+            else if (ParryRecoveryTimer > 0f)
+            {
+                ParryRecoveryTimer = Math.Max(0f, ParryRecoveryTimer - deltaTime);
+            }
+
+            if (AttackLockTimer > 0f)
+            {
+                AttackLockTimer = Math.Max(0f, AttackLockTimer - deltaTime);
             }
 
             if (AttackCooldownTimer > 0f)
@@ -179,11 +398,45 @@ namespace AF.Client.Combat
                 AttackCooldownTimer = Math.Max(0f, AttackCooldownTimer - deltaTime);
             }
 
+            if (ComboResetTimer > 0f)
+            {
+                ComboResetTimer = Math.Max(0f, ComboResetTimer - deltaTime);
+                if (ComboResetTimer <= 0f)
+                {
+                    ComboStep = 0;
+                }
+            }
+
+            if (InputBufferTimer > 0f)
+            {
+                InputBufferTimer = Math.Max(0f, InputBufferTimer - deltaTime);
+                if (InputBufferTimer <= 0f)
+                {
+                    BufferedAction = BufferedCombatAction.None;
+                }
+            }
+
+            if (IsCharging)
+            {
+                ChargeElapsed += deltaTime;
+            }
+
+            if (FlaskDrinkTimer > 0f)
+            {
+                FlaskDrinkTimer = Math.Max(0f, FlaskDrinkTimer - deltaTime);
+                if (FlaskDrinkTimer <= 0f && FlaskCharges > 0 && !IsDead)
+                {
+                    FlaskCharges--;
+                    CurrentHp = Math.Min(MaxHp, CurrentHp + CombatMath.FlaskHealAmount);
+                    FlaskCompletedThisTick = true;
+                }
+            }
+
             if (StaminaRegenDelayTimer > 0f)
             {
                 StaminaRegenDelayTimer = Math.Max(0f, StaminaRegenDelayTimer - deltaTime);
             }
-            else if (!IsDead && CurrentStamina < MaxStamina)
+            else if (!IsDead && !IsCharging && CurrentStamina < MaxStamina)
             {
                 float regen = CombatMath.StaminaRegenPerSec * StaminaRegenMultiplier * deltaTime;
                 CurrentStamina = Math.Min(MaxStamina, CurrentStamina + regen);

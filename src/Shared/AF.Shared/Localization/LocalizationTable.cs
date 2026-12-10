@@ -128,6 +128,11 @@ namespace AF.Shared.Localization
             return Get("struct." + type.ToString(), lang);
         }
 
+        public static string GetWeaponArchetypeName(WeaponArchetype archetype, GameLanguage lang)
+        {
+            return Get("archetype." + archetype.ToString(), lang);
+        }
+
         public static string GetErrorMessage(string code, GameLanguage lang, string fallback = "")
         {
             if (!string.IsNullOrEmpty(code))
@@ -156,12 +161,16 @@ namespace AF.Shared.Localization
             Add("ui.buff_none", "Chưa có hiệu ứng thức ăn", "No active food buff");
             Add("ui.buff_active", "Hiệu ứng: {0} ({1})", "Buff: {0} ({1})");
             Add("ui.boss_name", "Vệ Binh Cổ Đại", "Ancient Sentinel");
-            Add("ui.boss_staggered", "CHOÁNG!", "STAGGERED!");
+            Add("ui.boss_staggered", "CHOÁNG! (LMB PHẢN KÍCH)", "STAGGERED! (LMB RIPOSTE)");
             Add("ui.boss_telegraph", "SẮP TẤN CÔNG!", "INCOMING STRIKE!");
+            Add("ui.boss_parryable", "ĐÒN VÀNG • PARRY ĐƯỢC!", "GOLD STRIKE • PARRYABLE!");
+            Add("ui.boss_unparryable", "ĐÒN ĐỎ • CẤM PARRY (NÉ)!", "RED STRIKE • UNPARRYABLE (DODGE)!");
+            Add("ui.boss_phase1", "Giai đoạn 1", "Phase 1");
+            Add("ui.boss_phase2", "Giai đoạn 2: CUỒNG NỘ", "Phase 2: ENRAGED");
             Add("ui.interact_prefix", "[E] ", "[E] ");
             Add("ui.build_mode", "Chế độ Xây dựng [B]", "Build Mode [B]");
             Add("ui.build_mode_active", "ĐANG XÂY DỰNG CĂN CỨ", "HOMESTEAD BUILD MODE");
-            Add("ui.hotkeys_hint", "[Tab] Bảng RPG | [B] Xây dựng | [E] Tương tác | [Space] Né | [LMB] Đánh | [RMB] Đỡ", "[Tab] RPG Menu | [B] Build | [E] Interact | [Space] Dodge | [LMB] Attack | [RMB] Parry");
+            Add("ui.hotkeys_hint", "[Tab] RPG | [Q/Cuộn] Đổi vũ khí | [F] Bình máu | [Giữ LMB] Tụ lực | [RMB] Parry | [Space] Né", "[Tab] RPG | [Q/Scroll] Swap Weapon | [F] Flask | [Hold LMB] Charge | [RMB] Parry | [Space] Dodge");
             Add("ui.gold", "Vàng", "Gold");
             Add("ui.trip_loot", "Chiến lợi phẩm", "Trip Loot");
             Add("ui.scene_homestead", "Căn Cứ", "Homestead");
@@ -267,6 +276,27 @@ namespace AF.Shared.Localization
             Add("ui.blacksmith", "Thợ rèn", "Blacksmith");
             Add("ui.not_logged_in", "Chưa đăng nhập", "Not signed in");
             Add("ui.grid_cell", "Ô ({0}, {1})", "Cell ({0}, {1})");
+            Add("ui.equip_primary", "Ô Chính", "Primary");
+            Add("ui.equip_secondary", "Ô Phụ", "Secondary");
+            Add("ui.equipped_primary", "Chính ✓", "Primary ✓");
+            Add("ui.equipped_secondary", "Phụ ✓", "Secondary ✓");
+            Add("ui.weapon_active", "Đang cầm: {0}", "Active: {0}");
+            Add("ui.weapon_secondary_hint", "Phụ [Q]: {0}", "Off-hand [Q]: {0}");
+            Add("ui.weapon_starter_blade", "Kiếm Thô Tân Thủ", "Starter Iron Blade");
+            Add("ui.weapon_none", "Chưa gắn", "Empty");
+            Add("ui.flask_label", "Bình máu [F]: {0}/{1}", "Flask [F]: {0}/{1}");
+            Add("ui.flask_drinking", "Đang uống bình...", "Drinking flask...");
+            Add("ui.charge_ready", "TỤ LỰC ĐẦY!", "CHARGED!");
+            Add("ui.charging_pct", "Tụ lực {0}%", "Charging {0}%");
+            Add("archetype.LightSword", "Kiếm nhẹ", "Light Sword");
+            Add("archetype.HeavyGreatsword", "Đại kiếm", "Heavy Greatsword");
+            Add("archetype.RangedBowStaff", "Tầm xa", "Ranged");
+            Add("combat.parry", "PARRY!", "PARRY!");
+            Add("combat.riposte", "PHẢN KÍCH! {0}", "RIPOSTE! {0}");
+            Add("combat.charged", "TỤ LỰC! {0}", "CHARGED! {0}");
+            Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
+            Add("combat.unparryable", "KHÔNG THỂ PARRY!", "UNPARRYABLE!");
+            Add("combat.heal", "+{0} HP", "+{0} HP");
         }
 
         private static void RegisterItems()
@@ -303,6 +333,8 @@ namespace AF.Shared.Localization
             Add("item.equip_sentinel_greatsword", "Đại Kiếm Vệ Binh", "Sentinel Greatsword");
             Add("item.equip_golden_blade", "Kiếm Vàng Ròng", "Golden Blade");
             Add("item.equip_mythril_aegis", "Khiên Giáp Mythril", "Mythril Aegis");
+            Add("item.equip_hunter_bow", "Cung Thợ Săn", "Hunter's Bow");
+            Add("item.equip_arcane_staff", "Trượng Cổ Ngữ", "Arcane Staff");
         }
 
         private static void RegisterRecipes()
@@ -315,6 +347,8 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_sentinel_greatsword", "Đại Kiếm Vệ Binh", "Sentinel Greatsword");
             Add("recipe.recipe_golden_blade", "Kiếm Vàng Ròng", "Golden Blade");
             Add("recipe.recipe_mythril_aegis", "Khiên Giáp Mythril", "Mythril Aegis");
+            Add("recipe.recipe_hunter_bow", "Cung Thợ Săn", "Hunter's Bow");
+            Add("recipe.recipe_arcane_staff", "Trượng Cổ Ngữ", "Arcane Staff");
         }
 
         private static void RegisterProfessions()
@@ -372,6 +406,11 @@ namespace AF.Shared.Localization
             Add("status.HIT", "Trúng đòn! (-{0} HP)", "Hit! (-{0} HP)");
             Add("status.DEFEATED_SOFTCORE", "Bạn đã gục ngã! Chiến lợi phẩm rơi tại chỗ, trang bị giảm độ bền.", "Defeated! Trip loot dropped in bag, gear durability reduced.");
             Add("status.BOSS_DEFEATED", "Đã hạ gục Vệ Binh Cổ Đại!", "Ancient Sentinel defeated!");
+            Add("status.BOSS_PHASE2", "Vệ Binh Cổ Đại bước vào CUỒNG NỘ (Phase 2)!", "Ancient Sentinel enters ENRAGED Phase 2!");
+            Add("status.WEAPON_SWAPPED", "Đã chuyển vũ khí: {0}", "Switched weapon: {0}");
+            Add("status.FLASK_USED", "Đã uống Bình Máu (+{0} HP, còn {1} bình).", "Drank Healing Flask (+{0} HP, {1} left).");
+            Add("status.FLASK_EMPTY", "Đã hết Bình Máu! Về Căn Cứ để hồi đầy.", "Out of Healing Flasks! Return to Homestead to refill.");
+            Add("status.FLASK_INTERRUPTED", "Bị đánh ngắt nhịp uống Bình Máu!", "Flask drinking interrupted by hit!");
             Add("status.PLANTED", "Đã gieo hạt trên ô đất #{0}.", "Planted seed on plot #{0}.");
             Add("status.WATERED", "Đã tưới nước ô đất #{0}.", "Watered plot #{0}.");
             Add("status.HARVESTED", "Đã thu hoạch ô đất #{0}!", "Harvested plot #{0}!");
@@ -417,6 +456,7 @@ namespace AF.Shared.Localization
             Add("err.EQUIPMENT_NOT_FOUND", "Không tìm thấy trang bị.", "Equipment instance not found.");
             Add("err.NOT_EQUIPMENT_OWNER", "Bạn không sở hữu trang bị này.", "You do not own this equipment.");
             Add("err.NOT_EQUIPPABLE", "Vật phẩm này không thể trang bị.", "Item cannot be equipped.");
+            Add("err.INVALID_EQUIP_SLOT", "Ô trang bị không phù hợp với loại vật phẩm này.", "Invalid equipment slot for this item.");
 
             // Escrow
             Add("err.INVALID_ESCROW_RECIPE", "Công thức Thợ rèn hoặc phí vàng không hợp lệ.", "Valid Blacksmithing recipeId and non-negative goldFee are required.");

@@ -107,6 +107,7 @@ namespace AF.Shared.Catalog
                 Name = "Iron Blade",
                 Category = ItemCategory.Equipment,
                 Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.LightSword,
                 BaseAttack = 25,
                 BaseDefense = 0,
                 MaxDurability = 100
@@ -129,6 +130,7 @@ namespace AF.Shared.Catalog
                 Name = "Sentinel Greatsword",
                 Category = ItemCategory.Equipment,
                 Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.HeavyGreatsword,
                 BaseAttack = 45,
                 BaseDefense = 0,
                 MaxDurability = 120
@@ -140,6 +142,7 @@ namespace AF.Shared.Catalog
                 Name = "Golden Blade",
                 Category = ItemCategory.Equipment,
                 Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.LightSword,
                 BaseAttack = 38,
                 BaseDefense = 0,
                 MaxDurability = 115
@@ -154,6 +157,30 @@ namespace AF.Shared.Catalog
                 BaseAttack = 0,
                 BaseDefense = 30,
                 MaxDurability = 140
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "equip_hunter_bow",
+                Name = "Hunter's Bow",
+                Category = ItemCategory.Equipment,
+                Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.RangedBowStaff,
+                BaseAttack = 22,
+                BaseDefense = 0,
+                MaxDurability = 100
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "equip_arcane_staff",
+                Name = "Arcane Staff",
+                Category = ItemCategory.Equipment,
+                Slot = EquipmentSlot.Weapon,
+                WeaponArchetype = WeaponArchetype.RangedBowStaff,
+                BaseAttack = 40,
+                BaseDefense = 0,
+                MaxDurability = 125
             });
         }
 
@@ -317,6 +344,40 @@ namespace AF.Shared.Catalog
                 {
                     new RecipeIngredient { ItemId = "ore_mythril", Quantity = 3 },
                     new RecipeIngredient { ItemId = "ore_gold", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_hunter_bow",
+                Name = "Hunter's Bow",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 1,
+                OutputItemId = "equip_hunter_bow",
+                OutputQuantity = 1,
+                XpReward = 40,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 3 },
+                    new RecipeIngredient { ItemId = "crop_fiber", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_arcane_staff",
+                Name = "Arcane Staff",
+                Profession = ProfessionType.Blacksmithing,
+                RequiredLevel = 4,
+                OutputItemId = "equip_arcane_staff",
+                OutputQuantity = 1,
+                XpReward = 110,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 2 },
                     new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
                 }
             });

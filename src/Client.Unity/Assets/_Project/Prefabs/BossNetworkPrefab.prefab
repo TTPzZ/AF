@@ -349,9 +349,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7bbb847cc5e156045aeb15e66b73df8c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  aggroRange: 14
-  attackRadius: 4.2
-  moveSpeed: 3.2
+  bossMaxHp: 250
+  aggroRange: 16
+  attackRadius: 4.5
+  slamRadius: 5.4
+  moveSpeed: 3.5
+  chargeDashSpeed: 16
   bodyRenderer: {fileID: 0}
   telegraphRingRenderer: {fileID: 0}
   telegraphRingTransform: {fileID: 0}
@@ -359,3 +362,9 @@ MonoBehaviour:
     m_InternalValue: 0
   NetworkHp:
     m_InternalValue: 250
+  NetworkMaxHp:
+    m_InternalValue: 250
+  NetworkAttackKind:
+    m_InternalValue: 0
+  NetworkIsPhaseTwo:
+    m_InternalValue: 0

@@ -1020,7 +1020,9 @@ namespace AF.Client.UI
                     infoVlg.childControlHeight = true;
                     infoVlg.childForceExpandWidth = true;
 
-                    string title = $"{LocalizationManager.GetItemName(eq.ItemId)}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]";
+                    bool isWeapon = GameCatalog.Items.TryGetValue(eq.ItemId, out var eqDef) && eqDef.Slot == EquipmentSlot.Weapon;
+                    string archTag = isWeapon ? $" ({LocalizationManager.GetWeaponArchetypeName(eqDef.WeaponArchetype)})" : string.Empty;
+                    string title = $"{LocalizationManager.GetItemName(eq.ItemId)}{archTag}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]";
                     var titleTxt = AFUiTheme.CreateText(infoCol, "Title", title, 15f, true, AFUiTheme.GetQualityColor(eq.QualityTier));
                     titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
 
@@ -1034,10 +1036,41 @@ namespace AF.Client.UI
                     statsTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
 
                     Guid capturedId = eq.Id;
-                    string btnLabel = LocalizationManager.Get(eq.IsEquipped ? "ui.equipped" : "ui.equip");
-                    Color btnColor = eq.IsEquipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive;
-                    var (btn, _, _) = AFUiTheme.CreateButton(card, "EquipBtn", btnLabel, btnColor, () => _ = EquipEquipmentAsync(capturedId), width: 130f, height: 38f);
-                    btn.interactable = !eq.IsEquipped && (session?.IsAuthenticated ?? false);
+                    var resolvedSlot = GameSessionState.ResolveEffectiveSlot(eq);
+                    bool canAuth = session?.IsAuthenticated ?? false;
+
+                    if (isWeapon)
+                    {
+                        bool inPrimary = resolvedSlot == EquippedSlotKind.PrimaryWeapon;
+                        bool inSecondary = resolvedSlot == EquippedSlotKind.SecondaryWeapon;
+
+                        var (pBtn, _, _) = AFUiTheme.CreateButton(
+                            card,
+                            "EquipPrimaryBtn",
+                            LocalizationManager.Get(inPrimary ? "ui.equipped_primary" : "ui.equip_primary"),
+                            inPrimary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive,
+                            () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.PrimaryWeapon),
+                            width: 105f,
+                            height: 36f);
+                        pBtn.interactable = !inPrimary && canAuth;
+
+                        var (sBtn, _, _) = AFUiTheme.CreateButton(
+                            card,
+                            "EquipSecondaryBtn",
+                            LocalizationManager.Get(inSecondary ? "ui.equipped_secondary" : "ui.equip_secondary"),
+                            inSecondary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonDefault,
+                            () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.SecondaryWeapon),
+                            width: 105f,
+                            height: 36f);
+                        sBtn.interactable = !inSecondary && canAuth;
+                    }
+                    else
+                    {
+                        string btnLabel = LocalizationManager.Get(eq.IsEquipped ? "ui.equipped" : "ui.equip");
+                        Color btnColor = eq.IsEquipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive;
+                        var (btn, _, _) = AFUiTheme.CreateButton(card, "EquipBtn", btnLabel, btnColor, () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.Armor), width: 130f, height: 38f);
+                        btn.interactable = !eq.IsEquipped && canAuth;
+                    }
                 }
             }
 
@@ -1618,9 +1651,9 @@ namespace AF.Client.UI
             }
         }
 
-        private async Task EquipEquipmentAsync(Guid equipmentId)
+        private async Task EquipEquipmentAsync(Guid equipmentId, EquippedSlotKind? targetSlot = null)
         {
-            var res = await CreateClient().EquipAsync(equipmentId);
+            var res = await CreateClient().EquipAsync(equipmentId, targetSlot);
             if (res.Success && res.Data != null)
             {
                 GameSessionState.Instance.SetProfile(res.Data);

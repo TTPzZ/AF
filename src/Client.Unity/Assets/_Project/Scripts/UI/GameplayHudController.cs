@@ -5,6 +5,7 @@ using AF.Client.Core;
 using AF.Client.Homestead;
 using AF.Client.Network;
 using AF.Shared.Enums;
+using AF.Shared.Math;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
@@ -34,6 +35,8 @@ namespace AF.Client.UI
         private TextMeshProUGUI _staminaLabel;
         private TextMeshProUGUI _buffText;
         private TextMeshProUGUI _tripLootText;
+        private TextMeshProUGUI _weaponLoadoutText;
+        private TextMeshProUGUI _flaskStatusText;
 
         // Top-Center Boss + Visitor Banner
         private GameObject _bossPanel;
@@ -86,6 +89,7 @@ namespace AF.Client.UI
                 GameSessionState.Instance.ToastRequested += OnToastRequested;
                 GameSessionState.Instance.TripLootUpdated += OnSessionChanged;
                 GameSessionState.Instance.HomesteadUpdated += OnSessionChanged;
+                GameSessionState.Instance.ActiveWeaponChanged += OnSessionChanged;
             }
             RefreshLocalization();
             RefreshDynamicHud();
@@ -101,6 +105,7 @@ namespace AF.Client.UI
                 GameSessionState.Instance.ToastRequested -= OnToastRequested;
                 GameSessionState.Instance.TripLootUpdated -= OnSessionChanged;
                 GameSessionState.Instance.HomesteadUpdated -= OnSessionChanged;
+                GameSessionState.Instance.ActiveWeaponChanged -= OnSessionChanged;
             }
         }
 
@@ -149,6 +154,8 @@ namespace AF.Client.UI
             _staminaLabel = _hudRoot.Find("TopLeftPanel/StaminaBar/Label")?.GetComponent<TextMeshProUGUI>();
             _buffText = _hudRoot.Find("TopLeftPanel/BuffRow/BuffLabel")?.GetComponent<TextMeshProUGUI>();
             _tripLootText = _hudRoot.Find("TopLeftPanel/BuffRow/TripLootLabel")?.GetComponent<TextMeshProUGUI>();
+            _weaponLoadoutText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/WeaponLabel")?.GetComponent<TextMeshProUGUI>();
+            _flaskStatusText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/FlaskLabel")?.GetComponent<TextMeshProUGUI>();
 
             _bossPanel = _hudRoot.Find("BossHudPanel")?.gameObject;
             if (_bossPanel != null)
@@ -229,6 +236,20 @@ namespace AF.Client.UI
             _tripLootText = AFUiTheme.CreateText(buffRow, "TripLootLabel", string.Empty, 13f, true, AFUiTheme.TextWarning, TextAlignmentOptions.MidlineRight);
             var lootLe = _tripLootText.gameObject.AddComponent<LayoutElement>();
             lootLe.minWidth = 115f;
+
+            var loadoutRow = AFUiTheme.CreateRect(panel, "CombatLoadoutRow");
+            loadoutRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            var loadoutHlg = loadoutRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            loadoutHlg.spacing = 8f;
+            loadoutHlg.childControlWidth = true;
+            loadoutHlg.childControlHeight = true;
+            loadoutHlg.childForceExpandWidth = false;
+
+            _weaponLoadoutText = AFUiTheme.CreateText(loadoutRow, "WeaponLabel", string.Empty, 13f, true, AFUiTheme.TextGold);
+            _weaponLoadoutText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            _flaskStatusText = AFUiTheme.CreateText(loadoutRow, "FlaskLabel", string.Empty, 13f, true, AFUiTheme.TextSuccess, TextAlignmentOptions.MidlineRight);
+            _flaskStatusText.gameObject.AddComponent<LayoutElement>().minWidth = 130f;
         }
 
         private void BuildTopCenterBossAndVisitor()
@@ -537,6 +558,50 @@ namespace AF.Client.UI
                 _tripLootText.text = $"{LocalizationManager.Get("ui.trip_loot")}: {session.TripLoot.Count}";
             }
 
+            if (_weaponLoadoutText != null)
+            {
+                var activeEq = session.GetActiveWeapon();
+                var offhandEq = session.GetOffhandWeapon();
+                var arch = session.GetActiveWeaponArchetype();
+                string activeName = activeEq != null
+                    ? LocalizationManager.GetItemName(activeEq.ItemId)
+                    : LocalizationManager.Get("ui.weapon_starter_blade");
+                string offhandName = offhandEq != null
+                    ? LocalizationManager.GetItemName(offhandEq.ItemId)
+                    : LocalizationManager.Get("ui.weapon_none");
+
+                if (_cachedPlayer != null && _cachedPlayer.CombatModel.IsCharging)
+                {
+                    int pct = Mathf.Clamp(Mathf.RoundToInt((_cachedPlayer.CombatModel.ChargeElapsed / CombatMath.GreatswordChargeThresholdSec) * 100f), 0, 100);
+                    string chargeTxt = _cachedPlayer.CombatModel.IsChargeReady
+                        ? LocalizationManager.Get("ui.charge_ready")
+                        : LocalizationManager.Format("ui.charging_pct", pct);
+                    _weaponLoadoutText.text = $"{activeName}  •  {chargeTxt}";
+                    _weaponLoadoutText.color = AFUiTheme.TextWarning;
+                }
+                else
+                {
+                    _weaponLoadoutText.text = $"{activeName} [{LocalizationManager.GetWeaponArchetypeName(arch)}]  •  {LocalizationManager.Format("ui.weapon_secondary_hint", offhandName)}";
+                    _weaponLoadoutText.color = AFUiTheme.TextGold;
+                }
+            }
+
+            if (_flaskStatusText != null)
+            {
+                int charges = _cachedPlayer != null ? _cachedPlayer.CombatModel.FlaskCharges : CombatMath.MaxFlaskCharges;
+                int maxCharges = _cachedPlayer != null ? _cachedPlayer.CombatModel.MaxFlaskCharges : CombatMath.MaxFlaskCharges;
+                if (_cachedPlayer != null && _cachedPlayer.CombatModel.IsDrinkingFlask)
+                {
+                    _flaskStatusText.text = LocalizationManager.Get("ui.flask_drinking");
+                    _flaskStatusText.color = AFUiTheme.TextWarning;
+                }
+                else
+                {
+                    _flaskStatusText.text = LocalizationManager.Format("ui.flask_label", charges, maxCharges);
+                    _flaskStatusText.color = charges > 0 ? AFUiTheme.TextSuccess : AFUiTheme.TextDanger;
+                }
+            }
+
             if (_statusCurrentText != null && string.IsNullOrEmpty(_statusCurrentText.text))
             {
                 _statusCurrentText.text = session.LastStatusMessage;
@@ -556,10 +621,18 @@ namespace AF.Client.UI
                 float hp = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
                     ? _cachedBoss.NetworkHp.Value
                     : _cachedBoss.Model.CurrentHp;
-                float maxHp = Mathf.Max(1f, _cachedBoss.Model.MaxHp);
+                float maxHp = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
+                    ? Mathf.Max(1f, _cachedBoss.NetworkMaxHp.Value)
+                    : Mathf.Max(1f, _cachedBoss.Model.MaxHp);
                 BossPhase phase = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
                     ? (BossPhase)_cachedBoss.NetworkPhase.Value
                     : _cachedBoss.Model.Phase;
+                BossAttackKind atkKind = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
+                    ? (BossAttackKind)_cachedBoss.NetworkAttackKind.Value
+                    : _cachedBoss.Model.CurrentAttackKind;
+                bool isPhaseTwo = (_cachedBoss.IsSpawned && !_cachedBoss.IsServer)
+                    ? _cachedBoss.NetworkIsPhaseTwo.Value
+                    : _cachedBoss.Model.HasEnteredPhaseTwo;
                 bool defeated = (!_cachedBoss.IsSpawned || _cachedBoss.IsServer)
                     ? _cachedBoss.Model.IsDefeated
                     : (phase == BossPhase.Defeated || hp <= 0f);
@@ -567,6 +640,12 @@ namespace AF.Client.UI
                 if (!defeated && phase != BossPhase.Defeated && hp > 0f)
                 {
                     showBoss = true;
+                    if (_bossNameText != null)
+                    {
+                        string phaseLabel = LocalizationManager.Get(isPhaseTwo ? "ui.boss_phase2" : "ui.boss_phase1");
+                        _bossNameText.text = $"{LocalizationManager.Get("ui.boss_name")}  •  {phaseLabel}";
+                        _bossNameText.color = isPhaseTwo ? AFUiTheme.TextDanger : AFUiTheme.TextPrimary;
+                    }
                     if (_bossHpFill != null) _bossHpFill.fillAmount = Mathf.Clamp01(hp / maxHp);
                     if (_bossHpLabel != null) _bossHpLabel.text = $"{hp:0}/{maxHp:0}";
 
@@ -579,8 +658,9 @@ namespace AF.Client.UI
                         }
                         else if (phase == BossPhase.Telegraph || phase == BossPhase.Attack)
                         {
-                            _bossPhaseBadge.text = LocalizationManager.Get("ui.boss_telegraph");
-                            _bossPhaseBadge.color = AFUiTheme.TextWarning;
+                            bool parryable = atkKind == BossAttackKind.MeleeCombo || atkKind == BossAttackKind.ChargeDash;
+                            _bossPhaseBadge.text = LocalizationManager.Get(parryable ? "ui.boss_parryable" : "ui.boss_unparryable");
+                            _bossPhaseBadge.color = parryable ? AFUiTheme.TextWarning : AFUiTheme.TextDanger;
                         }
                         else
                         {

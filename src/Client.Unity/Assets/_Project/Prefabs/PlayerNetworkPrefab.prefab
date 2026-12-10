@@ -127,8 +127,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 6.5
-  dodgeSpeed: 14
-  attackRange: 2.6
+  dodgeSpeed: 14.5
+  attackRange: 2.8
   interactRange: 2.8
   inputActions: {fileID: -944628639613478452, guid: d9a2834eb107648408ea6844ebc2ec71, type: 3}
   NetworkHp:

@@ -107,6 +107,11 @@ namespace AF.Client.Core
             return LocalizationTable.GetStructureName(structureType, CurrentLanguage);
         }
 
+        public static string GetWeaponArchetypeName(WeaponArchetype archetype)
+        {
+            return LocalizationTable.GetWeaponArchetypeName(archetype, CurrentLanguage);
+        }
+
         public static string GetErrorMessage(string code, string fallback = "")
         {
             return LocalizationTable.GetErrorMessage(code, CurrentLanguage, fallback);

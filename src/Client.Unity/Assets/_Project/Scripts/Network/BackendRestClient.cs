@@ -97,11 +97,11 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
-        public Task<BackendApiResult<PlayerProfileDto>> EquipAsync(Guid equipmentInstanceId, CancellationToken ct = default) =>
+        public Task<BackendApiResult<PlayerProfileDto>> EquipAsync(Guid equipmentInstanceId, EquippedSlotKind? targetSlot = null, CancellationToken ct = default) =>
             SendAsync<object, PlayerProfileDto>(
                 "POST",
                 $"/api/players/me/equipment/{equipmentInstanceId}/equip",
-                null,
+                targetSlot.HasValue ? new EquipRequest { TargetSlot = targetSlot.Value } : null,
                 includeAuth: true,
                 ct);
 

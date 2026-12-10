@@ -36,6 +36,8 @@ namespace AF.Client.Core
         public List<EscrowContractDto> EscrowContracts { get; } = new List<EscrowContractDto>();
         public List<InventoryStackDto> TripLoot { get; } = new List<InventoryStackDto>();
 
+        public EquippedSlotKind ActiveWeaponSlot { get; private set; } = EquippedSlotKind.PrimaryWeapon;
+
         public string LastStatusMessage { get; private set; } = "Ready";
 
         public event Action ProfileUpdated;
@@ -44,6 +46,7 @@ namespace AF.Client.Core
         public event Action HomesteadUpdated;
         public event Action<bool> BuildModeChanged;
         public event Action<string> ToastRequested;
+        public event Action ActiveWeaponChanged;
 
         public bool IsAuthenticated => !string.IsNullOrEmpty(JwtToken) && Profile != null && Profile.Id != Guid.Empty;
 
@@ -91,7 +94,9 @@ namespace AF.Client.Core
             ActiveTrade = null;
             EscrowContracts.Clear();
             TripLoot.Clear();
+            ActiveWeaponSlot = EquippedSlotKind.PrimaryWeapon;
             ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
             TripLootUpdated?.Invoke();
             HomesteadUpdated?.Invoke();
             SetStatus("Signed out");
@@ -290,6 +295,89 @@ namespace AF.Client.Core
             }
         }
 
+        public static EquippedSlotKind ResolveEffectiveSlot(EquipmentInstanceDto gear)
+        {
+            if (gear == null || !gear.IsEquipped)
+            {
+                return EquippedSlotKind.None;
+            }
+
+            if (gear.EquippedSlot != EquippedSlotKind.None)
+            {
+                return gear.EquippedSlot;
+            }
+
+            if (GameCatalog.Items.TryGetValue(gear.ItemId, out var def))
+            {
+                if (def.Slot == EquipmentSlot.Armor) return EquippedSlotKind.Armor;
+                if (def.Slot == EquipmentSlot.Weapon) return EquippedSlotKind.PrimaryWeapon;
+            }
+
+            return EquippedSlotKind.None;
+        }
+
+        public EquipmentInstanceDto GetEquippedInSlot(EquippedSlotKind slot)
+        {
+            if (Profile == null || Profile.Equipment == null || slot == EquippedSlotKind.None)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < Profile.Equipment.Count; i++)
+            {
+                var gear = Profile.Equipment[i];
+                if (ResolveEffectiveSlot(gear) == slot)
+                {
+                    return gear;
+                }
+            }
+
+            return null;
+        }
+
+        public EquipmentInstanceDto GetActiveWeapon()
+        {
+            var active = GetEquippedInSlot(ActiveWeaponSlot);
+            if (active != null)
+            {
+                return active;
+            }
+
+            var otherSlot = ActiveWeaponSlot == EquippedSlotKind.PrimaryWeapon
+                ? EquippedSlotKind.SecondaryWeapon
+                : EquippedSlotKind.PrimaryWeapon;
+            return GetEquippedInSlot(otherSlot);
+        }
+
+        public EquipmentInstanceDto GetOffhandWeapon()
+        {
+            var otherSlot = ActiveWeaponSlot == EquippedSlotKind.PrimaryWeapon
+                ? EquippedSlotKind.SecondaryWeapon
+                : EquippedSlotKind.PrimaryWeapon;
+            return GetEquippedInSlot(otherSlot);
+        }
+
+        public WeaponArchetype GetActiveWeaponArchetype()
+        {
+            var active = GetActiveWeapon();
+            if (active != null && GameCatalog.Items.TryGetValue(active.ItemId, out var def))
+            {
+                return def.WeaponArchetype;
+            }
+
+            return WeaponArchetype.LightSword;
+        }
+
+        public EquippedSlotKind SwapActiveWeaponSlot()
+        {
+            ActiveWeaponSlot = ActiveWeaponSlot == EquippedSlotKind.PrimaryWeapon
+                ? EquippedSlotKind.SecondaryWeapon
+                : EquippedSlotKind.PrimaryWeapon;
+            ActiveWeaponChanged?.Invoke();
+            ProfileUpdated?.Invoke();
+            return ActiveWeaponSlot;
+        }
+
         public (float MaxHp, float MaxStamina, int AttackBonus, int DefenseBonus, float AttackDamageMultiplier, float StaminaRegenMultiplier) GetEffectiveCombatStats()
         {
             float maxHp = CombatMath.MaxHp;
@@ -303,13 +391,31 @@ namespace AF.Client.Core
             {
                 if (Profile.Equipment != null)
                 {
-                    for (int i = 0; i < Profile.Equipment.Count; i++)
+                    var activeWeapon = GetEquippedInSlot(ActiveWeaponSlot);
+                    if (activeWeapon == null)
                     {
-                        var gear = Profile.Equipment[i];
-                        if (gear == null || !gear.IsEquipped) continue;
-                        var eff = CombatMath.GetEffectiveEquipmentStats(gear);
-                        atk += eff.AttackBonus;
-                        def += eff.DefenseBonus;
+                        var fallbackSlot = ActiveWeaponSlot == EquippedSlotKind.PrimaryWeapon
+                            ? EquippedSlotKind.SecondaryWeapon
+                            : EquippedSlotKind.PrimaryWeapon;
+                        var otherWeapon = GetEquippedInSlot(fallbackSlot);
+                        if (otherWeapon != null && GetEquippedInSlot(ActiveWeaponSlot) == null)
+                        {
+                            // Fallback only if primary/secondary isn't explicitly populated
+                            activeWeapon = otherWeapon;
+                        }
+                    }
+
+                    if (activeWeapon != null)
+                    {
+                        var effW = CombatMath.GetEffectiveEquipmentStats(activeWeapon);
+                        atk += effW.AttackBonus;
+                    }
+
+                    var armor = GetEquippedInSlot(EquippedSlotKind.Armor);
+                    if (armor != null)
+                    {
+                        var effA = CombatMath.GetEffectiveEquipmentStats(armor);
+                        def += effA.DefenseBonus;
                     }
                 }
 

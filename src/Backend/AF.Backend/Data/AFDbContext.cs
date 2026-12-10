@@ -64,6 +64,7 @@ namespace AF.Backend.Data
                 b.HasKey(e => e.Id);
                 b.Property(e => e.ItemId).IsRequired().HasMaxLength(64);
                 b.Property(e => e.QualityTier).HasConversion<string>();
+                b.Property(e => e.EquippedSlot).HasConversion<string>().HasDefaultValue(AF.Shared.Enums.EquippedSlotKind.None);
                 b.Property(e => e.CrafterName).IsRequired().HasMaxLength(64);
                 b.HasOne(e => e.OwnerPlayer)
                     .WithMany(p => p.EquipmentInstances)

@@ -49,6 +49,7 @@ namespace AF.Backend.Data
         public int Durability { get; set; }
         public int MaxDurability { get; set; }
         public bool IsEquipped { get; set; }
+        public EquippedSlotKind EquippedSlot { get; set; } = EquippedSlotKind.None;
         public Guid CrafterPlayerId { get; set; }
         public string CrafterName { get; set; } = string.Empty;
         public DateTime CraftedAtUtc { get; set; }

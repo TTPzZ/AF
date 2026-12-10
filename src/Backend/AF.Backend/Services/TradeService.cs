@@ -396,6 +396,7 @@ namespace AF.Backend.Services
                 var eq = playerA.EquipmentInstances.First(e => e.Id == eqId);
                 eq.OwnerPlayerId = playerB.Id;
                 eq.IsEquipped = false;
+                eq.EquippedSlot = EquippedSlotKind.None;
             }
 
             foreach (var eqId in offerB.EquipmentInstanceIds)
@@ -403,6 +404,7 @@ namespace AF.Backend.Services
                 var eq = playerB.EquipmentInstances.First(e => e.Id == eqId);
                 eq.OwnerPlayerId = playerA.Id;
                 eq.IsEquipped = false;
+                eq.EquippedSlot = EquippedSlotKind.None;
             }
 
             var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);

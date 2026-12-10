@@ -18,6 +18,16 @@ namespace AF.Client.Core
         private static AudioClip _fishCatchClip;
         private static AudioClip _craftSuccessClip;
         private static AudioClip _alertClip;
+        private static AudioClip _swordSwingClip;
+        private static AudioClip _heavySwingClip;
+        private static AudioClip _rangedShotClip;
+        private static AudioClip _parryClangClip;
+        private static AudioClip _riposteClip;
+        private static AudioClip _dodgeWhooshClip;
+        private static AudioClip _flaskDrinkClip;
+        private static AudioClip _weaponSwapClip;
+        private static AudioClip _bossRoarClip;
+        private static AudioClip _bossSlamClip;
 
         public static float MasterVolume
         {
@@ -100,6 +110,56 @@ namespace AF.Client.Core
         public static void PlayAlert()
         {
             PlayClip(ref _alertClip, "af_sfx_alert", 740f, 520f, 0.14f, 0.30f);
+        }
+
+        public static void PlaySwordSwing()
+        {
+            PlayClip(ref _swordSwingClip, "af_sfx_sword_swing", 480f, 190f, 0.09f, 0.28f);
+        }
+
+        public static void PlayHeavySwing()
+        {
+            PlayClip(ref _heavySwingClip, "af_sfx_heavy_swing", 240f, 85f, 0.17f, 0.42f);
+        }
+
+        public static void PlayRangedShot()
+        {
+            PlayClip(ref _rangedShotClip, "af_sfx_ranged_shot", 920f, 380f, 0.11f, 0.28f);
+        }
+
+        public static void PlayParryClang()
+        {
+            PlayClip(ref _parryClangClip, "af_sfx_parry_clang", 1280f, 640f, 0.22f, 0.48f);
+        }
+
+        public static void PlayRiposteImpact()
+        {
+            PlayClip(ref _riposteClip, "af_sfx_riposte", 620f, 140f, 0.24f, 0.50f);
+        }
+
+        public static void PlayDodgeWhoosh()
+        {
+            PlayClip(ref _dodgeWhooshClip, "af_sfx_dodge_whoosh", 320f, 140f, 0.12f, 0.25f);
+        }
+
+        public static void PlayFlaskDrink()
+        {
+            PlayClip(ref _flaskDrinkClip, "af_sfx_flask_drink", 380f, 760f, 0.22f, 0.34f);
+        }
+
+        public static void PlayWeaponSwap()
+        {
+            PlayClip(ref _weaponSwapClip, "af_sfx_weapon_swap", 540f, 720f, 0.08f, 0.24f);
+        }
+
+        public static void PlayBossRoar()
+        {
+            PlayClip(ref _bossRoarClip, "af_sfx_boss_roar", 145f, 62f, 0.42f, 0.50f);
+        }
+
+        public static void PlayBossSlam()
+        {
+            PlayClip(ref _bossSlamClip, "af_sfx_boss_slam", 170f, 48f, 0.28f, 0.48f);
         }
 
         private static void ApplyAudioListenerVolume()

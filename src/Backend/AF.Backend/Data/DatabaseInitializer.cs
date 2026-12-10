@@ -23,7 +23,8 @@ namespace AF.Backend.Data
                 {
                     await db.Database.EnsureCreatedAsync(cancellationToken);
                     await ApplyMilestone2SchemaAndBackfillAsync(db, cancellationToken);
-                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2 schema migration.");
+                    await ApplyMilestone3SchemaAndBackfillAsync(db, cancellationToken);
+                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3 schema migrations.");
                     return;
                 }
                 catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested)
@@ -77,6 +78,21 @@ namespace AF.Backend.Data
 
                 await db.SaveChangesAsync(cancellationToken);
             }
+        }
+
+        private static async Task ApplyMilestone3SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""EquippedSlot"" text NOT NULL DEFAULT 'None';
+
+                UPDATE ""EquipmentInstances""
+                SET ""EquippedSlot"" = CASE
+                    WHEN ""ItemId"" IN ('equip_guardian_mail', 'equip_mythril_aegis') THEN 'Armor'
+                    ELSE 'PrimaryWeapon'
+                END
+                WHERE ""IsEquipped"" = TRUE AND ""EquippedSlot"" = 'None';";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }
     }
 }

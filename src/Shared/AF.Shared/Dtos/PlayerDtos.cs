@@ -54,6 +54,7 @@ namespace AF.Shared.Dtos
         public int Durability { get; set; }
         public int MaxDurability { get; set; }
         public bool IsEquipped { get; set; }
+        public EquippedSlotKind EquippedSlot { get; set; } = EquippedSlotKind.None;
         public Guid CrafterPlayerId { get; set; }
         public string CrafterName { get; set; } = string.Empty;
         public DateTime CraftedAtUtc { get; set; }
@@ -115,6 +116,11 @@ namespace AF.Shared.Dtos
     public class ForgeRequest
     {
         public string RecipeId { get; set; } = string.Empty;
+    }
+
+    public class EquipRequest
+    {
+        public EquippedSlotKind? TargetSlot { get; set; }
     }
 
     public class ForgeResponseDto

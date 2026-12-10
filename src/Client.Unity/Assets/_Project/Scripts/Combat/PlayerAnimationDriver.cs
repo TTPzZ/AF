@@ -1,3 +1,4 @@
+using AF.Shared.Enums;
 using UnityEngine;
 
 namespace AF.Client.Combat
@@ -21,7 +22,13 @@ namespace AF.Client.Combat
         private float _moveSpeed;
         private bool _isParrying;
         private bool _isDead;
+        private bool _isCharging;
+        private bool _isDrinkingFlask;
         private float _attackTimer;
+        private float _attackDuration = 0.28f;
+        private int _comboIndex;
+        private WeaponArchetype _attackArchetype = WeaponArchetype.LightSword;
+        private bool _attackWasCharged;
         private float _dodgeTimer;
         private float _walkPhase;
         private bool _rigResolved;
@@ -78,12 +85,33 @@ namespace AF.Client.Combat
 
         public void TriggerAttack()
         {
-            _attackTimer = 0.28f;
+            TriggerAttack(0, WeaponArchetype.LightSword, false);
+        }
+
+        public void TriggerAttack(int comboIndex, WeaponArchetype archetype, bool isCharged)
+        {
+            _comboIndex = Mathf.Clamp(comboIndex, 0, 2);
+            _attackArchetype = archetype;
+            _attackWasCharged = isCharged;
+            _attackDuration = archetype == WeaponArchetype.HeavyGreatsword
+                ? (isCharged ? 0.42f : 0.36f)
+                : 0.24f;
+            _attackTimer = _attackDuration;
             EnsureResolved();
             if (_animator != null)
             {
                 _animator.SetTrigger(AttackHash);
             }
+        }
+
+        public void SetCharging(bool isCharging)
+        {
+            _isCharging = isCharging;
+        }
+
+        public void SetDrinkingFlask(bool isDrinking)
+        {
+            _isDrinkingFlask = isDrinking;
         }
 
         public void SetParrying(bool isParrying)
@@ -119,6 +147,16 @@ namespace AF.Client.Combat
         private void LateUpdate()
         {
             EnsureResolved();
+
+            if (CombatFeedbackManager.IsHitstopActive)
+            {
+                if (_animator != null) _animator.speed = 0f;
+                return;
+            }
+            else if (_animator != null && _animator.speed != 1f)
+            {
+                _animator.speed = 1f;
+            }
 
             if (_attackTimer > 0f) _attackTimer = Mathf.Max(0f, _attackTimer - Time.deltaTime);
             if (_dodgeTimer > 0f) _dodgeTimer = Mathf.Max(0f, _dodgeTimer - Time.deltaTime);
@@ -174,7 +212,7 @@ namespace AF.Client.Combat
             if (_dodgeTimer > 0f)
             {
                 float progress = 1f - (_dodgeTimer / 0.35f);
-                _hips.localRotation = Quaternion.Euler(Mathf.Sin(progress * Mathf.PI) * 32f, 0f, 0f);
+                _hips.localRotation = Quaternion.Euler(Mathf.Sin(progress * Mathf.PI) * 36f, 0f, 0f);
             }
             else
             {
@@ -188,7 +226,15 @@ namespace AF.Client.Combat
             {
                 if (_isParrying)
                 {
-                    _leftArm.localRotation = Quaternion.Euler(-72f, 38f, -15f);
+                    _leftArm.localRotation = Quaternion.Euler(-76f, 42f, -15f);
+                }
+                else if (_isDrinkingFlask)
+                {
+                    _leftArm.localRotation = Quaternion.Euler(-95f, 32f, 20f);
+                }
+                else if (_attackArchetype == WeaponArchetype.RangedBowStaff && _attackTimer > 0f)
+                {
+                    _leftArm.localRotation = Quaternion.Euler(-84f, 12f, 8f);
                 }
                 else
                 {
@@ -198,11 +244,33 @@ namespace AF.Client.Combat
 
             if (_rightArm != null)
             {
-                if (_attackTimer > 0f)
+                if (_isCharging)
                 {
-                    float t = 1f - (_attackTimer / 0.28f);
-                    float slashAngle = Mathf.Lerp(-105f, 45f, t);
-                    _rightArm.localRotation = Quaternion.Euler(slashAngle, -22f, -10f);
+                    _rightArm.localRotation = Quaternion.Euler(-135f, -15f, -20f);
+                }
+                else if (_attackTimer > 0f)
+                {
+                    float t = 1f - (_attackTimer / Mathf.Max(0.05f, _attackDuration));
+                    if (_attackArchetype == WeaponArchetype.RangedBowStaff)
+                    {
+                        float recoil = Mathf.Lerp(-85f, -72f, t);
+                        _rightArm.localRotation = Quaternion.Euler(recoil, -8f, -5f);
+                    }
+                    else if (_comboIndex == 1)
+                    {
+                        float slashAngle = Mathf.Lerp(50f, -110f, t);
+                        _rightArm.localRotation = Quaternion.Euler(slashAngle, 26f, 12f);
+                    }
+                    else if (_comboIndex == 2 || _attackWasCharged)
+                    {
+                        float slamAngle = Mathf.Lerp(-145f, 35f, t);
+                        _rightArm.localRotation = Quaternion.Euler(slamAngle, 0f, 0f);
+                    }
+                    else
+                    {
+                        float slashAngle = Mathf.Lerp(-105f, 45f, t);
+                        _rightArm.localRotation = Quaternion.Euler(slashAngle, -22f, -10f);
+                    }
                 }
                 else
                 {
@@ -212,7 +280,9 @@ namespace AF.Client.Combat
 
             if (_spine != null)
             {
-                float torsoTwist = _attackTimer > 0f ? -18f : (_isParrying ? 14f : Mathf.Sin(_walkPhase) * 5f);
+                float torsoTwist = _attackTimer > 0f
+                    ? (_comboIndex == 1 ? 22f : -22f)
+                    : (_isParrying ? 16f : (_isCharging ? -14f : Mathf.Sin(_walkPhase) * 5f));
                 _spine.localRotation = Quaternion.Euler(0f, torsoTwist, 0f);
             }
         }

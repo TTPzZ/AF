@@ -29,6 +29,21 @@ namespace AF.Shared.Enums
         Armor
     }
 
+    public enum WeaponArchetype
+    {
+        LightSword = 0,
+        HeavyGreatsword = 1,
+        RangedBowStaff = 2
+    }
+
+    public enum EquippedSlotKind
+    {
+        None = 0,
+        PrimaryWeapon = 1,
+        SecondaryWeapon = 2,
+        Armor = 3
+    }
+
     public enum QualityTier
     {
         Common,

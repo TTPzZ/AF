@@ -19,7 +19,15 @@ namespace AF.Shared.Enums
         Material,
         Consumable,
         Equipment,
-        BossDrop
+        BossDrop,
+        Fertilizer
+    }
+
+    public enum CropQuality
+    {
+        Normal = 0,
+        Silver = 1,
+        Gold = 2
     }
 
     public enum EquipmentSlot
@@ -48,7 +56,42 @@ namespace AF.Shared.Enums
     {
         AllWeapons = 0,
         EndgameMasterwork = 1,
-        ResetLevelOne = 2
+        ResetLevelOne = 2,
+        FarmStarterRich = 3,
+        FarmRipenAllCrops = 4,
+        FarmUnlockMilestones = 5,
+        FarmForceMutations = 6,
+        FarmGrantMysteryPouch = 7
+    }
+
+    [System.Flags]
+    public enum CropMutationFlags
+    {
+        None = 0,
+        Giant = 1,
+        Crystal = 2,
+        Golden = 4,
+        Moonlit = 8
+    }
+
+    public enum SoilTier
+    {
+        Normal = 0,
+        Fertile = 1,
+        CrystalGold = 2
+    }
+
+    public enum FarmToolTier
+    {
+        BasicSingle = 1,
+        WideRow3 = 2,
+        MasterArea3x3 = 3
+    }
+
+    public enum HomesteadWeather
+    {
+        Sunny = 0,
+        Rainy = 1
     }
 
     public enum QualityTier
@@ -94,6 +137,13 @@ namespace AF.Shared.Enums
         Forge = 2,
         Chest = 3,
         Lantern = 4,
-        Fence = 5
+        Fence = 5,
+        Sprinkler = 6,
+        StonePath = 7,
+        FlowerBed = 8,
+        GardenArch = 9,
+        Fountain = 10,
+        BedCottage = 11,
+        GloryMonument = 12
     }
 }

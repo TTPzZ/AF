@@ -30,6 +30,9 @@ namespace AF.Client.Combat
         private WeaponArchetype _attackArchetype = WeaponArchetype.LightSword;
         private bool _attackWasCharged;
         private float _dodgeTimer;
+        private float _farmActionTimer;
+        private float _farmActionDuration = 0.30f;
+        private int _farmActionType; // 0=Plant, 1=Water, 2=HarvestSweep, 3=Chop
         private float _walkPhase;
         private bool _rigResolved;
 
@@ -134,6 +137,14 @@ namespace AF.Client.Combat
             }
         }
 
+        public void TriggerFarmAction(int actionType)
+        {
+            _farmActionType = Mathf.Clamp(actionType, 0, 3);
+            _farmActionDuration = _farmActionType == 1 ? 0.36f : 0.28f;
+            _farmActionTimer = _farmActionDuration;
+            EnsureResolved();
+        }
+
         public void SetDead(bool isDead)
         {
             _isDead = isDead;
@@ -160,6 +171,7 @@ namespace AF.Client.Combat
 
             if (_attackTimer > 0f) _attackTimer = Mathf.Max(0f, _attackTimer - Time.deltaTime);
             if (_dodgeTimer > 0f) _dodgeTimer = Mathf.Max(0f, _dodgeTimer - Time.deltaTime);
+            if (_farmActionTimer > 0f) _farmActionTimer = Mathf.Max(0f, _farmActionTimer - Time.deltaTime);
 
             // When a Humanoid avatar (e.g., Mixamo .fbx) is bound inside ModelSlot,
             // let Unity's Humanoid Animator drive all skeleton transforms directly.
@@ -277,6 +289,27 @@ namespace AF.Client.Combat
                         }
                     }
                 }
+                else if (_farmActionTimer > 0f)
+                {
+                    float ft = 1f - (_farmActionTimer / Mathf.Max(0.05f, _farmActionDuration));
+                    float arc = Mathf.Sin(ft * Mathf.PI);
+                    if (_farmActionType == 1) // Watering tilt
+                    {
+                        _rightArm.localRotation = Quaternion.Euler(-78f * arc, -18f, -10f);
+                    }
+                    else if (_farmActionType == 2) // Harvest sweep
+                    {
+                        _rightArm.localRotation = Quaternion.Euler(-45f, Mathf.Lerp(-55f, 75f, ft), -15f);
+                    }
+                    else if (_farmActionType == 3) // Chop / mine
+                    {
+                        _rightArm.localRotation = Quaternion.Euler(Mathf.Lerp(-125f, 35f, ft), 0f, 0f);
+                    }
+                    else // Plant crouch toss
+                    {
+                        _rightArm.localRotation = Quaternion.Euler(-52f * arc, 12f, -6f);
+                    }
+                }
                 else
                 {
                     _rightArm.localRotation = Quaternion.Euler(swing * 0.7f - 10f, 0f, -8f);
@@ -287,9 +320,11 @@ namespace AF.Client.Combat
             {
                 float torsoTwist = _attackTimer > 0f
                     ? (_comboIndex == 1 ? 22f : -22f)
-                    : (_isParrying ? 16f : (_isCharging ? -14f : Mathf.Sin(_walkPhase) * 5f));
+                    : (_farmActionTimer > 0f ? (_farmActionType == 2 ? Mathf.Sin((1f - _farmActionTimer / _farmActionDuration) * Mathf.PI) * 28f : 0f)
+                        : (_isParrying ? 16f : (_isCharging ? -14f : Mathf.Sin(_walkPhase) * 5f)));
+                float farmLean = _farmActionTimer > 0f ? Mathf.Sin((1f - _farmActionTimer / _farmActionDuration) * Mathf.PI) * 18f : 0f;
                 float sprintLean = (_moveSpeed > 8.5f && _attackTimer <= 0f && !_isParrying && !_isCharging && !_isDrinkingFlask) ? 14f : 0f;
-                _spine.localRotation = Quaternion.Euler(sprintLean, torsoTwist, 0f);
+                _spine.localRotation = Quaternion.Euler(Mathf.Max(sprintLean, farmLean), torsoTwist, 0f);
             }
         }
 

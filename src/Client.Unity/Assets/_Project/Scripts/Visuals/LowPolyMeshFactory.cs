@@ -33,7 +33,33 @@ namespace AF.Client.Visuals
                 ["Mesh_PineTree"] = CreatePineTree(),
                 ["Mesh_RockBoulders"] = CreateRockBoulders(),
                 ["Mesh_Boss_SentinelBody"] = CreateBossSentinelBody(),
-                ["Mesh_Boss_SentinelWeapon"] = CreateBossSentinelWeapon()
+                ["Mesh_Boss_SentinelWeapon"] = CreateBossSentinelWeapon(),
+                // Milestone 6: Structures, Stations, Crops & Hats
+                ["Mesh_Sprinkler"] = CreateSprinkler(),
+                ["Mesh_StonePath"] = CreateStonePath(),
+                ["Mesh_FlowerBed"] = CreateFlowerBed(),
+                ["Mesh_GardenArch"] = CreateGardenArch(),
+                ["Mesh_Fountain"] = CreateFountain(),
+                ["Mesh_BedCottage"] = CreateBedCottage(),
+                ["Mesh_GloryMonument"] = CreateGloryMonument(),
+                ["Mesh_ShippingBin"] = CreateShippingBin(),
+                ["Mesh_FarmShopStand"] = CreateFarmShopStand(),
+                ["Mesh_OrderBoard"] = CreateOrderBoard(),
+                ["Mesh_Crop_Strawberry"] = CreateCropStrawberry(),
+                ["Mesh_Crop_Carrot"] = CreateCropCarrot(),
+                ["Mesh_Crop_Pumpkin"] = CreateCropPumpkin(),
+                ["Mesh_Crop_Sunflower"] = CreateCropSunflower(),
+                ["Mesh_Crop_Blueberry"] = CreateCropBlueberry(),
+                ["Mesh_Crop_JadeGrape"] = CreateCropJadeGrape(),
+                ["Mesh_Crop_CrystalLotus"] = CreateCropCrystalLotus(),
+                ["Mesh_Crop_MoonOrb"] = CreateCropMoonOrb(),
+                ["Mesh_Crop_PhoenixBlossom"] = CreateCropPhoenixBlossom(),
+                ["Mesh_Crop_CrystalFruit"] = CreateCropCrystalFruit(),
+                ["Mesh_Hat_Straw"] = CreateHatStraw(),
+                ["Mesh_Hat_Leafy"] = CreateHatLeafy(),
+                ["Mesh_Hat_Chef"] = CreateHatChef(),
+                ["Mesh_Hat_CrownHelm"] = CreateHatCrownHelm(),
+                ["Mesh_Hat_MasterCrown"] = CreateHatMasterCrown()
             };
             return dict;
         }
@@ -66,6 +92,31 @@ namespace AF.Client.Visuals
                 case "Mesh_RockBoulders": return CreateRockBoulders();
                 case "Mesh_Boss_SentinelBody": return CreateBossSentinelBody();
                 case "Mesh_Boss_SentinelWeapon": return CreateBossSentinelWeapon();
+                case "Mesh_Sprinkler": return CreateSprinkler();
+                case "Mesh_StonePath": return CreateStonePath();
+                case "Mesh_FlowerBed": return CreateFlowerBed();
+                case "Mesh_GardenArch": return CreateGardenArch();
+                case "Mesh_Fountain": return CreateFountain();
+                case "Mesh_BedCottage": return CreateBedCottage();
+                case "Mesh_GloryMonument": return CreateGloryMonument();
+                case "Mesh_ShippingBin": return CreateShippingBin();
+                case "Mesh_FarmShopStand": return CreateFarmShopStand();
+                case "Mesh_OrderBoard": return CreateOrderBoard();
+                case "Mesh_Crop_Strawberry": return CreateCropStrawberry();
+                case "Mesh_Crop_Carrot": return CreateCropCarrot();
+                case "Mesh_Crop_Pumpkin": return CreateCropPumpkin();
+                case "Mesh_Crop_Sunflower": return CreateCropSunflower();
+                case "Mesh_Crop_Blueberry": return CreateCropBlueberry();
+                case "Mesh_Crop_JadeGrape": return CreateCropJadeGrape();
+                case "Mesh_Crop_CrystalLotus": return CreateCropCrystalLotus();
+                case "Mesh_Crop_MoonOrb": return CreateCropMoonOrb();
+                case "Mesh_Crop_PhoenixBlossom": return CreateCropPhoenixBlossom();
+                case "Mesh_Crop_CrystalFruit": return CreateCropCrystalFruit();
+                case "Mesh_Hat_Straw": return CreateHatStraw();
+                case "Mesh_Hat_Leafy": return CreateHatLeafy();
+                case "Mesh_Hat_Chef": return CreateHatChef();
+                case "Mesh_Hat_CrownHelm": return CreateHatCrownHelm();
+                case "Mesh_Hat_MasterCrown": return CreateHatMasterCrown();
                 default: return CreateRockChipMesh();
             }
         }
@@ -413,6 +464,266 @@ namespace AF.Client.Visuals
             b.AddBox(new Vector3(0f, 1.32f, 0f), new Vector3(0.34f, 0.42f, 0.68f), Vector3.zero);
             b.AddCylinder(new Vector3(0f, 1.68f, 0f), 0.14f, 0.02f, 0.42f, 4, new Vector3(0f, 45f, 0f));
             return b.ToFlatShadedMesh("Mesh_Boss_SentinelWeapon");
+        }
+
+        private static Mesh CreateSprinkler()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.12f, 0f), 0.34f, 0.24f, 0.24f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.46f, 0f), 0.12f, 0.10f, 0.48f, 6, Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.70f, 0f), new Vector3(0.56f, 0.10f, 0.12f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.70f, 0f), new Vector3(0.12f, 0.10f, 0.56f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 0.84f, 0f), new Vector3(0.14f, 0.14f, 0.14f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Sprinkler");
+        }
+
+        private static Mesh CreateStonePath()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(-0.42f, 0.04f, -0.35f), new Vector3(0.75f, 0.08f, 0.72f), new Vector3(0f, 4f, 0f));
+            b.AddBox(new Vector3(0.40f, 0.045f, -0.38f), new Vector3(0.72f, 0.09f, 0.68f), new Vector3(0f, -6f, 0f));
+            b.AddBox(new Vector3(-0.36f, 0.045f, 0.40f), new Vector3(0.70f, 0.09f, 0.72f), new Vector3(0f, -3f, 0f));
+            b.AddBox(new Vector3(0.42f, 0.04f, 0.38f), new Vector3(0.76f, 0.08f, 0.70f), new Vector3(0f, 5f, 0f));
+            return b.ToFlatShadedMesh("Mesh_StonePath");
+        }
+
+        private static Mesh CreateFlowerBed()
+        {
+            var b = new MeshBuilder();
+            b.AddTaperedBox(new Vector3(0f, 0.16f, 0f), new Vector3(1.55f, 0.32f, 1.55f), 0.94f, 0.94f);
+            b.AddCylinder(new Vector3(-0.35f, 0.44f, -0.25f), 0.05f, 0.18f, 0.24f, 5, Vector3.zero);
+            b.AddCylinder(new Vector3(0.35f, 0.46f, 0.20f), 0.05f, 0.18f, 0.26f, 5, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.15f, 0.48f, 0.36f), 0.05f, 0.18f, 0.28f, 5, Vector3.zero);
+            b.AddCylinder(new Vector3(0.25f, 0.43f, -0.32f), 0.05f, 0.16f, 0.22f, 5, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_FlowerBed");
+        }
+
+        private static Mesh CreateGardenArch()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(-0.78f, 1.10f, 0f), new Vector3(0.22f, 2.20f, 0.26f), Vector3.zero);
+            b.AddBox(new Vector3(0.78f, 1.10f, 0f), new Vector3(0.22f, 2.20f, 0.26f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 2.28f, 0f), new Vector3(1.98f, 0.26f, 0.38f), 0.85f, 0.85f);
+            b.AddBox(new Vector3(0f, 2.48f, 0f), new Vector3(1.30f, 0.18f, 0.42f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_GardenArch");
+        }
+
+        private static Mesh CreateFountain()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.22f, 0f), 0.92f, 0.86f, 0.44f, 8, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.72f, 0f), 0.24f, 0.20f, 0.68f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 1.12f, 0f), 0.48f, 0.56f, 0.18f, 8, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 1.42f, 0f), new Vector3(0.18f, 0.24f, 0.18f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Fountain");
+        }
+
+        private static Mesh CreateBedCottage()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(0f, 0.18f, 0f), new Vector3(1.55f, 0.36f, 1.75f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.46f, -0.05f), new Vector3(1.18f, 0.24f, 1.45f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.66f, 0.54f), new Vector3(0.95f, 0.22f, 0.36f), Vector3.zero);
+            b.AddBox(new Vector3(-0.68f, 0.88f, -0.74f), new Vector3(0.14f, 1.75f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(0.68f, 0.88f, -0.74f), new Vector3(0.14f, 1.75f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(-0.68f, 0.88f, 0.74f), new Vector3(0.14f, 1.75f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(0.68f, 0.88f, 0.74f), new Vector3(0.14f, 1.75f, 0.14f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 1.92f, 0f), new Vector3(1.75f, 0.42f, 1.88f), 0.45f, 0.60f);
+            return b.ToFlatShadedMesh("Mesh_BedCottage");
+        }
+
+        private static Mesh CreateGloryMonument()
+        {
+            var b = new MeshBuilder();
+            b.AddTaperedBox(new Vector3(0f, 0.18f, 0f), new Vector3(1.75f, 0.36f, 1.75f), 0.85f, 0.85f);
+            b.AddTaperedBox(new Vector3(0f, 0.52f, 0f), new Vector3(1.32f, 0.34f, 1.32f), 0.82f, 0.82f);
+            b.AddCylinder(new Vector3(0f, 1.32f, 0f), 0.42f, 0.28f, 1.28f, 6, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 2.36f, 0f), new Vector3(0.44f, 0.56f, 0.44f), new Vector3(0f, 45f, 0f));
+            return b.ToFlatShadedMesh("Mesh_GloryMonument");
+        }
+
+        private static Mesh CreateShippingBin()
+        {
+            var b = new MeshBuilder();
+            b.AddTaperedBox(new Vector3(0f, 0.36f, 0f), new Vector3(1.55f, 0.72f, 1.15f), 1.08f, 1.08f);
+            b.AddTaperedBox(new Vector3(0f, 0.80f, 0f), new Vector3(1.66f, 0.16f, 1.24f), 0.90f, 0.90f, new Vector3(-6f, 0f, 0f));
+            b.AddBox(new Vector3(0f, 0.40f, 0.58f), new Vector3(0.32f, 0.22f, 0.08f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_ShippingBin");
+        }
+
+        private static Mesh CreateFarmShopStand()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(0f, 0.45f, 0f), new Vector3(1.90f, 0.90f, 1.05f), Vector3.zero);
+            b.AddBox(new Vector3(-0.84f, 1.35f, -0.40f), new Vector3(0.14f, 1.80f, 0.14f), Vector3.zero);
+            b.AddBox(new Vector3(0.84f, 1.35f, -0.40f), new Vector3(0.14f, 1.80f, 0.14f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 2.25f, 0.10f), new Vector3(2.20f, 0.36f, 1.35f), 0.78f, 0.72f, new Vector3(12f, 0f, 0f));
+            return b.ToFlatShadedMesh("Mesh_FarmShopStand");
+        }
+
+        private static Mesh CreateOrderBoard()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(-0.58f, 0.92f, 0f), new Vector3(0.16f, 1.84f, 0.16f), Vector3.zero);
+            b.AddBox(new Vector3(0.58f, 0.92f, 0f), new Vector3(0.16f, 1.84f, 0.16f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 1.25f, 0f), new Vector3(1.36f, 0.92f, 0.12f), Vector3.zero);
+            b.AddBox(new Vector3(-0.34f, 1.32f, 0.08f), new Vector3(0.28f, 0.36f, 0.03f), new Vector3(0f, 0f, 4f));
+            b.AddBox(new Vector3(0.04f, 1.24f, 0.08f), new Vector3(0.28f, 0.36f, 0.03f), new Vector3(0f, 0f, -3f));
+            b.AddBox(new Vector3(0.38f, 1.30f, 0.08f), new Vector3(0.26f, 0.34f, 0.03f), Vector3.zero);
+            b.AddTaperedBox(new Vector3(0f, 1.85f, 0f), new Vector3(1.60f, 0.24f, 0.45f), 0.65f, 0.65f);
+            return b.ToFlatShadedMesh("Mesh_OrderBoard");
+        }
+
+        private static Mesh CreateCropStrawberry()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(new Vector3(0f, 0.18f, 0f), new Vector3(0.42f, 0.20f, 0.42f), Vector3.zero);
+            b.AddOctahedron(new Vector3(-0.20f, 0.28f, 0.16f), new Vector3(0.14f, 0.16f, 0.14f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0.22f, 0.26f, -0.14f), new Vector3(0.14f, 0.16f, 0.14f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0.08f, 0.32f, 0.20f), new Vector3(0.15f, 0.18f, 0.15f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_Strawberry");
+        }
+
+        private static Mesh CreateCropCarrot()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.16f, 0f), 0.06f, 0.22f, 0.26f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.10f, 0.42f, 0.05f), 0.05f, 0.16f, 0.36f, 5, new Vector3(14f, 0f, 12f));
+            b.AddCylinder(new Vector3(0.10f, 0.44f, -0.05f), 0.05f, 0.16f, 0.38f, 5, new Vector3(-12f, 0f, -14f));
+            b.AddCylinder(new Vector3(0f, 0.48f, 0f), 0.05f, 0.14f, 0.42f, 5, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_Carrot");
+        }
+
+        private static Mesh CreateCropPumpkin()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(new Vector3(0f, 0.28f, 0f), new Vector3(0.46f, 0.32f, 0.46f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 0.28f, 0f), new Vector3(0.46f, 0.32f, 0.46f), new Vector3(0f, 45f, 0f));
+            b.AddCylinder(new Vector3(0f, 0.62f, 0f), 0.08f, 0.04f, 0.22f, 5, new Vector3(10f, 0f, 8f));
+            return b.ToFlatShadedMesh("Mesh_Crop_Pumpkin");
+        }
+
+        private static Mesh CreateCropSunflower()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.45f, 0f), 0.07f, 0.05f, 0.90f, 5, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.92f, 0.08f), 0.38f, 0.34f, 0.10f, 8, new Vector3(72f, 0f, 0f));
+            b.AddOctahedron(new Vector3(0f, 0.94f, 0.14f), new Vector3(0.18f, 0.18f, 0.10f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_Sunflower");
+        }
+
+        private static Mesh CreateHatStraw()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.04f, 0f), 0.40f, 0.36f, 0.05f, 8, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.16f, 0f), 0.22f, 0.17f, 0.22f, 8, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hat_Straw");
+        }
+
+        private static Mesh CreateHatLeafy()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.08f, 0f), 0.24f, 0.14f, 0.18f, 7, Vector3.zero);
+            b.AddOctahedron(new Vector3(0.18f, 0.18f, 0.08f), new Vector3(0.12f, 0.05f, 0.08f), new Vector3(15f, 20f, -20f));
+            b.AddOctahedron(new Vector3(-0.18f, 0.17f, -0.06f), new Vector3(0.11f, 0.05f, 0.07f), new Vector3(-12f, -15f, 18f));
+            return b.ToFlatShadedMesh("Mesh_Hat_Leafy");
+        }
+
+        private static Mesh CreateHatChef()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.08f, 0f), 0.20f, 0.20f, 0.16f, 8, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 0.28f, 0f), new Vector3(0.26f, 0.18f, 0.26f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hat_Chef");
+        }
+
+        private static Mesh CreateHatCrownHelm()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.06f, 0f), 0.22f, 0.24f, 0.12f, 6, Vector3.zero);
+            b.AddCylinder(new Vector3(-0.14f, 0.20f, 0f), 0.06f, 0.01f, 0.20f, 4, Vector3.zero);
+            b.AddCylinder(new Vector3(0.14f, 0.20f, 0f), 0.06f, 0.01f, 0.20f, 4, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.22f, 0.14f), 0.07f, 0.01f, 0.24f, 4, Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hat_CrownHelm");
+        }
+
+        private static Mesh CreateHatMasterCrown()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.08f, 0f), 0.24f, 0.27f, 0.16f, 8, Vector3.zero);
+            for (int i = 0; i < 4; i++)
+            {
+                float ang = i * 90f * Mathf.Deg2Rad;
+                b.AddCylinder(new Vector3(Mathf.Cos(ang) * 0.20f, 0.24f, Mathf.Sin(ang) * 0.20f), 0.06f, 0.01f, 0.24f, 4, Vector3.zero);
+            }
+            b.AddOctahedron(new Vector3(0f, 0.26f, 0f), new Vector3(0.10f, 0.14f, 0.10f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Hat_MasterCrown");
+        }
+
+        private static Mesh CreateCropBlueberry()
+        {
+            var b = new MeshBuilder();
+            b.AddOctahedron(new Vector3(0f, 0.28f, 0f), new Vector3(0.45f, 0.30f, 0.45f), Vector3.zero);
+            b.AddOctahedron(new Vector3(-0.22f, 0.42f, 0.14f), new Vector3(0.12f, 0.12f, 0.12f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0.20f, 0.44f, -0.14f), new Vector3(0.12f, 0.12f, 0.12f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0.04f, 0.50f, 0.20f), new Vector3(0.11f, 0.11f, 0.11f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_Blueberry");
+        }
+
+        private static Mesh CreateCropJadeGrape()
+        {
+            var b = new MeshBuilder();
+            b.AddBox(new Vector3(-0.36f, 0.45f, 0f), new Vector3(0.09f, 0.90f, 0.09f), Vector3.zero);
+            b.AddBox(new Vector3(0.36f, 0.45f, 0f), new Vector3(0.09f, 0.90f, 0.09f), Vector3.zero);
+            b.AddBox(new Vector3(0f, 0.86f, 0f), new Vector3(0.84f, 0.09f, 0.12f), Vector3.zero);
+            b.AddOctahedron(new Vector3(-0.14f, 0.62f, 0.10f), new Vector3(0.14f, 0.24f, 0.14f), Vector3.zero);
+            b.AddOctahedron(new Vector3(0.16f, 0.58f, -0.08f), new Vector3(0.14f, 0.24f, 0.14f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_JadeGrape");
+        }
+
+        private static Mesh CreateCropCrystalLotus()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.08f, 0f), 0.48f, 0.50f, 0.08f, 7, Vector3.zero);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 72f * Mathf.Deg2Rad;
+                b.AddCylinder(new Vector3(Mathf.Cos(a) * 0.22f, 0.28f, Mathf.Sin(a) * 0.22f), 0.16f, 0.03f, 0.42f, 4, new Vector3(Mathf.Sin(a) * 26f, 0f, -Mathf.Cos(a) * 26f));
+            }
+            b.AddOctahedron(new Vector3(0f, 0.42f, 0f), new Vector3(0.16f, 0.24f, 0.16f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_CrystalLotus");
+        }
+
+        private static Mesh CreateCropMoonOrb()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.30f, 0f), 0.12f, 0.07f, 0.58f, 6, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 0.78f, 0f), new Vector3(0.32f, 0.34f, 0.32f), new Vector3(0f, 25f, 0f));
+            b.AddBox(new Vector3(0f, 0.78f, 0f), new Vector3(0.86f, 0.05f, 0.86f), new Vector3(18f, 35f, -15f));
+            return b.ToFlatShadedMesh("Mesh_Crop_MoonOrb");
+        }
+
+        private static Mesh CreateCropPhoenixBlossom()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.32f, 0f), 0.14f, 0.08f, 0.64f, 6, Vector3.zero);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = (i * 90f + 45f) * Mathf.Deg2Rad;
+                b.AddCylinder(new Vector3(Mathf.Cos(a) * 0.24f, 0.72f, Mathf.Sin(a) * 0.24f), 0.18f, 0.02f, 0.56f, 4, new Vector3(Mathf.Sin(a) * 35f, 0f, -Mathf.Cos(a) * 35f));
+            }
+            b.AddOctahedron(new Vector3(0f, 0.82f, 0f), new Vector3(0.20f, 0.30f, 0.20f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_Crop_PhoenixBlossom");
+        }
+
+        private static Mesh CreateCropCrystalFruit()
+        {
+            var b = new MeshBuilder();
+            b.AddCylinder(new Vector3(0f, 0.42f, 0f), 0.18f, 0.12f, 0.84f, 6, Vector3.zero);
+            b.AddOctahedron(new Vector3(-0.24f, 0.78f, 0.16f), new Vector3(0.22f, 0.32f, 0.22f), new Vector3(15f, 0f, 20f));
+            b.AddOctahedron(new Vector3(0.24f, 0.84f, -0.14f), new Vector3(0.22f, 0.34f, 0.22f), new Vector3(-12f, 30f, -18f));
+            b.AddOctahedron(new Vector3(0f, 0.96f, 0.04f), new Vector3(0.26f, 0.38f, 0.26f), new Vector3(0f, 45f, 0f));
+            return b.ToFlatShadedMesh("Mesh_Crop_CrystalFruit");
         }
 
         private sealed class MeshBuilder

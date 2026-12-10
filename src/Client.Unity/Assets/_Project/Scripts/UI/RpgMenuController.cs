@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using AF.Client.Combat;
 using AF.Client.Core;
+using AF.Client.Homestead;
 using AF.Client.Network;
 using AF.Shared.Catalog;
 using AF.Shared.Dtos;
@@ -149,6 +150,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _sfxVolLabel;
         private Slider _sfxVolSlider;
         private TextMeshProUGUI _sfxVolPct;
+        private TextMeshProUGUI _musicToggleLabel;
+        private Image _musicToggleBg;
+        private TextMeshProUGUI _musicToggleBtnLabel;
         private TextMeshProUGUI _devAdminTitle;
         private TextMeshProUGUI _devAdminHint;
         private TextMeshProUGUI _devKitWeaponsLabel;
@@ -156,6 +160,12 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devKitSl1Label;
         private TextMeshProUGUI _devRefillVitalsLabel;
         private TextMeshProUGUI _devResetBossLabel;
+        private TextMeshProUGUI _devFarmRichLabel;
+        private TextMeshProUGUI _devFarmRipenLabel;
+        private TextMeshProUGUI _devFarmMilestonesLabel;
+        private TextMeshProUGUI _devFarmMutationsLabel;
+        private TextMeshProUGUI _devFarmPouchLabel;
+        private TextMeshProUGUI _devToggleWeatherLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -269,6 +279,7 @@ namespace AF.Client.UI
             if (_modalRoot != null)
             {
                 _modalRoot.SetActive(open);
+                if (open) _modalRoot.transform.SetAsLastSibling();
             }
             if (open)
             {
@@ -337,11 +348,20 @@ namespace AF.Client.UI
             var existing = transform.Find("RpgMenuModal")?.gameObject;
             if (existing != null)
             {
-                if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null)
+                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll") != null;
+                if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
                     return;
                 }
-                DestroyImmediate(existing);
+                if (Application.isPlaying)
+                {
+                    existing.name = "RpgMenuModal_Obsolete";
+                    Destroy(existing);
+                }
+                else
+                {
+                    DestroyImmediate(existing);
+                }
             }
 
             BuildLayout();
@@ -722,14 +742,17 @@ namespace AF.Client.UI
         private void BuildTabSettings(RectTransform body)
         {
             var root = CreateTabRoot(body, RpgTab.Settings).GetComponent<RectTransform>();
+            var (scroll, content) = AFUiTheme.CreateScrollView(root, "SettingsScroll");
+            scroll.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
 
-            var langCard = AFUiTheme.CreatePanel(root, "LanguageCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
+            var langCard = AFUiTheme.CreatePanel(content, "LanguageCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
             var langVlg = langCard.gameObject.AddComponent<VerticalLayoutGroup>();
             langVlg.padding = new RectOffset(14, 14, 12, 12);
             langVlg.spacing = 10f;
             langVlg.childControlWidth = true;
             langVlg.childControlHeight = true;
             langVlg.childForceExpandWidth = true;
+            langVlg.childForceExpandHeight = false;
 
             _settingsLangTitle = AFUiTheme.CreateText(langCard, "LangTitle", "Ngôn ngữ / Language", 17f, true, AFUiTheme.TextGold);
             _settingsLangTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
@@ -747,13 +770,14 @@ namespace AF.Client.UI
                 AudioSettingsManager.PlayClick();
             }, height: 40f, fontSize: 16f);
 
-            var audioCard = AFUiTheme.CreatePanel(root, "AudioCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
+            var audioCard = AFUiTheme.CreatePanel(content, "AudioCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
             var audioVlg = audioCard.gameObject.AddComponent<VerticalLayoutGroup>();
             audioVlg.padding = new RectOffset(14, 14, 12, 12);
             audioVlg.spacing = 10f;
             audioVlg.childControlWidth = true;
             audioVlg.childControlHeight = true;
             audioVlg.childForceExpandWidth = true;
+            audioVlg.childForceExpandHeight = false;
 
             var masterRow = CreateHorizontalRow(audioCard, "MasterRow", 32f);
             _masterVolLabel = AFUiTheme.CreateText(masterRow, "MasterLabel", "Master Volume", 15f, true, AFUiTheme.TextPrimary);
@@ -779,19 +803,31 @@ namespace AF.Client.UI
             _sfxVolPct = AFUiTheme.CreateText(sfxRow, "SfxPct", $"{Mathf.RoundToInt(AudioSettingsManager.SfxVolume * 100f)}%", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
             _sfxVolPct.gameObject.AddComponent<LayoutElement>().minWidth = 60f;
 
-            var devCard = AFUiTheme.CreatePanel(root, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
+            var musicRow = CreateHorizontalRow(audioCard, "MusicRow", 36f);
+            _musicToggleLabel = AFUiTheme.CreateText(musicRow, "MusicLabel", "Cozy Farm BGM", 15f, true, AFUiTheme.TextPrimary);
+            _musicToggleLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            (_, _musicToggleBtnLabel, _musicToggleBg) = AFUiTheme.CreateButton(musicRow, "MusicToggleBtn", "ON", AFUiTheme.ButtonSuccess, () =>
+            {
+                AudioSettingsManager.MusicEnabled = !AudioSettingsManager.MusicEnabled;
+                AudioSettingsManager.PlayClick();
+                RefreshMusicToggleVisual();
+            }, width: 160f, height: 34f, fontSize: 14f);
+            RefreshMusicToggleVisual();
+
+            var devCard = AFUiTheme.CreatePanel(content, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
             devVlg.spacing = 8f;
             devVlg.childControlWidth = true;
             devVlg.childControlHeight = true;
             devVlg.childForceExpandWidth = true;
+            devVlg.childForceExpandHeight = false;
 
             _devAdminTitle = AFUiTheme.CreateText(devCard, "DevAdminTitle", "Admin / Dev Test Kit [F9]", 16f, true, AFUiTheme.TextGold);
             _devAdminTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
 
             _devAdminHint = AFUiTheme.CreateText(devCard, "DevAdminHint", string.Empty, 13f, false, AFUiTheme.TextSecondary);
-            _devAdminHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            _devAdminHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
 
             var devRow = CreateHorizontalRow(devCard, "DevKitRow1", 38f);
             (_, _devKitWeaponsLabel, _) = AFUiTheme.CreateButton(devRow, "DevKitWeaponsBtn", "All Weapons", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.AllWeapons), height: 36f);
@@ -803,6 +839,20 @@ namespace AF.Client.UI
 
             var devRow3 = CreateHorizontalRow(devCard, "DevKitRow3", 38f);
             (_, _devResetBossLabel, _) = AFUiTheme.CreateButton(devRow3, "DevResetBossBtn", "Reset Boss / Nightmare", AFUiTheme.ButtonActive, ToggleArenaBossEncounter, height: 36f);
+
+            var devRow4 = CreateHorizontalRow(devCard, "DevKitRow4", 38f);
+            (_, _devFarmRichLabel, _) = AFUiTheme.CreateButton(devRow4, "DevFarmRichBtn", "Farm Rich", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.FarmStarterRich), height: 36f);
+            (_, _devFarmRipenLabel, _) = AFUiTheme.CreateButton(devRow4, "DevFarmRipenBtn", "Ripen Crops", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmRipenAllCrops), height: 36f);
+
+            var devRow5 = CreateHorizontalRow(devCard, "DevKitRow5", 38f);
+            (_, _devFarmMilestonesLabel, _) = AFUiTheme.CreateButton(devRow5, "DevFarmMilestonesBtn", "Unlock Farm Milestones", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmUnlockMilestones), height: 36f);
+
+            var devRow6 = CreateHorizontalRow(devCard, "DevKitRow6", 38f);
+            (_, _devFarmMutationsLabel, _) = AFUiTheme.CreateButton(devRow6, "DevFarmMutationsBtn", "Force Farm Mutations", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.FarmForceMutations), height: 36f);
+            (_, _devFarmPouchLabel, _) = AFUiTheme.CreateButton(devRow6, "DevFarmPouchBtn", "Grant Mystery Pouches", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.FarmGrantMysteryPouch), height: 36f);
+
+            var devRow7 = CreateHorizontalRow(devCard, "DevKitRow7", 38f);
+            (_, _devToggleWeatherLabel, _) = AFUiTheme.CreateButton(devRow7, "DevToggleWeatherBtn", "Toggle Farm Weather", AFUiTheme.ButtonDefault, () => _ = ToggleWeatherFromDevAsync(), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -939,6 +989,8 @@ namespace AF.Client.UI
             if (_langEnBg != null) _langEnBg.color = LocalizationManager.CurrentLanguage == GameLanguage.English ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
             if (_masterVolLabel != null) _masterVolLabel.text = LocalizationManager.Get("ui.master_volume");
             if (_sfxVolLabel != null) _sfxVolLabel.text = LocalizationManager.Get("ui.sfx_volume");
+            if (_musicToggleLabel != null) _musicToggleLabel.text = LocalizationManager.Get("ui.chill_music_toggle");
+            RefreshMusicToggleVisual();
             if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
             if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
             if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");
@@ -946,6 +998,12 @@ namespace AF.Client.UI
             if (_devKitSl1Label != null) _devKitSl1Label.text = LocalizationManager.Get("ui.dev_kit_sl1");
             if (_devRefillVitalsLabel != null) _devRefillVitalsLabel.text = LocalizationManager.Get("ui.dev_refill_vitals");
             if (_devResetBossLabel != null) _devResetBossLabel.text = LocalizationManager.Get("ui.dev_reset_boss");
+            if (_devFarmRichLabel != null) _devFarmRichLabel.text = LocalizationManager.Get("ui.dev_kit_farm_rich");
+            if (_devFarmRipenLabel != null) _devFarmRipenLabel.text = LocalizationManager.Get("ui.dev_kit_farm_ripen");
+            if (_devFarmMilestonesLabel != null) _devFarmMilestonesLabel.text = LocalizationManager.Get("ui.dev_kit_farm_milestones");
+            if (_devFarmMutationsLabel != null) _devFarmMutationsLabel.text = LocalizationManager.Get("ui.dev_kit_farm_mutations");
+            if (_devFarmPouchLabel != null) _devFarmPouchLabel.text = LocalizationManager.Get("ui.dev_kit_farm_pouch");
+            if (_devToggleWeatherLabel != null) _devToggleWeatherLabel.text = LocalizationManager.Get("ui.dev_toggle_weather");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1727,15 +1785,72 @@ namespace AF.Client.UI
             }
         }
 
+        private void RefreshMusicToggleVisual()
+        {
+            bool enabled = AudioSettingsManager.MusicEnabled;
+            if (_musicToggleBtnLabel != null)
+            {
+                bool vi = LocalizationManager.CurrentLanguage == GameLanguage.Vietnamese;
+                _musicToggleBtnLabel.text = vi ? (enabled ? "Đang Bật ✓" : "Đang Tắt") : (enabled ? "ON ✓" : "OFF");
+            }
+            if (_musicToggleBg != null)
+            {
+                _musicToggleBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
+            }
+        }
+
+        private async Task ToggleWeatherFromDevAsync()
+        {
+            if (HomesteadWeatherController.Instance != null)
+            {
+                await HomesteadWeatherController.Instance.ToggleWeatherAsync();
+            }
+            else
+            {
+                var session = GameSessionState.Instance;
+                var current = session.MyHomestead != null ? session.MyHomestead.Weather : HomesteadWeather.Sunny;
+                var next = current == HomesteadWeather.Sunny ? HomesteadWeather.Rainy : HomesteadWeather.Sunny;
+                if (session.IsAuthenticated)
+                {
+                    var res = await CreateClient().SetWeatherAsync(next);
+                    if (res.Success && res.Data != null) session.SetMyHomestead(res.Data);
+                }
+                else
+                {
+                    session.SetWeatherOffline(next);
+                }
+                string weatherName = LocalizationManager.Get(next == HomesteadWeather.Rainy ? "weather.Rainy" : "weather.Sunny");
+                string msg = LocalizationManager.Format("status.WEATHER_CHANGED", weatherName);
+                session.SetStatus(msg);
+                session.PushToast(msg);
+            }
+            RefreshActiveTab();
+        }
+
         private async Task GrantDevKitAsync(DevTestKitType kit)
         {
             bool applied = false;
+            bool isFarmKit = kit == DevTestKitType.FarmStarterRich
+                || kit == DevTestKitType.FarmRipenAllCrops
+                || kit == DevTestKitType.FarmUnlockMilestones
+                || kit == DevTestKitType.FarmForceMutations
+                || kit == DevTestKitType.FarmGrantMysteryPouch;
+
             if (GameSessionState.Instance.IsAuthenticated)
             {
-                var res = await CreateClient().GrantDevTestKitAsync(kit);
+                var client = CreateClient();
+                var res = await client.GrantDevTestKitAsync(kit);
                 if (res.Success && res.Data != null)
                 {
                     GameSessionState.Instance.SetProfile(res.Data);
+                    if (isFarmKit)
+                    {
+                        var hsRes = await client.GetMyHomesteadAsync();
+                        if (hsRes.Success && hsRes.Data != null)
+                        {
+                            GameSessionState.Instance.SetMyHomestead(hsRes.Data);
+                        }
+                    }
                     applied = true;
                 }
                 else
@@ -1751,10 +1866,19 @@ namespace AF.Client.UI
 
             if (!applied) return;
 
-            RefillLocalPlayerCombat();
-            string statusKey = kit == DevTestKitType.AllWeapons
-                ? "status.DEV_KIT_WEAPONS"
-                : (kit == DevTestKitType.EndgameMasterwork ? "status.DEV_KIT_MASTERWORK" : "status.DEV_KIT_SL1");
+            if (!isFarmKit) RefillLocalPlayerCombat();
+            string statusKey = kit switch
+            {
+                DevTestKitType.AllWeapons => "status.DEV_KIT_WEAPONS",
+                DevTestKitType.EndgameMasterwork => "status.DEV_KIT_MASTERWORK",
+                DevTestKitType.ResetLevelOne => "status.DEV_KIT_SL1",
+                DevTestKitType.FarmStarterRich => "status.DEV_KIT_FARM_RICH",
+                DevTestKitType.FarmRipenAllCrops => "status.DEV_KIT_FARM_RIPEN",
+                DevTestKitType.FarmUnlockMilestones => "status.DEV_KIT_FARM_MILESTONES",
+                DevTestKitType.FarmForceMutations => "status.DEV_KIT_FARM_MUTATIONS",
+                DevTestKitType.FarmGrantMysteryPouch => "status.DEV_KIT_FARM_POUCH",
+                _ => "status.DEV_KIT_WEAPONS"
+            };
             string msg = LocalizationManager.Get(statusKey);
             GameSessionState.Instance.SetStatus(msg);
             GameSessionState.Instance.PushToast(msg);
@@ -1803,6 +1927,57 @@ namespace AF.Client.UI
 
         private async Task CookRecipeAsync(string recipeId)
         {
+            var session = GameSessionState.Instance;
+            if (!session.IsAuthenticated)
+            {
+                if (!GameCatalog.Recipes.TryGetValue(recipeId, out var recipe) || recipe.Profession != ProfessionType.CookingAlchemy) return;
+                if (session.GetProfessionLevel(ProfessionType.CookingAlchemy) < recipe.RequiredLevel)
+                {
+                    session.SetStatus(LocalizationManager.GetErrorMessage("RECIPE_LEVEL_LOCKED"));
+                    return;
+                }
+                for (int i = 0; i < recipe.Ingredients.Count; i++)
+                {
+                    var ing = recipe.Ingredients[i];
+                    int avail = session.GetInventoryQuantity(ing.ItemId);
+                    if (GameCatalog.Items.TryGetValue(ing.ItemId, out var d) && d.Category == ItemCategory.Crop && d.CropQuality == CropQuality.Normal)
+                    {
+                        avail += session.GetInventoryQuantity(ing.ItemId + "_silver") + session.GetInventoryQuantity(ing.ItemId + "_gold");
+                    }
+                    if (avail < ing.Quantity)
+                    {
+                        session.SetStatus(LocalizationManager.GetErrorMessage("INSUFFICIENT_MATERIALS"));
+                        return;
+                    }
+                }
+                for (int i = 0; i < recipe.Ingredients.Count; i++)
+                {
+                    session.TryConsumeItemOrQualityOffline(recipe.Ingredients[i].ItemId, recipe.Ingredients[i].Quantity);
+                }
+                if (GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outItem))
+                {
+                    session.AddLocalInventory(outItem.Id, recipe.OutputQuantity);
+                    session.Profile.ActiveBuff = new ActiveBuffDto
+                    {
+                        SourceItemId = outItem.Id,
+                        MaxHpBonus = outItem.BuffMaxHpBonus,
+                        MaxStaminaBonus = outItem.BuffMaxStaminaBonus,
+                        AttackDamageMultiplier = outItem.BuffAttackDamageMultiplier,
+                        StaminaRegenMultiplier = outItem.BuffStaminaRegenMultiplier,
+                        ExpiresAtUtc = DateTime.UtcNow.AddSeconds(outItem.BuffDurationSeconds)
+                    };
+                }
+                session.AddOfflineProfessionXp(ProfessionType.CookingAlchemy, recipe.XpReward);
+                session.SetMyHomestead(session.EnsureOfflineStarterHomestead());
+                session.ReevaluateOfflineMilestones(triggerEndingEvent: true);
+                AudioSettingsManager.PlayCraftSuccess();
+                string okMsg = LocalizationManager.Format("status.COOKED", LocalizationManager.GetRecipeName(recipeId));
+                session.SetStatus(okMsg);
+                session.PushToast(okMsg);
+                RefreshActiveTab();
+                return;
+            }
+
             var res = await CreateClient().CookAsync(recipeId);
             if (res.Success && res.Data != null)
             {

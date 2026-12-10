@@ -18,6 +18,12 @@ namespace AF.Shared.Catalog
         public float BuffAttackDamageMultiplier { get; set; } = 1.0f;
         public float BuffStaminaRegenMultiplier { get; set; } = 1.0f;
         public int BuffDurationSeconds { get; set; }
+        public int SellPrice { get; set; }
+        public int BuyPrice { get; set; }
+        public CropQuality CropQuality { get; set; } = CropQuality.Normal;
+        public string BaseCropItemId { get; set; } = string.Empty;
+        public int RequiredFarmRank { get; set; } = 1;
+        public bool IsLegendaryCrop { get; set; }
     }
 
     public class CropDefinition
@@ -27,6 +33,8 @@ namespace AF.Shared.Catalog
         public int GrowthSeconds { get; set; }
         public int HarvestYield { get; set; }
         public int BonusSeedChance { get; set; }
+        public int RequiredFarmRank { get; set; } = 1;
+        public bool IsLegendaryCrop { get; set; }
     }
 
     public class RecipeIngredient
@@ -52,6 +60,19 @@ namespace AF.Shared.Catalog
         public HomesteadStructureType Type { get; set; }
         public int FootprintWidth { get; set; } = 1;
         public int FootprintHeight { get; set; } = 1;
+        public int GoldCost { get; set; }
         public List<RecipeIngredient> BuildCosts { get; set; } = new List<RecipeIngredient>();
+    }
+
+    public class CosmeticSkinDefinition
+    {
+        public string Id { get; set; } = string.Empty;
+        public int BuyPrice { get; set; }
+        public bool RequiresFarmEnding { get; set; }
+        public string TorsoColorHex { get; set; } = "#3B6EA5";
+        public string LimbColorHex { get; set; } = "#5A4231";
+        public string AccentColorHex { get; set; } = "#D9A441";
+        public string HatMeshName { get; set; } = "Mesh_Hat_Straw";
+        public string HatColorHex { get; set; } = "#E5C168";
     }
 }

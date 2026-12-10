@@ -18,6 +18,7 @@ namespace AF.Shared.Localization
             RegisterProfessions();
             RegisterQualities();
             RegisterStructures();
+            RegisterSkins();
             RegisterPrompts();
             RegisterStatuses();
             RegisterErrors();
@@ -126,6 +127,27 @@ namespace AF.Shared.Localization
         public static string GetStructureName(HomesteadStructureType type, GameLanguage lang)
         {
             return Get("struct." + type.ToString(), lang);
+        }
+
+        public static string GetSkinName(string skinId, GameLanguage lang)
+        {
+            return Get("skin." + skinId, lang);
+        }
+
+        public static string GetSkinDescription(string skinId, GameLanguage lang)
+        {
+            return Get("skin." + skinId + ".desc", lang);
+        }
+
+        public static string FormatMutationLabel(CropMutationFlags flags, GameLanguage lang)
+        {
+            if (flags == CropMutationFlags.None) return string.Empty;
+            var parts = new List<string>(4);
+            if ((flags & CropMutationFlags.Giant) != 0) parts.Add(Get("mut.Giant", lang));
+            if ((flags & CropMutationFlags.Crystal) != 0) parts.Add(Get("mut.Crystal", lang));
+            if ((flags & CropMutationFlags.Golden) != 0) parts.Add(Get("mut.Golden", lang));
+            if ((flags & CropMutationFlags.Moonlit) != 0) parts.Add(Get("mut.Moonlit", lang));
+            return string.Join(" + ", parts);
         }
 
         public static string GetWeaponArchetypeName(WeaponArchetype archetype, GameLanguage lang)
@@ -308,6 +330,95 @@ namespace AF.Shared.Localization
             Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
             Add("combat.unparryable", "KHÔNG THỂ PARRY!", "UNPARRYABLE!");
             Add("combat.heal", "+{0} HP", "+{0} HP");
+
+            // Milestone 6: Chill Farm UI
+            Add("ui.farm_hub_btn", "Nông Trại [G]", "Farm Hub [G]");
+            Add("ui.farm_hub_title", "TRUNG TÂM NÔNG TRẠI & KINH TẾ", "CHILL FARM & ECONOMY HUB");
+            Add("ui.day_clock", "Ngày {0} • {1} ({2})", "Day {0} • {1} ({2})");
+            Add("ui.phase_morning", "Buổi Sáng", "Morning");
+            Add("ui.phase_afternoon", "Buổi Chiều", "Afternoon");
+            Add("ui.phase_evening", "Chiều Tà", "Evening");
+            Add("ui.phase_night", "Ban Đêm", "Night");
+            Add("ui.seed_bar_title", "Chọn nhanh [1-9] (Đang cầm: {0})", "Quick Select [1-9] (Holding: {0})");
+            Add("ui.farm_tab_bin", "Thùng Xuất Hàng", "Shipping Bin");
+            Add("ui.farm_tab_shop", "Cửa Hàng Nông Trại", "Farm Shop");
+            Add("ui.farm_tab_orders", "Đơn Hàng Làng", "Village Orders");
+            Add("ui.farm_tab_progress", "Cột Mốc & Tủ Skin", "Milestones & Skins");
+            Add("ui.sell_now", "Bán Ngay (+{0}g)", "Sell Now (+{0}g)");
+            Add("ui.ship_overnight", "Bỏ Thùng Đêm (+{0}g)", "Ship Tonight (+{0}g)");
+            Add("ui.pending_shipment_header", "Chờ thanh toán khi ngủ: {0} món • Tổng +{1} Vàng", "Pending overnight payout: {0} stacks • Total +{1} Gold");
+            Add("ui.buy_one", "Mua x1 ({0}g)", "Buy x1 ({0}g)");
+            Add("ui.buy_five", "Mua x5 ({0}g)", "Buy x5 ({0}g)");
+            Add("ui.deliver_order", "Giao Đơn (+{0}g, +{1} XP)", "Deliver (+{0}g, +{1} XP)");
+            Add("ui.order_completed", "Đã giao hôm nay ✓", "Completed Today ✓");
+            Add("ui.order_title_harvest", "Đơn Làng: Thu Hoạch Tươi", "Village Order: Fresh Harvest");
+            Add("ui.order_title_market", "Đơn Làng: Tiếp Tế Chợ Sáng", "Village Order: Market Supply");
+            Add("ui.order_title_festival", "Đơn Làng: Mâm Cỗ Lễ Hội", "Village Order: Festival Feast");
+            Add("ui.milestones_title", "4 Cột Mốc Ending \"Bậc Thầy Trang Trại\"", "4 Milestones: \"Master Homesteader\" Ending");
+            Add("ui.milestone_1", "1. Bàn Tay Vàng (Trồng Trọt Cấp 3 hoặc Tổng cấp Đời sống ≥ 8)", "1. Golden Hands (Farming Lv.3+ or Total Life Skills ≥ 8)");
+            Add("ui.milestone_2", "2. Người Bạn Của Làng (Hoàn thành {0}/5 Đơn Hàng Làng)", "2. Friend of the Village ({0}/5 Village Orders Completed)");
+            Add("ui.milestone_3", "3. Bộ Sưu Tập Mùa Vụ ({0}/7 giống cây + {1}/1 nông sản Vàng)", "3. Harvest Almanac ({0}/7 crops + {1}/1 Gold quality crop)");
+            Add("ui.milestone_4", "4. Xây \"Đài Vinh Quang Trang Trại\" trên vườn (Phím B)", "4. Build \"Farm Glory Monument\" on your homestead (Key B)");
+            Add("ui.milestone_done", "HOÀN THÀNH ✓", "DONE ✓");
+            Add("ui.milestone_pending", "CHƯA XONG", "IN PROGRESS");
+            Add("ui.view_ending", "Xem Màn Vinh Danh Ending!", "View Ending Celebration!");
+            Add("ui.skins_title", "Tủ Ngoại Hình & Mũ (Wardrobe)", "Wardrobe & Hat Skins");
+            Add("ui.unlock_skin", "Mở Khóa ({0}g)", "Unlock ({0}g)");
+            Add("ui.equip_skin", "Mặc Skin", "Equip");
+            Add("ui.skin_equipped", "Đang Mặc ✓", "Equipped ✓");
+            Add("ui.skin_ending_lock", "Cần Ending Nông Trại", "Requires Farm Ending");
+            Add("ui.ending_title", "VINH DANH: BẬC THẦY TRANG TRẠI!", "CONGRATULATIONS: MASTER HOMESTEADER!");
+            Add("ui.ending_subtitle", "Bạn đã hoàn thành nhánh Chill Farm mà không cần đụng độ Boss!\nSkin \"Chủ Trang Trại Huyền Thoại\" đã mở khóa. Bạn có thể tiếp tục cày cuốc, trang trí và săn skin vô tận!", "You reached the Chill Farm Ending completely peacefully!\n\"Master Homesteader\" skin is now unlocked. Keep farming, decorating & collecting forever!");
+            Add("ui.ending_stats", "Ngày trang trại: {0}  •  Tổng Vàng nông sản: {1}g  •  Đơn hàng: {2}  •  Nông sản Vàng: {3}", "Farm Day: {0}  •  Total Farm Gold: {1}g  •  Orders: {2}  •  Gold Crops: {3}");
+            Add("ui.ending_continue", "Tiếp Tục Chơi Vô Tận", "Continue Endless Play");
+            Add("ui.crop_quality_silver", "Bạc", "Silver");
+            Add("ui.crop_quality_gold", "Vàng", "Gold");
+            Add("ui.dev_kit_farm_rich", "Farm: +5000g & Hạt/Phân/Gỗ Đá", "Farm: +5000g & Seeds/Fert/Mats");
+            Add("ui.dev_kit_farm_ripen", "Farm: Làm Chín Tất Cả Cây", "Farm: Ripen All Crops Now");
+            Add("ui.dev_kit_farm_milestones", "Farm: Mở 3 Mốc + Đồ Xây Đài", "Farm: Unlock 3 Milestones + Monument Mats");
+            Add("ui.no_sellable_items", "Chưa có nông sản, cá, quặng hoặc món ăn để bán.", "No crops, fish, ore, or cooked dishes to sell yet.");
+            Add("ui.gold_cost_tag", "{0} Vàng", "{0} Gold");
+
+            // Chill Farm 2.0: Mutations, Almanac, Pouch, Ranks, Soil, Tools, Weather, Chill BGM
+            Add("ui.farm_tab_almanac", "Sổ Đột Biến & Túi Mù", "Almanac & Pouches");
+            Add("mut.Giant", "Khổng Lồ", "Giant");
+            Add("mut.Crystal", "Pha Lê", "Crystal");
+            Add("mut.Golden", "Hoàng Kim", "Golden");
+            Add("mut.Moonlit", "Ánh Trăng", "Moonlit");
+            Add("soil.Normal", "Đất Thường", "Normal Soil");
+            Add("soil.Fertile", "Đất Phù Sa (+1 SP, +12% ĐB)", "Fertile Soil (+1 Yield, +12% Mut)");
+            Add("soil.CrystalGold", "Đất Tinh Thể (+2 SP, +28% ĐB)", "Crystal Gold Soil (+2 Yield, +28% Mut)");
+            Add("tool.BasicSingle", "Nông Cụ Cấp 1 (1 Ô)", "Tool Lv.1 (1 Plot)");
+            Add("tool.WideRow3", "Nông Cụ Cấp 2 (Quét 3 Ô)", "Tool Lv.2 (3 Plots)");
+            Add("tool.MasterArea3x3", "Nông Cụ Cấp 3 (Quét 3x3)", "Tool Lv.3 (3x3 Area)");
+            Add("weather.Sunny", "☀ Nắng Đẹp", "☀ Sunny");
+            Add("weather.Rainy", "🌧 Mưa Tự Tưới (+Pha Lê)", "🌧 Rainy (+Crystal Mut)");
+            Add("rank.1", "Hạng 1 • Tập Sự", "Rank 1 • Apprentice");
+            Add("rank.2", "Hạng 2 • Thợ Vườn", "Rank 2 • Gardener");
+            Add("rank.3", "Hạng 3 • Điền Chủ", "Rank 3 • Landowner");
+            Add("rank.4", "Hạng 4 • Nghệ Nhân", "Rank 4 • Artisan");
+            Add("rank.5", "Hạng 5 • Đại Bậc Thầy", "Rank 5 • Grandmaster");
+            Add("ui.farm_rank_header", "Hạng Nông Trại hiện tại: {0}  •  Nông cụ: {1}", "Current Farm Rank: {0}  •  Tool: {1}");
+            Add("ui.rank_up_title", "Thăng Hạng Tiếp Theo: {0}", "Next Promotion: {0}");
+            Add("ui.rank_up_req", "Cần Trồng trọt Lv.{0} ({1}) • Thu {2}/{3} vụ • Tìm {4}/{5} đột biến • {6}/{7} đơn • {8}/{9}g", "Needs Farming Lv.{0} ({1}) • Harvest {2}/{3} • Mutations {4}/{5} • Orders {6}/{7} • {8}/{9}g");
+            Add("ui.rank_up_btn", "Thăng Hạng Ngay!", "Promote Rank Now!");
+            Add("ui.rank_maxed", "Đã đạt Hạng Tối Đa (Đại Bậc Thầy) ✓", "Maximum Farm Rank Reached ✓");
+            Add("ui.rank_locked_seed", "Cần Hạng {0}", "Needs Rank {0}");
+            Add("ui.tool_upgrades_title", "Nâng Cấp Nông Cụ Đồng Loạt", "AoE Farm Tool Upgrades");
+            Add("ui.upgrade_tool_btn", "Nâng ({0}g + NL)", "Upgrade ({0}g + Mats)");
+            Add("ui.tool_owned", "Đã Nâng ✓", "Unlocked ✓");
+            Add("ui.almanac_title", "Sổ Sưu Tập Đột Biến (Đủ 4/4 loại của 1 cây → Thưởng 1 Túi Mù Huyền Thoại!)", "Mutation Almanac (Collect 4/4 mutations per crop → Claim Legendary Mystery Pouch!)");
+            Add("ui.pouch_section_title", "Túi Mù Hạt Giống Huyền Thoại đang có: x{0}", "Legendary Mystery Seed Pouches: x{0}");
+            Add("ui.open_pouch_btn", "Mở 1 Túi Mù Ngay! (Gacha)", "Open 1 Mystery Pouch!");
+            Add("ui.claim_pouch_btn", "Nhận Túi Mù ✓", "Claim Pouch ✓");
+            Add("ui.pouch_claimed", "Đã Nhận ✓", "Claimed ✓");
+            Add("ui.mutated_crops_header", "Nông Sản Đột Biến Giá Cao (Bán Trực Tiếp)", "Prized Mutated Harvests (Direct Sell)");
+            Add("ui.sell_mutated_btn", "Bán (+{0}g)", "Sell (+{0}g)");
+            Add("ui.seed_page_btn", "Đổi Trang [{0}/{1}]", "Page [{0}/{1}]");
+            Add("ui.chill_music_toggle", "Nhạc nền Chill Nông Trại", "Cozy Farm Background Music");
+            Add("ui.dev_kit_farm_mutations", "Farm 2.0: Ép Đột Biến Full + Chín Cây", "Farm 2.0: Force Full Mutations & Ripen");
+            Add("ui.dev_kit_farm_pouch", "Farm 2.0: +3 Túi Mù + Hạng 5 + Tool 3x3", "Farm 2.0: +3 Pouches + Rank 5 + 3x3 Tool");
+            Add("ui.dev_toggle_weather", "Farm 2.0: Đổi Thời Tiết (Nắng ↔ Mưa)", "Farm 2.0: Toggle Weather (Sunny ↔ Rainy)");
         }
 
         private static void RegisterItems()
@@ -315,10 +426,34 @@ namespace AF.Shared.Localization
             Add("item.seed_wheat", "Hạt Lúa Mì", "Wheat Seed");
             Add("item.seed_herb", "Hạt Thảo Dược", "Herb Seed");
             Add("item.seed_fiber", "Hạt Sợi Bền", "Fiber Seed");
+            Add("item.seed_carrot", "Hạt Cà Rốt Bạc", "Carrot Seed");
+            Add("item.seed_strawberry", "Hạt Dâu Tây Ngọt", "Strawberry Seed");
+            Add("item.seed_pumpkin", "Hạt Bí Ngô Khổng Lồ", "Pumpkin Seed");
+            Add("item.seed_blueberry", "Hạt Việt Quất Sương", "Frost Blueberry Seed");
+            Add("item.seed_sunflower", "Hạt Hoa Hướng Dương", "Sunflower Seed");
+            Add("item.seed_jade_grape", "Hạt Nho Ngọc Bích", "Jade Grape Seed");
+            Add("item.seed_crystal_lotus", "Hạt Sen Pha Lê", "Crystal Lotus Seed");
+            Add("item.seed_moon_orb", "[Huyền Thoại] Hạt Tinh Cầu Trăng", "[Legendary] Moon Orb Seed");
+            Add("item.seed_phoenix_blossom", "[Huyền Thoại] Hạt Hoa Phượng Hoàng", "[Legendary] Phoenix Blossom Seed");
+            Add("item.seed_crystal_fruit", "[Huyền Thoại] Hạt Quả Pha Lê Cổ", "[Legendary] Ancient Crystal Fruit Seed");
+            Add("item.item_mystery_seed_pouch", "Túi Mù Hạt Giống Huyền Thoại", "Legendary Mystery Seed Pouch");
 
-            Add("item.crop_wheat", "Lúa Mì Vàng", "Golden Wheat");
-            Add("item.crop_herb", "Thảo Dược Trăng", "Moon Herb");
-            Add("item.crop_fiber", "Sợi Bền Chắc", "Tough Fiber");
+            AddCropLocalization("crop_wheat", "Lúa Mì Vàng", "Golden Wheat");
+            AddCropLocalization("crop_herb", "Thảo Dược Trăng", "Moon Herb");
+            AddCropLocalization("crop_fiber", "Sợi Bền Chắc", "Tough Fiber");
+            AddCropLocalization("crop_carrot", "Cà Rốt Bạc", "Silver Carrot");
+            AddCropLocalization("crop_strawberry", "Dâu Tây Ngọt", "Sweet Strawberry");
+            AddCropLocalization("crop_pumpkin", "Bí Ngô Khổng Lồ", "Giant Pumpkin");
+            AddCropLocalization("crop_blueberry", "Việt Quất Sương", "Frost Blueberry");
+            AddCropLocalization("crop_sunflower", "Hoa Hướng Dương Hoàng Kim", "Golden Sunflower");
+            AddCropLocalization("crop_jade_grape", "Nho Ngọc Bích", "Jade Grape");
+            AddCropLocalization("crop_crystal_lotus", "Hoa Sen Pha Lê", "Crystal Lotus");
+            AddCropLocalization("crop_moon_orb", "Tinh Cầu Mặt Trăng", "Moon Orb");
+            AddCropLocalization("crop_phoenix_blossom", "Hoa Phượng Hoàng Lửa", "Phoenix Blossom");
+            AddCropLocalization("crop_crystal_fruit", "Quả Pha Lê Cổ Đại", "Ancient Crystal Fruit");
+
+            Add("item.fert_speed", "Phân Bón Tăng Tốc", "Speed-Gro Fertilizer");
+            Add("item.fert_quality", "Phân Bón Phẩm Chất", "Quality Fertilizer");
 
             Add("item.fish_river", "Cá Hồi Sông", "River Trout");
             Add("item.fish_abyssal", "Lươn Vực Thẳm", "Abyssal Eel");
@@ -338,6 +473,8 @@ namespace AF.Shared.Localization
             Add("item.food_hearty_stew", "Súp Thịnh Soạn", "Hearty Stew");
             Add("item.food_iron_tonic", "Thuốc Tăng Lực Sắt", "Iron Tonic");
             Add("item.food_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
+            Add("item.food_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
+            Add("item.food_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
 
             Add("item.equip_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("item.equip_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
@@ -353,6 +490,8 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_hearty_stew", "Súp Thịnh Soạn", "Hearty Stew");
             Add("recipe.recipe_iron_tonic", "Thuốc Tăng Lực Sắt", "Iron Tonic");
             Add("recipe.recipe_golden_feast", "Đại Tiệc Hoàng Kim", "Golden Feast");
+            Add("recipe.recipe_berry_jam", "Mứt Dâu Ngọt", "Sweet Berry Jam");
+            Add("recipe.recipe_pumpkin_pie", "Bánh Bí Ngô Thơm", "Spiced Pumpkin Pie");
             Add("recipe.recipe_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("recipe.recipe_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
             Add("recipe.recipe_sentinel_greatsword", "Đại Kiếm Vệ Binh", "Sentinel Greatsword");
@@ -388,6 +527,34 @@ namespace AF.Shared.Localization
             Add("struct.Chest", "Rương đồ", "Chest");
             Add("struct.Lantern", "Đèn lồng", "Lantern");
             Add("struct.Fence", "Hàng rào", "Fence");
+            Add("struct.Sprinkler", "Vòi tưới 3x3", "3x3 Sprinkler");
+            Add("struct.StonePath", "Đường đá lát", "Stone Path");
+            Add("struct.FlowerBed", "Bồn hoa cảnh", "Flower Bed");
+            Add("struct.GardenArch", "Cổng vòm vườn", "Garden Arch");
+            Add("struct.Fountain", "Đài phun nước", "Fountain");
+            Add("struct.BedCottage", "Chòi giường ngủ", "Farm Cottage Bed");
+            Add("struct.GloryMonument", "Đài Vinh Quang", "Glory Monument");
+        }
+
+        private static void RegisterSkins()
+        {
+            Add("skin.skin_classic_farmer", "Nông Dân Cổ Điển", "Classic Farmer");
+            Add("skin.skin_classic_farmer.desc", "Mũ rơm & áo xanh đồng quê quen thuộc.", "Straw hat & cozy countryside tunic.");
+            Add("skin.skin_spring_gardener", "Người Làm Vườn Mùa Xuân", "Spring Gardener");
+            Add("skin.skin_spring_gardener.desc", "Bộ áo xanh lá & mũ hoa cỏ tươi mát.", "Emerald tunic & leafy blossom cap.");
+            Add("skin.skin_royal_chef", "Bếp Trưởng Hoàng Gia", "Royal Chef");
+            Add("skin.skin_royal_chef.desc", "Áo trắng bếp trưởng & mũ đầu bếp cao sang.", "Crisp chef jacket & tall culinary toque.");
+            Add("skin.skin_golden_knight", "Kỵ Sĩ Ánh Kim", "Golden Knight");
+            Add("skin.skin_golden_knight.desc", "Giáp vàng rực rỡ & mũ vương miện thép.", "Burnished gold tunic & crowned helm.");
+            Add("skin.skin_master_homesteader", "Chủ Trang Trại Huyền Thoại", "Master Homesteader");
+            Add("skin.skin_master_homesteader.desc", "Trang phục tím hoàng gia & Vương miện Bậc Thầy Nông Trại.", "Royal plum attire & Master Homesteader Crown.");
+        }
+
+        private static void AddCropLocalization(string baseCropId, string viName, string enName)
+        {
+            Add("item." + baseCropId, viName, enName);
+            Add("item." + baseCropId + "_silver", viName + " (Bạc)", enName + " (Silver)");
+            Add("item." + baseCropId + "_gold", viName + " (Vàng)", enName + " (Gold)");
         }
 
         private static void RegisterPrompts()
@@ -409,6 +576,17 @@ namespace AF.Shared.Localization
             Add("prompt.portal_boss", "Vào Đấu Trường Boss", "Enter Boss Arena");
             Add("prompt.portal_homestead", "Trở về Căn Cứ", "Return to Homestead");
             Add("prompt.boss_altar", "Trụ Khiêu Chiến: Triệu hồi / Đổi Độ Khó ({0})", "Challenge Altar: Reset / Switch Mode ({0})");
+            Add("prompt.plot_plant_seed", "Gieo {0} (Ô #{1})", "Plant {0} (Plot #{1})");
+            Add("prompt.plot_fertilize", "Bón {0} ({1} - còn {2}s)", "Fertilize with {0} ({1} - {2}s left)");
+            Add("prompt.shipping_bin", "Mở Thùng Xuất Hàng", "Open Shipping Bin");
+            Add("prompt.farm_shop", "Mở Cửa Hàng Nông Trại", "Open Farm Shop");
+            Add("prompt.order_board", "Xem Bảng Đơn Hàng Làng", "Open Village Order Board");
+            Add("prompt.farm_bed", "Đi Ngủ — Sang Sáng Hôm Sau", "Sleep — Advance to Next Morning");
+            Add("prompt.glory_monument", "Đài Vinh Quang Trang Trại", "Farm Glory Monument");
+            Add("prompt.chop_tree", "Chặt Gỗ Thông ({0}/3)", "Chop Pine Tree ({0}/3)");
+            Add("prompt.break_rock", "Đập Đá Thô ({0}/3)", "Break Boulder ({0}/3)");
+            Add("prompt.resource_depleted", "Đang mọc lại ({0}s)", "Respawning ({0}s)");
+            Add("prompt.upgrade_soil", "[U] Nâng Đất → {0} (Hạng {1} • {2}g • {3})", "[U] Upgrade Soil → {0} (Rank {1} • {2}g • {3})");
         }
 
         private static void RegisterStatuses()
@@ -453,6 +631,30 @@ namespace AF.Shared.Localization
             Add("status.NETWORK_STOPPED", "Đã ngắt kết nối Co-op.", "Co-op network stopped.");
             Add("status.VISITING_HOMESTEAD", "Đang ghé thăm căn cứ của {0}.", "Visiting {0}'s homestead.");
             Add("status.RETURNED_HOME", "Đã trở về căn cứ của bạn.", "Returned to your homestead.");
+            Add("status.FERTILIZED", "Đã bón {0} cho ô đất #{1}!", "Applied {0} to plot #{1}!");
+            Add("status.HARVESTED_QUALITY", "Thu hoạch {0} x{1} [{2}] (+{3} XP Trồng trọt)!", "Harvested {0} x{1} [{2}] (+{3} Farming XP)!");
+            Add("status.SOLD_NOW", "Đã bán {0} x{1}, nhận +{2} Vàng!", "Sold {0} x{1} for +{2} Gold!");
+            Add("status.QUEUED_SHIPMENT", "Đã bỏ {0} x{1} vào Thùng Xuất Hàng (+{2} Vàng khi ngủ).", "Placed {0} x{1} in Shipping Bin (+{2} Gold on sleep).");
+            Add("status.BOUGHT_ITEM", "Đã mua {0} x{1} (-{2} Vàng).", "Purchased {0} x{1} (-{2} Gold).");
+            Add("status.ORDER_DELIVERED", "Hoàn thành Đơn Hàng Làng! Nhận +{0} Vàng và +{1} XP!", "Village Order Delivered! +{0} Gold & +{1} XP!");
+            Add("status.SLEPT_NEW_DAY", "Ngày {0}! Thu +{1} Vàng xuất hàng, {2} cây chín, {3} ô tưới tự động.", "Day {0}! Earned +{1}g shipped, {2} crops ripened, {3} auto-watered.");
+            Add("status.SKIN_UNLOCKED", "Đã mở khóa ngoại hình: {0}!", "Unlocked skin: {0}!");
+            Add("status.SKIN_EQUIPPED", "Đã mặc ngoại hình: {0}!", "Equipped skin: {0}!");
+            Add("status.FARM_ENDING_UNLOCKED", "CHÚC MỪNG! Đạt Ending \"Bậc Thầy Trang Trại\" & mở khóa Skin Huyền Thoại!", "CONGRATULATIONS! Reached \"Master Homesteader\" Ending & unlocked Legendary Skin!");
+            Add("status.SPRINKLER_WATERED", "Vòi tưới 3x3 đã tưới tự động {0} ô đất!", "3x3 Sprinkler auto-watered {0} plot(s)!");
+            Add("status.GATHERED_RESOURCE", "Thu được {0} x{1}!", "Gathered {0} x{1}!");
+            Add("status.DEV_KIT_FARM_RICH", "[Admin] Đã cấp +5,000 Vàng, đủ 7 loại hạt giống, phân bón & gỗ/đá!", "[Admin] Granted +5,000 Gold, all 7 seeds, fertilizers & wood/stone!");
+            Add("status.DEV_KIT_FARM_RIPEN", "[Admin] Toàn bộ cây đang trồng đã chín tới — sẵn sàng thu hoạch!", "[Admin] All planted crops are now ripe and ready to harvest!");
+            Add("status.DEV_KIT_FARM_MILESTONES", "[Admin] Đã mở 3 Cột Mốc + cấp đủ nguyên liệu & Vàng để xây Đài Vinh Quang!", "[Admin] Unlocked 3 Milestones + granted Glory Monument materials & Gold!");
+            Add("status.SOIL_UPGRADED", "Đã nâng cấp Ô #{0} lên {1}!", "Upgraded Plot #{0} to {1}!");
+            Add("status.TOOL_UPGRADED", "Đã nâng cấp Nông Cụ lên {0}!", "Upgraded Farm Tool to {0}!");
+            Add("status.RANK_UP_SUCCESS", "CHÚC MỪNG THĂNG HẠNG: {0}!", "PROMOTED TO {0}!");
+            Add("status.POUCH_CLAIMED", "Đã nhận +1 Túi Mù Hạt Giống Huyền Thoại từ Sổ Đột Biến!", "Claimed +1 Legendary Mystery Seed Pouch from Almanac!");
+            Add("status.POUCH_OPENED", "CHÚC MỪNG! Mở Túi Mù nhận được {0}!", "JACKPOT! Opened Mystery Pouch & got {0}!");
+            Add("status.MUTATED_SOLD", "Đã bán nông sản đột biến {0} nhận +{1} Vàng!", "Sold mutated {0} for +{1} Gold!");
+            Add("status.WEATHER_CHANGED", "Thời tiết trang trại chuyển sang: {0}", "Homestead weather is now: {0}");
+            Add("status.DEV_KIT_FARM_MUTATIONS", "[Admin] Đã ép full 4 lớp Đột Biến & làm chín toàn bộ cây đang trồng!", "[Admin] Applied all 4 stacked mutations & ripened all planted crops!");
+            Add("status.DEV_KIT_FARM_POUCH", "[Admin] Đã cấp +3 Túi Mù Huyền Thoại, Hạng 5 & Nông Cụ 3x3!", "[Admin] Granted +3 Mystery Pouches, Rank 5 & 3x3 Master Tool!");
         }
 
         private static void RegisterErrors()
@@ -535,6 +737,28 @@ namespace AF.Shared.Localization
             Add("err.TRADE_NOT_LOCKED", "Cả hai người chơi phải khóa đề nghị trước khi xác nhận.", "Both players must lock their offers before confirming.");
             Add("err.TRADE_ASSET_VALIDATION_FAILED", "Tài sản giao dịch không còn hợp lệ; trạng thái khóa đã được đặt lại.", "Trade asset validation failed; locks have been reset.");
             Add("err.TRADE_ALREADY_FINALIZED", "Giao dịch đã hoàn tất hoặc đã hủy không thể hủy lại.", "Completed or cancelled trade cannot be cancelled.");
+
+            // Milestone 6: Chill Farm Errors
+            Add("err.INVALID_FERTILIZER", "Loại phân bón không hợp lệ.", "Invalid fertilizer item.");
+            Add("err.PLOT_ALREADY_FERTILIZED", "Ô đất này đã được bón phân trong vụ này.", "This plot is already fertilized for the current crop.");
+            Add("err.ITEM_NOT_BUYABLE", "Vật phẩm này không bán trong cửa hàng.", "This item is not sold in the Farm Shop.");
+            Add("err.ITEM_NOT_SELLABLE", "Vật phẩm này không thể bán lấy vàng.", "This item cannot be sold.");
+            Add("err.ORDER_NOT_FOUND", "Không tìm thấy đơn hàng làng cho ngày hôm nay.", "Village order not found for today.");
+            Add("err.ORDER_ALREADY_COMPLETED", "Đơn hàng này đã được giao trong ngày hôm nay.", "This village order was already completed today.");
+            Add("err.SKIN_NOT_FOUND", "Không tìm thấy bộ ngoại hình này.", "Cosmetic skin not found.");
+            Add("err.SKIN_ALREADY_UNLOCKED", "Bạn đã mở khóa ngoại hình này rồi.", "You have already unlocked this skin.");
+            Add("err.SKIN_LOCKED", "Bạn chưa mở khóa ngoại hình này.", "You have not unlocked this skin yet.");
+            Add("err.SKIN_REQUIRES_ENDING", "Cần hoàn thành Ending \"Bậc Thầy Trang Trại\" để mở khóa ngoại hình này.", "Complete the \"Master Homesteader\" Ending to unlock this skin.");
+            Add("err.FARM_RANK_REQUIRED", "Hạng Nông Trại chưa đủ để mở khóa mục này.", "Your Farm Rank is not high enough for this yet.");
+            Add("err.SOIL_RANK_DETAIL", "Chưa đủ Hạng Nông Trại! Cần Hạng {0} (hiện tại Hạng {1}) để nâng {2}.", "Farm Rank too low! Requires Rank {0} (currently Rank {1}) to upgrade to {2}.");
+            Add("err.SOIL_MATS_DETAIL", "Thiếu nguyên liệu nâng đất! Cần {0} ({1}/{2}) và {3} ({4}/{5}).", "Not enough materials for soil upgrade! Need {0} ({1}/{2}) and {3} ({4}/{5}).");
+            Add("err.SOIL_MAX_TIER", "Ô đất này đã đạt cấp tối đa.", "This plot soil is already at maximum tier.");
+            Add("err.TOOL_MAX_TIER", "Nông cụ đã đạt cấp tối đa.", "Farm tool is already at maximum tier.");
+            Add("err.ALMANAC_INCOMPLETE", "Cần sưu tập đủ 4 dạng đột biến của loài cây này trước.", "Discover all 4 mutations for this crop first.");
+            Add("err.POUCH_ALREADY_CLAIMED", "Bạn đã nhận phần thưởng Túi Mù cho loài cây này rồi.", "Almanac Mystery Pouch reward already claimed for this crop.");
+            Add("err.NO_MYSTERY_POUCH", "Bạn không có Túi Mù Hạt Giống Huyền Thoại nào.", "You have no Legendary Mystery Seed Pouch.");
+            Add("err.MUTATED_CROP_NOT_FOUND", "Không tìm thấy nông sản đột biến cần bán.", "Mutated crop instance not found.");
+            Add("err.RANK_CONDITIONS_NOT_MET", "Chưa hoàn thành đủ điều kiện thử thách để Thăng Hạng.", "Rank-up challenge requirements are not met yet.");
         }
     }
 }

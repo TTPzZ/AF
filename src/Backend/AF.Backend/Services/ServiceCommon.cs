@@ -222,6 +222,54 @@ namespace AF.Backend.Services
             return true;
         }
 
+        public static bool TryConsumeItemOrQualityVariant(List<InventoryStackEntity> stacks, string itemId, int quantity)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return false;
+
+            if (TryConsumeItem(stacks, itemId, quantity))
+            {
+                return true;
+            }
+
+            if (!AF.Shared.Catalog.GameCatalog.Items.TryGetValue(itemId, out var def) ||
+                def.Category != ItemCategory.Crop ||
+                def.CropQuality != CropQuality.Normal)
+            {
+                return false;
+            }
+
+            string normalId = itemId;
+            string silverId = itemId + "_silver";
+            string goldId = itemId + "_gold";
+
+            int totalAvailable = GetItemQuantity(stacks, normalId) + GetItemQuantity(stacks, silverId) + GetItemQuantity(stacks, goldId);
+            if (totalAvailable < quantity)
+            {
+                return false;
+            }
+
+            int remaining = quantity;
+            foreach (var candidateId in new[] { normalId, silverId, goldId })
+            {
+                if (remaining <= 0) break;
+                var stack = stacks.FirstOrDefault(s => s.ItemId == candidateId);
+                if (stack != null && stack.Quantity > 0)
+                {
+                    int take = Math.Min(remaining, stack.Quantity);
+                    stack.Quantity -= take;
+                    remaining -= take;
+                }
+            }
+
+            return remaining == 0;
+        }
+
+        public static int GetItemQuantity(List<InventoryStackEntity> stacks, string itemId)
+        {
+            var stack = stacks.FirstOrDefault(s => s.ItemId == itemId);
+            return stack?.Quantity ?? 0;
+        }
+
         public static void AddProfessionXp(PlayerProfessionEntity profession, long xpDelta)
         {
             if (profession == null || xpDelta <= 0) return;

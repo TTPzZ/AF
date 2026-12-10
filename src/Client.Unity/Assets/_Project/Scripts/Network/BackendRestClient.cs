@@ -193,6 +193,126 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<HomesteadDto>> FertilizePlotAsync(int plotIndex, string fertilizerId, CancellationToken ct = default) =>
+            SendAsync<FertilizePlotRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/fertilize",
+                new FertilizePlotRequest { PlotIndex = plotIndex, FertilizerId = fertilizerId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> SellFarmItemAsync(string itemId, int quantity, bool immediate, CancellationToken ct = default) =>
+            SendAsync<FarmSellRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/sell",
+                new FarmSellRequest { ItemId = itemId, Quantity = quantity, Immediate = immediate },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> BuyFarmShopItemAsync(string itemId, int quantity, CancellationToken ct = default) =>
+            SendAsync<FarmShopBuyRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/shop/buy",
+                new FarmShopBuyRequest { ItemId = itemId, Quantity = quantity },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> CompleteVillageOrderAsync(string orderId, CancellationToken ct = default) =>
+            SendAsync<CompleteOrderRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/orders/complete",
+                new CompleteOrderRequest { OrderId = orderId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<SleepDayResponseDto>> SleepHomesteadDayAsync(CancellationToken ct = default) =>
+            SendAsync<object, SleepDayResponseDto>(
+                "POST",
+                "/api/homestead/me/sleep",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> UnlockSkinAsync(string skinId, CancellationToken ct = default) =>
+            SendAsync<UnlockSkinRequest, PlayerProfileDto>(
+                "POST",
+                "/api/homestead/me/skins/unlock",
+                new UnlockSkinRequest { SkinId = skinId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<PlayerProfileDto>> EquipSkinAsync(string skinId, CancellationToken ct = default) =>
+            SendAsync<EquipSkinRequest, PlayerProfileDto>(
+                "POST",
+                "/api/homestead/me/skins/equip",
+                new EquipSkinRequest { SkinId = skinId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<HomesteadDto>> UpgradePlotSoilAsync(int plotIndex, CancellationToken ct = default) =>
+            SendAsync<UpgradePlotSoilRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/plots/upgrade-soil",
+                new UpgradePlotSoilRequest { PlotIndex = plotIndex },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> UpgradeToolAsync(AF.Shared.Enums.FarmToolTier targetTier, CancellationToken ct = default) =>
+            SendAsync<UpgradeToolRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/tools/upgrade",
+                new UpgradeToolRequest { TargetTier = targetTier },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> RankUpAsync(CancellationToken ct = default) =>
+            SendAsync<object, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/rank-up",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> ClaimAlmanacPouchAsync(string baseCropItemId, CancellationToken ct = default) =>
+            SendAsync<ClaimAlmanacPouchRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/almanac/claim-pouch",
+                new ClaimAlmanacPouchRequest { BaseCropItemId = baseCropItemId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<OpenMysteryPouchResponseDto>> OpenMysteryPouchAsync(CancellationToken ct = default) =>
+            SendAsync<object, OpenMysteryPouchResponseDto>(
+                "POST",
+                "/api/homestead/me/pouch/open",
+                null,
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<FarmActionResponseDto>> SellMutatedCropAsync(Guid mutatedCropId, CancellationToken ct = default) =>
+            SendAsync<SellMutatedCropRequest, FarmActionResponseDto>(
+                "POST",
+                "/api/homestead/me/sell-mutated",
+                new SellMutatedCropRequest { MutatedCropId = mutatedCropId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<BatchPlotActionResponseDto>> BatchPlotActionAsync(List<int> plotIndices, string selectedItemId, CancellationToken ct = default) =>
+            SendAsync<BatchPlotActionRequest, BatchPlotActionResponseDto>(
+                "POST",
+                "/api/homestead/me/batch-action",
+                new BatchPlotActionRequest { PlotIndices = plotIndices, SelectedItemId = selectedItemId },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<HomesteadDto>> SetWeatherAsync(AF.Shared.Enums.HomesteadWeather weather, CancellationToken ct = default) =>
+            SendAsync<SetWeatherRequest, HomesteadDto>(
+                "POST",
+                "/api/homestead/me/weather",
+                new SetWeatherRequest { Weather = weather },
+                includeAuth: true,
+                ct);
+
         // Trade
         public Task<BackendApiResult<TradeSessionDto>> CreateTradeAsync(Guid targetPlayerId, CancellationToken ct = default) =>
             SendAsync<CreateTradeRequest, TradeSessionDto>(

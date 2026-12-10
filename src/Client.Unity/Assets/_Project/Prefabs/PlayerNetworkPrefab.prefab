@@ -46,6 +46,7 @@ GameObject:
   - component: {fileID: 1832326894095115584}
   - component: {fileID: 3189385063979260453}
   - component: {fileID: 7132754702043913333}
+  - component: {fileID: 465605577576176436}
   m_Layer: 0
   m_Name: PlayerNetworkPrefab
   m_TagString: Player
@@ -163,6 +164,18 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ca63dfa4a2f3d0940b3c5b340e53e9d0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &465605577576176436
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1164805331088747255}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7b8745b70de95d438c087a2d20131df, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &2385260057754263883

@@ -76,6 +76,8 @@ namespace AF.Shared.Dtos
         public string Username { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
         public long Gold { get; set; }
+        public string EquippedSkinId { get; set; } = "skin_classic_farmer";
+        public List<string> UnlockedSkinIds { get; set; } = new List<string> { "skin_classic_farmer" };
         public ActiveBuffDto ActiveBuff { get; set; }
         public List<ProfessionProgressDto> Professions { get; set; } = new List<ProfessionProgressDto>();
         public List<InventoryStackDto> Inventory { get; set; } = new List<InventoryStackDto>();

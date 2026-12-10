@@ -138,11 +138,12 @@ namespace AF.Client.UI
         public void EnsureBuilt()
         {
             var existing = transform.Find("HomesteadBuildBar")?.gameObject;
+            int expectedStructCount = Enum.GetValues(typeof(HomesteadStructureType)).Length;
             if (existing != null)
             {
                 _barRoot = existing;
                 BindExistingWidgets();
-                if (_structureButtons.Count == 6 && _rotateBtn != null && _exitBtn != null)
+                if (_structureButtons.Count == expectedStructCount && _rotateBtn != null && _exitBtn != null)
                 {
                     RefreshState();
                     return;
@@ -246,7 +247,7 @@ namespace AF.Client.UI
             bar.anchorMax = new Vector2(0.5f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
             bar.anchoredPosition = new Vector2(0f, 56f);
-            bar.sizeDelta = new Vector2(980f, 184f);
+            bar.sizeDelta = new Vector2(1140f, 232f);
 
             var vlg = bar.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(14, 14, 10, 10);
@@ -271,13 +272,12 @@ namespace AF.Client.UI
             _rotationBadgeText.gameObject.AddComponent<LayoutElement>().minWidth = 160f;
 
             var structRow = AFUiTheme.CreateRect(bar, "StructuresRow");
-            structRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
-            var structHlg = structRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            structHlg.spacing = 8f;
-            structHlg.childControlWidth = true;
-            structHlg.childControlHeight = true;
-            structHlg.childForceExpandWidth = true;
-            structHlg.childForceExpandHeight = true;
+            structRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 114f;
+            var structGrid = structRow.gameObject.AddComponent<GridLayoutGroup>();
+            structGrid.cellSize = new Vector2(152f, 54f);
+            structGrid.spacing = new Vector2(6f, 6f);
+            structGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            structGrid.constraintCount = 7;
 
             _structureButtons.Clear();
             var types = (HomesteadStructureType[])Enum.GetValues(typeof(HomesteadStructureType));
@@ -431,7 +431,7 @@ namespace AF.Client.UI
 
         private static bool BuildCostSummary(HomesteadStructureType type, out string summary)
         {
-            if (!GameCatalog.Structures.TryGetValue(type, out var def) || def.BuildCosts == null || def.BuildCosts.Count == 0)
+            if (!GameCatalog.Structures.TryGetValue(type, out var def))
             {
                 summary = "-";
                 return true;
@@ -439,16 +439,30 @@ namespace AF.Client.UI
 
             bool allMet = true;
             var sb = new StringBuilder();
-            for (int i = 0; i < def.BuildCosts.Count; i++)
+            if (def.GoldCost > 0)
             {
-                var cost = def.BuildCosts[i];
-                int owned = GetOwnedItemCount(cost.ItemId);
-                if (owned < cost.Quantity) allMet = false;
-                if (i > 0) sb.Append("  |  ");
-                sb.Append($"{LocalizationManager.GetItemName(cost.ItemId)} {owned}/{cost.Quantity}");
+                long ownedGold = GameSessionState.Instance?.Profile?.Gold ?? 0;
+                if (ownedGold < def.GoldCost) allMet = false;
+                sb.Append($"{def.GoldCost}g");
             }
 
-            summary = sb.ToString();
+            if (def.BuildCosts != null)
+            {
+                for (int i = 0; i < def.BuildCosts.Count; i++)
+                {
+                    var cost = def.BuildCosts[i];
+                    int owned = GetOwnedItemCount(cost.ItemId);
+                    if (GameCatalog.Items.TryGetValue(cost.ItemId, out var d) && d.Category == ItemCategory.Crop && d.CropQuality == CropQuality.Normal)
+                    {
+                        owned += GetOwnedItemCount(cost.ItemId + "_silver") + GetOwnedItemCount(cost.ItemId + "_gold");
+                    }
+                    if (owned < cost.Quantity) allMet = false;
+                    if (sb.Length > 0) sb.Append(" | ");
+                    sb.Append($"{LocalizationManager.GetItemName(cost.ItemId)} {owned}/{cost.Quantity}");
+                }
+            }
+
+            summary = sb.Length > 0 ? sb.ToString() : "-";
             return allMet;
         }
 

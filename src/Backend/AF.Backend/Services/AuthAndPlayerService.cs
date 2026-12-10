@@ -12,6 +12,7 @@ using AF.Shared.Math;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
 
 namespace AF.Backend.Services
 {
@@ -21,17 +22,20 @@ namespace AF.Backend.Services
         private readonly IPasswordHasher<PlayerEntity> _passwordHasher;
         private readonly JwtTokenService _jwt;
         private readonly TimeProvider _timeProvider;
+        private readonly IConnectionMultiplexer _redis;
 
         public AuthAndPlayerService(
             AFDbContext db,
             IPasswordHasher<PlayerEntity> passwordHasher,
             JwtTokenService jwt,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider,
+            IConnectionMultiplexer redis = null)
         {
             _db = db;
             _passwordHasher = passwordHasher;
             _jwt = jwt;
             _timeProvider = timeProvider;
+            _redis = redis;
         }
 
         public async Task<ServiceResult<AuthResponseDto>> RegisterAsync(AuthRegisterRequest req, CancellationToken ct)
@@ -266,7 +270,7 @@ namespace AF.Backend.Services
 
             foreach (var ing in recipe.Ingredients)
             {
-                if (!DbInventoryHelper.TryConsumeItem(player.InventoryStacks, ing.ItemId, ing.Quantity))
+                if (!DbInventoryHelper.TryConsumeItemOrQualityVariant(player.InventoryStacks, ing.ItemId, ing.Quantity))
                 {
                     return ServiceResult<CookResponseDto>.Fail(StatusCodes.Status409Conflict, "INSUFFICIENT_MATERIALS", $"Insufficient {ing.ItemId} to cook {recipe.Name}.");
                 }
@@ -615,10 +619,16 @@ namespace AF.Backend.Services
 
             var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
 
-            foreach (var eq in player.EquipmentInstances)
+            bool isCombatKit = kit == DevTestKitType.ResetLevelOne
+                || kit == DevTestKitType.AllWeapons
+                || kit == DevTestKitType.EndgameMasterwork;
+            if (isCombatKit)
             {
-                eq.IsEquipped = false;
-                eq.EquippedSlot = EquippedSlotKind.None;
+                foreach (var eq in player.EquipmentInstances)
+                {
+                    eq.IsEquipped = false;
+                    eq.EquippedSlot = EquippedSlotKind.None;
+                }
             }
 
             if (kit == DevTestKitType.ResetLevelOne)
@@ -685,9 +695,164 @@ namespace AF.Backend.Services
                     player.ActiveBuffJson = JsonSerializer.Serialize(buff, BackendJsonOptions.Default);
                 }
             }
+            else if (kit == DevTestKitType.FarmStarterRich)
+            {
+                player.Gold = Math.Max(player.Gold, 5_000);
+                foreach (var seedId in FarmMath.AllSeedIds)
+                {
+                    if (GameCatalog.Items.TryGetValue(seedId, out var sDef) && sDef.RequiredFarmRank <= 4)
+                    {
+                        EnsureMinimumInventory(player, seedId, 5);
+                    }
+                }
+                EnsureMinimumInventory(player, "seed_crystal_lotus", 3);
+                EnsureMinimumInventory(player, "fert_speed", 5);
+                EnsureMinimumInventory(player, "fert_quality", 5);
+                EnsureMinimumInventory(player, "mat_wood", 30);
+                EnsureMinimumInventory(player, "mat_stone", 30);
+                EnsureMinimumInventory(player, "ore_iron", 10);
+                EnsureMinimumInventory(player, "ore_gold", 5);
+
+                var richHs = await _db.Homesteads.FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (richHs != null)
+                {
+                    var progress = HomesteadService.DeserializeFarmProgress(richHs.FarmProgressJson);
+                    progress.FarmRank = Math.Max(progress.FarmRank, 2);
+                    richHs.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                    richHs.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmForceMutations)
+            {
+                var homestead = await _db.Homesteads
+                    .Include(h => h.Plots)
+                    .FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    foreach (var plot in homestead.Plots)
+                    {
+                        if (!string.IsNullOrEmpty(plot.CropId))
+                        {
+                            plot.Mutations = FarmMath.AllBaseMutationMask;
+                            plot.PlantedAtUtc = now.AddMinutes(-15);
+                        }
+                    }
+                    homestead.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmGrantMysteryPouch)
+            {
+                player.Gold = Math.Max(player.Gold, 6_000);
+                int lv6Xp = ProfessionMath.GetXpRequiredForLevel(6);
+                var farmProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+                if (farmProf == null)
+                {
+                    farmProf = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.Farming, Xp = lv6Xp, Level = 6 };
+                    player.Professions.Add(farmProf);
+                    _db.PlayerProfessions.Add(farmProf);
+                }
+                else if (farmProf.Level < 6)
+                {
+                    farmProf.Xp = Math.Max(farmProf.Xp, lv6Xp);
+                    farmProf.Level = 6;
+                }
+                EnsureMinimumInventory(player, "item_mystery_seed_pouch", 3);
+                EnsureMinimumInventory(player, "mat_wood", 30);
+                EnsureMinimumInventory(player, "mat_stone", 30);
+                EnsureMinimumInventory(player, "ore_iron", 15);
+                EnsureMinimumInventory(player, "ore_gold", 10);
+
+                var homestead = await _db.Homesteads.FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    var progress = HomesteadService.DeserializeFarmProgress(homestead.FarmProgressJson);
+                    progress.FarmRank = 5;
+                    progress.ToolTier = FarmToolTier.MasterArea3x3;
+                    homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                    homestead.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmRipenAllCrops)
+            {
+                var homestead = await _db.Homesteads
+                    .Include(h => h.Plots)
+                    .FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    foreach (var plot in homestead.Plots)
+                    {
+                        if (!string.IsNullOrEmpty(plot.CropId))
+                        {
+                            plot.PlantedAtUtc = now.AddMinutes(-15);
+                        }
+                    }
+                    homestead.UpdatedAtUtc = now;
+                }
+            }
+            else if (kit == DevTestKitType.FarmUnlockMilestones)
+            {
+                player.Gold = Math.Max(player.Gold, 3_000);
+                int lv4Xp = ProfessionMath.GetXpRequiredForLevel(4);
+                var farmProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);
+                if (farmProf == null)
+                {
+                    farmProf = new PlayerProfessionEntity { PlayerId = player.Id, ProfessionType = ProfessionType.Farming, Xp = lv4Xp, Level = 4 };
+                    player.Professions.Add(farmProf);
+                    _db.PlayerProfessions.Add(farmProf);
+                }
+                else if (farmProf.Level < 4)
+                {
+                    farmProf.Xp = Math.Max(farmProf.Xp, lv4Xp);
+                    farmProf.Level = 4;
+                }
+
+                EnsureMinimumInventory(player, "mat_wood", 20);
+                EnsureMinimumInventory(player, "mat_stone", 20);
+                EnsureMinimumInventory(player, "ore_gold", 6);
+                EnsureMinimumInventory(player, "crop_sunflower", 6);
+
+                var homestead = await _db.Homesteads
+                    .Include(h => h.Structures)
+                    .FirstOrDefaultAsync(h => h.OwnerPlayerId == player.Id, ct);
+                if (homestead != null)
+                {
+                    var progress = HomesteadService.DeserializeFarmProgress(homestead.FarmProgressJson);
+                    progress.FarmRank = Math.Max(progress.FarmRank, 4);
+                    progress.CompletedOrdersCount = Math.Max(progress.CompletedOrdersCount, FarmMath.RequiredOrdersForEnding);
+                    progress.GoldenCropsHarvested = Math.Max(progress.GoldenCropsHarvested, 1);
+                    foreach (var baseCropId in FarmMath.AllBaseCropIds)
+                    {
+                        if (!progress.HarvestedBaseCropIds.Contains(baseCropId))
+                        {
+                            progress.HarvestedBaseCropIds.Add(baseCropId);
+                        }
+                    }
+                    bool hasMonument = homestead.Structures.Any(s => s.StructureType == HomesteadStructureType.GloryMonument);
+                    int totalLife = player.Professions.Where(p => p.ProfessionType != ProfessionType.Warrior).Sum(p => p.Level);
+                    FarmMath.EvaluateMilestones(progress, farmProf.Level, totalLife, hasMonument, now);
+                    if (progress.FarmEndingCompleted)
+                    {
+                        HomesteadService.EnsureSkinUnlocked(player, "skin_master_homesteader");
+                    }
+                    homestead.FarmProgressJson = JsonSerializer.Serialize(progress, BackendJsonOptions.Default);
+                    homestead.UpdatedAtUtc = now;
+                }
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
+
+            if (!isCombatKit && _redis != null)
+            {
+                try
+                {
+                    await _redis.GetDatabase().KeyDeleteAsync($"homestead:{player.Id}");
+                }
+                catch
+                {
+                    // Best-effort cache invalidation
+                }
+            }
 
             return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, now));
         }
@@ -774,12 +939,19 @@ namespace AF.Backend.Services
                 }
             }
 
+            List<string> unlockedSkins = DeserializeUnlockedSkins(player.UnlockedSkinsJson);
+            string equippedSkin = string.IsNullOrWhiteSpace(player.EquippedSkinId) || !GameCatalog.Skins.ContainsKey(player.EquippedSkinId)
+                ? "skin_classic_farmer"
+                : player.EquippedSkinId;
+
             return new PlayerProfileDto
             {
                 Id = player.Id,
                 Username = player.Username,
                 DisplayName = player.DisplayName,
                 Gold = player.Gold,
+                EquippedSkinId = equippedSkin,
+                UnlockedSkinIds = unlockedSkins,
                 ActiveBuff = activeBuff,
                 Professions = MapProfessions(player.Professions),
                 Inventory = MapInventory(player.InventoryStacks),
@@ -788,6 +960,37 @@ namespace AF.Backend.Services
                     .Select(MapEquipment)
                     .ToList()
             };
+        }
+
+        public static List<string> DeserializeUnlockedSkins(string json)
+        {
+            var result = new List<string>();
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                try
+                {
+                    var parsed = JsonSerializer.Deserialize<List<string>>(json, BackendJsonOptions.Default);
+                    if (parsed != null)
+                    {
+                        foreach (var id in parsed)
+                        {
+                            if (!string.IsNullOrWhiteSpace(id) && !result.Contains(id))
+                            {
+                                result.Add(id);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Fallback below
+                }
+            }
+            if (!result.Contains("skin_classic_farmer"))
+            {
+                result.Insert(0, "skin_classic_farmer");
+            }
+            return result;
         }
 
         public static List<ProfessionProgressDto> MapProfessions(IEnumerable<PlayerProfessionEntity> professions)

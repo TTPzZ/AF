@@ -97,5 +97,110 @@ namespace AF.Backend.Controllers
             var result = await _service.StealAsync(User.GetPlayerId(), ownerPlayerId, req?.PlotIndex ?? -1, ct);
             return result.ToActionResult(Request);
         }
+
+        [HttpPost("me/fertilize")]
+        public async Task<IActionResult> Fertilize([FromBody] FertilizePlotRequest req, CancellationToken ct)
+        {
+            var result = await _service.FertilizeAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/sell")]
+        public async Task<IActionResult> Sell([FromBody] FarmSellRequest req, CancellationToken ct)
+        {
+            var result = await _service.SellItemAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/shop/buy")]
+        public async Task<IActionResult> BuyShopItem([FromBody] FarmShopBuyRequest req, CancellationToken ct)
+        {
+            var result = await _service.BuyShopItemAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/orders/complete")]
+        public async Task<IActionResult> CompleteOrder([FromBody] CompleteOrderRequest req, CancellationToken ct)
+        {
+            var result = await _service.CompleteOrderAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/sleep")]
+        public async Task<IActionResult> SleepDay(CancellationToken ct)
+        {
+            var result = await _service.SleepDayAsync(User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/skins/unlock")]
+        public async Task<IActionResult> UnlockSkin([FromBody] UnlockSkinRequest req, CancellationToken ct)
+        {
+            var result = await _service.UnlockSkinAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/skins/equip")]
+        public async Task<IActionResult> EquipSkin([FromBody] EquipSkinRequest req, CancellationToken ct)
+        {
+            var result = await _service.EquipSkinAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/plots/upgrade-soil")]
+        public async Task<IActionResult> UpgradePlotSoil([FromBody] UpgradePlotSoilRequest req, CancellationToken ct)
+        {
+            var result = await _service.UpgradePlotSoilAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/tools/upgrade")]
+        public async Task<IActionResult> UpgradeTool([FromBody] UpgradeToolRequest req, CancellationToken ct)
+        {
+            var result = await _service.UpgradeToolAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/rank-up")]
+        public async Task<IActionResult> RankUp(CancellationToken ct)
+        {
+            var result = await _service.RankUpAsync(User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/almanac/claim-pouch")]
+        public async Task<IActionResult> ClaimAlmanacPouch([FromBody] ClaimAlmanacPouchRequest req, CancellationToken ct)
+        {
+            var result = await _service.ClaimAlmanacPouchAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/pouch/open")]
+        public async Task<IActionResult> OpenMysteryPouch(CancellationToken ct)
+        {
+            var result = await _service.OpenMysteryPouchAsync(User.GetPlayerId(), ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/sell-mutated")]
+        public async Task<IActionResult> SellMutatedCrop([FromBody] SellMutatedCropRequest req, CancellationToken ct)
+        {
+            var result = await _service.SellMutatedCropAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/batch-action")]
+        public async Task<IActionResult> BatchAction([FromBody] BatchPlotActionRequest req, CancellationToken ct)
+        {
+            var result = await _service.BatchActionAsync(User.GetPlayerId(), req, ct);
+            return result.ToActionResult(Request);
+        }
+
+        [HttpPost("me/weather")]
+        public async Task<IActionResult> SetWeather([FromBody] SetWeatherRequest req, CancellationToken ct)
+        {
+            var result = await _service.SetWeatherAsync(User.GetPlayerId(), req?.Weather ?? AF.Shared.Enums.HomesteadWeather.Sunny, ct);
+            return result.ToActionResult(Request);
+        }
     }
 }

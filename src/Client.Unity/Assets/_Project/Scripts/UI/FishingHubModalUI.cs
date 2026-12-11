@@ -85,6 +85,8 @@ namespace AF.Client.UI
                 if (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen) return;
                 if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return;
                 if (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen) return;
+                if (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen) return;
+                if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return;
                 Toggle();
             }
             else if (IsOpen && kb.escapeKey.wasPressedThisFrame)

@@ -58,6 +58,13 @@ namespace AF.Shared.Dtos
         public Guid CrafterPlayerId { get; set; }
         public string CrafterName { get; set; } = string.Empty;
         public DateTime CraftedAtUtc { get; set; }
+        public int EnhancementLevel { get; set; }
+        public int FailCount { get; set; }
+        public int GreatSuccessBonusPercent { get; set; }
+        public int FailurePenaltyPercent { get; set; }
+        public string RuneId { get; set; } = string.Empty;
+        public List<string> SocketedGemIds { get; set; } = new List<string>();
+        public bool IsMonsterDrop { get; set; }
     }
 
     public class ActiveBuffDto
@@ -85,6 +92,7 @@ namespace AF.Shared.Dtos
         public List<InventoryStackDto> Inventory { get; set; } = new List<InventoryStackDto>();
         public List<EquipmentInstanceDto> Equipment { get; set; } = new List<EquipmentInstanceDto>();
         public FishingProgressDto FishingProgress { get; set; } = new FishingProgressDto();
+        public MiningBlacksmithProgressDto MiningBlacksmithProgress { get; set; } = new MiningBlacksmithProgressDto();
     }
 
     public class GatherRequest

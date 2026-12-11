@@ -1191,9 +1191,21 @@ namespace AF.Backend.Services
         {
             int farmingLevel = farmingProf?.Level ?? 1;
             var quality = FarmMath.ComputeQualityTier(farmingLevel, plot.FertilizerId, Random.Shared.NextDouble());
-            int yield = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier);
+            var gearAgg = player.EquipmentInstances != null
+                ? BlacksmithMath.ComputeEquippedGearAggregates(player.EquipmentInstances.Select(AuthAndPlayerService.MapEquipment))
+                : new EquipmentCombatAggregates();
+            int extraAmberYield = gearAgg.FarmYieldBonus > 0.01f && Random.Shared.NextDouble() < gearAgg.FarmYieldBonus ? 1 : 0;
+            int yield = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier) + extraAmberYield;
             string awardedCropId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
-            var finalMutations = plot.Mutations | FarmMath.RollCropMutations(plot.SoilTier, plot.FertilizerId, homestead.Weather, isNight: false, progress.FarmRank, () => Random.Shared.NextDouble());
+            var finalMutations = plot.Mutations | FarmMath.RollCropMutations(
+                plot.SoilTier,
+                plot.FertilizerId,
+                homestead.Weather,
+                isNight: false,
+                progress.FarmRank,
+                gearAgg.FarmMutationBonus > 0.001f
+                    ? (Func<double>)(() => Math.Max(0.0, Random.Shared.NextDouble() - gearAgg.FarmMutationBonus))
+                    : () => Random.Shared.NextDouble());
 
             long mutatedSellPrice = 0;
             if (finalMutations != CropMutationFlags.None)
@@ -1813,6 +1825,7 @@ namespace AF.Backend.Services
             var player = await DbInventoryHelper.LockPlayerAsync(_db, ownerPlayerId, ct);
             await _db.Entry(player).Collection(p => p.InventoryStacks).LoadAsync(ct);
             await _db.Entry(player).Collection(p => p.Professions).LoadAsync(ct);
+            await _db.Entry(player).Collection(p => p.EquipmentInstances).LoadAsync(ct);
             await _db.Entry(homestead).Collection(h => h.Structures).LoadAsync(ct);
 
             var farmingProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.Farming);

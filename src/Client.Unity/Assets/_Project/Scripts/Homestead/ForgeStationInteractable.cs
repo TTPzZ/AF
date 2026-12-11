@@ -11,7 +11,11 @@ namespace AF.Client.Homestead
         public void Interact(GameObject interactor)
         {
             AudioSettingsManager.PlayClick();
-            if (RpgMenuController.Instance != null)
+            if (ForgeHubModalUI.Instance != null)
+            {
+                ForgeHubModalUI.Instance.Open(ForgeHubTab.BlankForge);
+            }
+            else if (RpgMenuController.Instance != null)
             {
                 RpgMenuController.Instance.OpenCrafting(focusBlacksmithing: true);
             }

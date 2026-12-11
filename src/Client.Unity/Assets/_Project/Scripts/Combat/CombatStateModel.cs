@@ -34,6 +34,12 @@ namespace AF.Client.Combat
         public float StaminaRegenMultiplier { get; private set; } = 1.0f;
         public float ParryWindowBonusSeconds { get; private set; }
         public float ChargedDamageMultiplier { get; private set; } = 1.0f;
+        public float CritChance { get; private set; }
+        public float CritDamageMultiplier { get; private set; } = 1.5f;
+        public float LifestealPercent { get; private set; }
+        public float StaminaOnHit { get; private set; }
+        public float DamageReductionPercent { get; private set; }
+        public float RiposteDamageBonus { get; private set; }
 
         public WeaponArchetype ActiveArchetype { get; private set; } = WeaponArchetype.LightSword;
         public int ComboStep { get; private set; }
@@ -81,7 +87,13 @@ namespace AF.Client.Combat
             float staminaRegenMultiplier,
             bool resetVitals = false,
             float parryWindowBonusSeconds = 0f,
-            float chargedDamageMultiplier = 1.0f)
+            float chargedDamageMultiplier = 1.0f,
+            float critChance = 0f,
+            float critDamageMultiplier = 1.5f,
+            float lifestealPercent = 0f,
+            float staminaOnHit = 0f,
+            float damageReductionPercent = 0f,
+            float riposteDamageBonus = 0f)
         {
             MaxHp = Math.Max(1f, maxHp);
             MaxStamina = Math.Max(1f, maxStamina);
@@ -91,6 +103,12 @@ namespace AF.Client.Combat
             StaminaRegenMultiplier = staminaRegenMultiplier > 0f ? staminaRegenMultiplier : 1.0f;
             ParryWindowBonusSeconds = Math.Max(0f, parryWindowBonusSeconds);
             ChargedDamageMultiplier = chargedDamageMultiplier > 0f ? chargedDamageMultiplier : 1.0f;
+            CritChance = Math.Clamp(critChance, 0f, 0.90f);
+            CritDamageMultiplier = critDamageMultiplier >= 1.25f ? critDamageMultiplier : 1.5f;
+            LifestealPercent = Math.Clamp(lifestealPercent, 0f, 0.40f);
+            StaminaOnHit = Math.Max(0f, staminaOnHit);
+            DamageReductionPercent = Math.Clamp(damageReductionPercent, 0f, 0.50f);
+            RiposteDamageBonus = Math.Max(0f, riposteDamageBonus);
 
             if (resetVitals)
             {
@@ -320,7 +338,7 @@ namespace AF.Client.Combat
             if (targetIsStaggered && ActiveArchetype != WeaponArchetype.RangedBowStaff)
             {
                 float maxHpPct = bossMaxHp > 0f ? bossMaxHp * CombatMath.RiposteBossMaxHpPercent : 0f;
-                rawDmg = rawDmg * CombatMath.RiposteDamageMultiplier + maxHpPct;
+                rawDmg = rawDmg * CombatMath.RiposteDamageMultiplier * (1f + RiposteDamageBonus) + maxHpPct;
                 LastAttackWasRiposte = true;
             }
 
@@ -402,11 +420,31 @@ namespace AF.Client.Combat
             ChargeElapsed = 0f;
 
             float floor = rawDamage >= 4f ? 4f : 1f;
-            float mitigated = Math.Max(floor, rawDamage - ArmorDefenseBonus * CombatMath.ArmorMitigationFactor);
+            float reducedRaw = rawDamage * (1f - DamageReductionPercent);
+            float mitigated = Math.Max(floor, reducedRaw - ArmorDefenseBonus * CombatMath.ArmorMitigationFactor);
             damageTaken = mitigated;
             CurrentHp = Math.Max(0f, CurrentHp - mitigated);
 
             return CurrentHp <= 0f ? HitResolution.Died : HitResolution.Damaged;
+        }
+
+        public void ApplyOutgoingHitEffects(float baseDamage, double critRoll01, out bool wasCrit, out float finalDamage, out float lifestealHp)
+        {
+            wasCrit = CritChance > 0f && critRoll01 < CritChance;
+            finalDamage = wasCrit ? baseDamage * CritDamageMultiplier : baseDamage;
+            lifestealHp = 0f;
+            if (!IsDead)
+            {
+                if (LifestealPercent > 0f && finalDamage > 0f)
+                {
+                    lifestealHp = finalDamage * LifestealPercent;
+                    CurrentHp = Math.Min(MaxHp, CurrentHp + lifestealHp);
+                }
+                if (StaminaOnHit > 0f)
+                {
+                    CurrentStamina = Math.Min(MaxStamina, CurrentStamina + StaminaOnHit);
+                }
+            }
         }
 
         public void Tick(float deltaTime)

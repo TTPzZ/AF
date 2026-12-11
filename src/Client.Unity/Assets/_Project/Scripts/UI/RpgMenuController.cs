@@ -169,6 +169,8 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devFishStarterLabel;
         private TextMeshProUGUI _devFishMaxLabel;
         private TextMeshProUGUI _devFishWhirlpoolLabel;
+        private TextMeshProUGUI _devM8StarterLabel;
+        private TextMeshProUGUI _devM8MaxLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -321,6 +323,11 @@ namespace AF.Client.UI
                 return;
             }
             if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
+            {
+                return;
+            }
+            if ((ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
+                || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen))
             {
                 return;
             }
@@ -867,6 +874,10 @@ namespace AF.Client.UI
 
             var devRow9 = CreateHorizontalRow(devCard, "DevKitRow9", 38f);
             (_, _devFishWhirlpoolLabel, _) = AFUiTheme.CreateButton(devRow9, "DevFishWhirlpoolBtn", "Spawn Whirlpool", AFUiTheme.ButtonDefault, () => FishingWorldVisualController.Instance?.ForceSpawnWhirlpool(), height: 36f);
+
+            var devRow10 = CreateHorizontalRow(devCard, "DevKitRow10", 38f);
+            (_, _devM8StarterLabel, _) = AFUiTheme.CreateButton(devRow10, "DevM8StarterBtn", "Mine & Forge Starter", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.MiningBlacksmithStarterKit), height: 36f);
+            (_, _devM8MaxLabel, _) = AFUiTheme.CreateButton(devRow10, "DevM8MaxBtn", "Mine & Forge Rank 5", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.MiningBlacksmithUnlockAllMax), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -1021,6 +1032,8 @@ namespace AF.Client.UI
             if (_devFishStarterLabel != null) _devFishStarterLabel.text = LocalizationManager.Get("ui.dev_fish_starter");
             if (_devFishMaxLabel != null) _devFishMaxLabel.text = LocalizationManager.Get("ui.dev_fish_max");
             if (_devFishWhirlpoolLabel != null) _devFishWhirlpoolLabel.text = LocalizationManager.Get("ui.dev_fish_whirlpool");
+            if (_devM8StarterLabel != null) _devM8StarterLabel.text = LocalizationManager.Get("ui.dev_m8_starter");
+            if (_devM8MaxLabel != null) _devM8MaxLabel.text = LocalizationManager.Get("ui.dev_m8_max");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1150,7 +1163,9 @@ namespace AF.Client.UI
 
                     bool isWeapon = GameCatalog.Items.TryGetValue(eq.ItemId, out var eqDef) && eqDef.Slot == EquipmentSlot.Weapon;
                     string archTag = isWeapon ? $" ({LocalizationManager.GetWeaponArchetypeName(eqDef.WeaponArchetype)})" : string.Empty;
-                    string title = $"{LocalizationManager.GetItemName(eq.ItemId)}{archTag}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]";
+                    string enhTag = eq.EnhancementLevel > 0 ? $" +{eq.EnhancementLevel}" : string.Empty;
+                    string runeTag = !string.IsNullOrEmpty(eq.RuneId) ? $" ★{LocalizationManager.GetItemName(eq.RuneId)}" : string.Empty;
+                    string title = $"{LocalizationManager.GetItemName(eq.ItemId)}{enhTag}{archTag}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]{runeTag}";
                     var titleTxt = AFUiTheme.CreateText(infoCol, "Title", title, 15f, true, AFUiTheme.GetQualityColor(eq.QualityTier));
                     titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
 
@@ -1853,7 +1868,9 @@ namespace AF.Client.UI
                 || kit == DevTestKitType.FarmForceMutations
                 || kit == DevTestKitType.FarmGrantMysteryPouch
                 || kit == DevTestKitType.FishingStarterKit
-                || kit == DevTestKitType.FishingUnlockAllMax;
+                || kit == DevTestKitType.FishingUnlockAllMax
+                || kit == DevTestKitType.MiningBlacksmithStarterKit
+                || kit == DevTestKitType.MiningBlacksmithUnlockAllMax;
 
             if (GameSessionState.Instance.IsAuthenticated)
             {
@@ -1902,6 +1919,8 @@ namespace AF.Client.UI
                 DevTestKitType.FarmGrantMysteryPouch => "status.DEV_KIT_FARM_POUCH",
                 DevTestKitType.FishingStarterKit => "status.DEV_KIT_FISH_STARTER",
                 DevTestKitType.FishingUnlockAllMax => "status.DEV_KIT_FISH_MAX",
+                DevTestKitType.MiningBlacksmithStarterKit => "status.DEV_KIT_M8_STARTER",
+                DevTestKitType.MiningBlacksmithUnlockAllMax => "status.DEV_KIT_M8_MAX",
                 _ => "status.DEV_KIT_WEAPONS"
             };
             string msg = LocalizationManager.Get(statusKey);

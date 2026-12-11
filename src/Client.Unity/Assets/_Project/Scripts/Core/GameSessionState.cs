@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
+using AF.Client.Network;
 using AF.Shared.Catalog;
 using AF.Shared.Dtos;
 using AF.Shared.Enums;
@@ -508,10 +510,20 @@ namespace AF.Client.Core
             homestead.MutatedCrops ??= new List<MutatedCropInstanceDto>();
             bool isNight = AF.Client.Homestead.HomesteadDayNightController.Instance != null && AF.Client.Homestead.HomesteadDayNightController.Instance.IsNight;
             int farmingLv = GetProfessionLevel(ProfessionType.Farming);
+            var gearAgg = GetEffectiveGearAggregates();
             quality = FarmMath.ComputeQualityTier(farmingLv, plot.FertilizerId, UnityEngine.Random.value);
-            quantity = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier);
+            int amberBonusYield = gearAgg.FarmYieldBonus > 0.01f && UnityEngine.Random.value < gearAgg.FarmYieldBonus ? 1 : 0;
+            quantity = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier) + amberBonusYield;
             harvestedItemId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
-            finalMutations = plot.Mutations | FarmMath.RollCropMutations(plot.SoilTier, plot.FertilizerId, homestead.Weather, isNight, homestead.FarmProgress.FarmRank, () => UnityEngine.Random.value);
+            finalMutations = plot.Mutations | FarmMath.RollCropMutations(
+                plot.SoilTier,
+                plot.FertilizerId,
+                homestead.Weather,
+                isNight,
+                homestead.FarmProgress.FarmRank,
+                gearAgg.FarmMutationBonus > 0.001f
+                    ? (Func<double>)(() => System.Math.Max(0.0, UnityEngine.Random.value - gearAgg.FarmMutationBonus))
+                    : () => UnityEngine.Random.value);
 
             if (finalMutations != CropMutationFlags.None)
             {
@@ -1361,21 +1373,34 @@ namespace AF.Client.Core
                     maxHp += aq.MaxHpBonus;
                     stamRegenMult += aq.StaminaRegenBonus;
                 }
+
+                var gearAgg = GetEffectiveGearAggregates();
+                maxHp += gearAgg.ExtraMaxHp;
+                maxStamina += gearAgg.ExtraMaxStamina;
             }
 
             return (maxHp, maxStamina, atk, def, atkMult, stamRegenMult);
         }
 
+        public EquipmentCombatAggregates GetEffectiveGearAggregates()
+        {
+            return BlacksmithMath.ComputeEquippedGearAggregates(Profile?.Equipment);
+        }
+
         public (float ParryWindowBonusSeconds, float ChargedDamageMultiplier) GetEffectiveFishingCombatBonuses()
         {
+            float parry = 0f;
+            float charged = 1.0f;
             var buff = Profile != null ? Profile.ActiveBuff : null;
             if (buff != null && !string.IsNullOrEmpty(buff.SourceItemId) && buff.ExpiresAtUtc > DateTime.UtcNow)
             {
-                float parry = System.Math.Max(0f, buff.ParryWindowBonusSeconds);
-                float charged = buff.ChargedDamageMultiplier > 0f ? buff.ChargedDamageMultiplier : 1.0f;
-                return (parry, charged);
+                parry += System.Math.Max(0f, buff.ParryWindowBonusSeconds);
+                charged = buff.ChargedDamageMultiplier > 0f ? buff.ChargedDamageMultiplier : 1.0f;
             }
-            return (0f, 1.0f);
+            var gearAgg = GetEffectiveGearAggregates();
+            parry += gearAgg.ParryWindowBonus;
+            charged += gearAgg.ChargedDamageBonus;
+            return (parry, charged);
         }
 
         public static ProfessionType GetProfessionForItem(string itemId)
@@ -1636,6 +1661,68 @@ namespace AF.Client.Core
                 GrantOfflineTrophyFish(fp, "fish_crystal_arowana", FishMutationFlags.Crystal | FishMutationFlags.Golden, now);
                 GrantOfflineTrophyFish(fp, "fish_leviathan_king", FishMutationFlags.Moonlit | FishMutationFlags.Giant, now);
             }
+            else if (kit == DevTestKitType.MiningBlacksmithStarterKit)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 4000);
+                EnsureMinimumOfflineInventory("ore_coal", 20);
+                EnsureMinimumOfflineInventory("ore_iron", 25);
+                EnsureMinimumOfflineInventory("ore_gold", 16);
+                EnsureMinimumOfflineInventory("ore_mythril", 12);
+                EnsureMinimumOfflineInventory("ore_ancient_crystal", 8);
+                EnsureMinimumOfflineInventory("geode_rough", 5);
+                EnsureMinimumOfflineInventory("geode_crystal", 3);
+                EnsureMinimumOfflineInventory("charm_forge_protection", 5);
+                EnsureMinimumOfflineInventory("mat_wood", 20);
+                EnsureMinimumOfflineInventory("crop_fiber", 10);
+                EnsureMinimumOfflineInventory("drop_beast_fang", 4);
+                EnsureMinimumOfflineInventory("drop_boss_core", 3);
+                foreach (var gemId in GameCatalog.Gems.Keys) EnsureMinimumOfflineInventory(gemId, 2);
+                foreach (var runeId in GameCatalog.Runes.Keys) EnsureMinimumOfflineInventory(runeId, 1);
+
+                var mbp = EnsureOfflineMiningBlacksmithProgress();
+                if (!mbp.UnlockedPickaxeTiers.Contains(PickaxeTier.Iron)) mbp.UnlockedPickaxeTiers.Add(PickaxeTier.Iron);
+                if (!mbp.UnlockedPickaxeTiers.Contains(PickaxeTier.Gold)) mbp.UnlockedPickaxeTiers.Add(PickaxeTier.Gold);
+                mbp.EquippedPickaxeTier = PickaxeTier.Gold;
+                mbp.MiningRank = System.Math.Max(mbp.MiningRank, 2);
+            }
+            else if (kit == DevTestKitType.MiningBlacksmithUnlockAllMax)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 15000);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.Mining, 12);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.Blacksmithing, 12);
+                EnsureMinimumOfflineInventory("ore_iron", 30);
+                EnsureMinimumOfflineInventory("ore_gold", 25);
+                EnsureMinimumOfflineInventory("ore_mythril", 25);
+                EnsureMinimumOfflineInventory("ore_ancient_crystal", 20);
+                EnsureMinimumOfflineInventory("geode_crystal", 6);
+                EnsureMinimumOfflineInventory("mat_legendary_blank", 3);
+                EnsureMinimumOfflineInventory("charm_forge_protection", 12);
+                EnsureMinimumOfflineInventory("crop_crystal_lotus", 3);
+                EnsureMinimumOfflineInventory("crop_sunflower", 4);
+                EnsureMinimumOfflineInventory("crop_jade_grape", 4);
+                EnsureMinimumOfflineInventory("fish_golden_koi", 2);
+                EnsureMinimumOfflineInventory("fish_storm_marlin", 2);
+                EnsureMinimumOfflineInventory("fish_moon_stingray", 2);
+                EnsureMinimumOfflineInventory("drop_boss_core", 5);
+                foreach (var gemId in GameCatalog.Gems.Keys) EnsureMinimumOfflineInventory(gemId, 3);
+                foreach (var runeId in GameCatalog.Runes.Keys) EnsureMinimumOfflineInventory(runeId, 2);
+
+                var mbp = EnsureOfflineMiningBlacksmithProgress();
+                mbp.MiningRank = 5;
+                mbp.BlacksmithRank = 5;
+                mbp.RankEnhancePoints = 50;
+                mbp.RankOverLevelSuccesses = 3;
+                foreach (PickaxeTier tier in Enum.GetValues(typeof(PickaxeTier)))
+                {
+                    if (!mbp.UnlockedPickaxeTiers.Contains(tier)) mbp.UnlockedPickaxeTiers.Add(tier);
+                }
+                mbp.EquippedPickaxeTier = PickaxeTier.Void;
+                for (int i = 0; i < MiningMath.AllMineralAlmanacIds.Length; i++)
+                {
+                    string mId = MiningMath.AllMineralAlmanacIds[i];
+                    if (!mbp.DiscoveredMineralIds.Contains(mId)) mbp.DiscoveredMineralIds.Add(mId);
+                }
+            }
 
             if (isCombatKit)
             {
@@ -1800,8 +1887,12 @@ namespace AF.Client.Core
 
             double Rng() => UnityEngine.Random.value;
             int streak = System.Math.Max(0, System.Math.Min(10, req.CatchStreak));
-            var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, Rng);
-            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, Rng, streak);
+            var gearAgg = GetEffectiveGearAggregates();
+            Func<double> effRng = gearAgg.FishingLuckBonus > 0.001f
+                ? (Func<double>)(() => System.Math.Max(0.0, Rng() - gearAgg.FishingLuckBonus))
+                : Rng;
+            var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, effRng);
+            var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, effRng, streak);
             var (lengthCm, weightKg) = FishingMath.RollFishMeasurements(spec, activeBaitId, req.CastPower, mutations, Rng);
 
             FishAlmanacEntryDto entry = null;
@@ -2080,6 +2171,803 @@ namespace AF.Client.Core
             fp.TotalFishingGoldEarned += payout;
             ProfileUpdated?.Invoke();
             return true;
+        }
+
+        // ====== Milestone 8: Mining & Blacksmithing 2.0 Offline + Online Parity ======
+
+        public MiningBlacksmithProgressDto EnsureOfflineMiningBlacksmithProgress()
+        {
+            if (Profile == null) Profile = new PlayerProfileDto();
+            var p = Profile.MiningBlacksmithProgress ??= new MiningBlacksmithProgressDto();
+            p.MiningRank = System.Math.Clamp(p.MiningRank, 1, 5);
+            p.BlacksmithRank = System.Math.Clamp(p.BlacksmithRank, 1, 5);
+            p.UnlockedPickaxeTiers ??= new List<PickaxeTier>();
+            if (!p.UnlockedPickaxeTiers.Contains(PickaxeTier.Wood)) p.UnlockedPickaxeTiers.Add(PickaxeTier.Wood);
+            if (!Enum.IsDefined(typeof(PickaxeTier), p.EquippedPickaxeTier) || !p.UnlockedPickaxeTiers.Contains(p.EquippedPickaxeTier))
+            {
+                p.EquippedPickaxeTier = PickaxeTier.Wood;
+            }
+            p.DiscoveredMineralIds ??= new List<string>();
+            p.ClaimedMineralMilestones ??= new List<int>();
+            return p;
+        }
+
+        private BackendRestClient CreateRestClient()
+        {
+            var client = new BackendRestClient(BackendBaseUrl);
+            if (!string.IsNullOrEmpty(JwtToken)) client.SetAuthToken(JwtToken);
+            return client;
+        }
+
+        public async Task<BackendApiResult<MineStrikeV2ResponseDto>> MineStrikeV2Async(string oreItemId, bool hitSweetSpot, bool depletedNode)
+        {
+            var req = new MineStrikeV2Request { OreItemId = oreItemId, HitSweetSpot = hitSweetSpot, DepletedNode = depletedNode };
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().MineStrikeV2Async(req);
+                if (res.Success && res.Data != null)
+                {
+                    SetProfile(res.Data.Profile);
+                }
+                return res;
+            }
+            bool ok = MineStrikeV2Offline(req, out var dto, out string err);
+            return new BackendApiResult<MineStrikeV2ResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 403,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool MineStrikeV2Offline(MineStrikeV2Request req, out MineStrikeV2ResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (req == null || string.IsNullOrWhiteSpace(req.OreItemId) || !GameCatalog.Items.TryGetValue(req.OreItemId, out var oreDef))
+            {
+                errorCode = "INVALID_GATHER";
+                return false;
+            }
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            var reqPick = MiningMath.GetRequiredPickaxeForOre(req.OreItemId);
+            if (mbp.EquippedPickaxeTier < reqPick)
+            {
+                errorCode = "PICKAXE_TIER_REQUIRED";
+                return false;
+            }
+
+            var pickDef = GameCatalog.Pickaxes[mbp.EquippedPickaxeTier];
+            var gearAgg = GetEffectiveGearAggregates();
+            int miningLv = GetProfessionLevel(ProfessionType.Mining);
+
+            int qty = 1 + (req.HitSweetSpot ? 1 : 0) + (pickDef.MineDamage >= 3 ? 1 : 0);
+            if (req.OreItemId == "geode_rough" || req.OreItemId == "geode_crystal")
+            {
+                qty = req.DepletedNode ? 1 : 0;
+            }
+            if (qty > 0) AddLocalInventory(req.OreItemId, qty);
+            DiscoverMineralOffline(mbp, req.OreItemId);
+            if (req.HitSweetSpot) mbp.TotalSweetSpotHits++;
+            if (req.DepletedNode) mbp.TotalNodesMined++;
+
+            string bonusId = string.Empty;
+            int bonusQty = 0;
+            double bonusChance = MiningMath.ComputeRareOreChance(miningLv) + pickDef.RareBonus + gearAgg.MiningDropBonus + (req.HitSweetSpot ? 0.14 : 0.0);
+            if (req.DepletedNode && UnityEngine.Random.value < bonusChance)
+            {
+                double geodeRoll = UnityEngine.Random.value;
+                double geodeChance = 0.45 + pickDef.GeodeBonus + gearAgg.MiningDropBonus * 0.5;
+                if (geodeRoll < geodeChance)
+                {
+                    bonusId = mbp.EquippedPickaxeTier >= PickaxeTier.Mythril && UnityEngine.Random.value < 0.35 ? "geode_crystal" : "geode_rough";
+                }
+                else
+                {
+                    bonusId = mbp.EquippedPickaxeTier >= PickaxeTier.Mythril && UnityEngine.Random.value < 0.40
+                        ? "ore_ancient_crystal"
+                        : (req.OreItemId == "ore_mythril" ? "ore_gold" : "ore_mythril");
+                }
+                bonusQty = 1;
+                AddLocalInventory(bonusId, bonusQty);
+                DiscoverMineralOffline(mbp, bonusId);
+            }
+
+            int xp = 12 + (req.HitSweetSpot ? 10 : 0) + (req.DepletedNode ? 14 : 0) + (oreDef.SellPrice >= 90 ? 12 : 0);
+            AddOfflineProfessionXp(ProfessionType.Mining, xp);
+            ProfileUpdated?.Invoke();
+
+            response = new MineStrikeV2ResponseDto
+            {
+                OreItemId = req.OreItemId,
+                QuantityGained = qty,
+                BonusItemId = bonusId,
+                BonusQuantity = bonusQty,
+                XpGained = xp,
+                HitSweetSpot = req.HitSweetSpot,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        private static void DiscoverMineralOffline(MiningBlacksmithProgressDto mbp, string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId) || !GameCatalog.Minerals.ContainsKey(itemId)) return;
+            if (!mbp.DiscoveredMineralIds.Contains(itemId)) mbp.DiscoveredMineralIds.Add(itemId);
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> CraftPickaxeAsync(PickaxeTier tier)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().CraftPickaxeAsync(tier);
+                if (res.Success && res.Data != null) SetProfile(res.Data);
+                return res;
+            }
+            bool ok = CraftPickaxeOffline(tier, out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool CraftPickaxeOffline(PickaxeTier tier, out string errorCode)
+        {
+            errorCode = string.Empty;
+            if (!GameCatalog.Pickaxes.TryGetValue(tier, out var def)) { errorCode = "INVALID_REQUEST"; return false; }
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            if (mbp.UnlockedPickaxeTiers.Contains(tier)) { errorCode = "PICKAXE_ALREADY_OWNED"; return false; }
+            if (mbp.MiningRank < def.RequiredMiningRank) { errorCode = "MINING_RANK_REQUIRED"; return false; }
+            if (Profile.Gold < def.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            for (int i = 0; i < def.Ingredients.Count; i++)
+            {
+                if (GetInventoryQuantity(def.Ingredients[i].ItemId) < def.Ingredients[i].Quantity) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+            }
+            for (int i = 0; i < def.Ingredients.Count; i++) TryConsumeItemOrQualityOffline(def.Ingredients[i].ItemId, def.Ingredients[i].Quantity);
+            Profile.Gold -= def.GoldCost;
+            mbp.UnlockedPickaxeTiers.Add(tier);
+            mbp.EquippedPickaxeTier = tier;
+            AddOfflineProfessionXp(ProfessionType.Mining, 45);
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> EquipPickaxeAsync(PickaxeTier tier)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().EquipPickaxeAsync(tier);
+                if (res.Success && res.Data != null) SetProfile(res.Data);
+                return res;
+            }
+            bool ok = EquipPickaxeOffline(tier, out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 403,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool EquipPickaxeOffline(PickaxeTier tier, out string errorCode)
+        {
+            errorCode = string.Empty;
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            if (!mbp.UnlockedPickaxeTiers.Contains(tier)) { errorCode = "PICKAXE_NOT_OWNED"; return false; }
+            mbp.EquippedPickaxeTier = tier;
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> MiningRankUpAsync()
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().MiningRankUpAsync();
+                if (res.Success && res.Data != null) SetProfile(res.Data);
+                return res;
+            }
+            bool ok = MiningRankUpOffline(out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool MiningRankUpOffline(out string errorCode)
+        {
+            errorCode = string.Empty;
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            if (!MiningMath.CanMiningRankUp(mbp)) { errorCode = "RANK_CONDITIONS_NOT_MET"; return false; }
+            mbp.MiningRank = System.Math.Min(5, mbp.MiningRank + 1);
+            AddOfflineProfessionXp(ProfessionType.Mining, 90);
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<CrackGeodeResponseDto>> CrackGeodeAsync(string geodeItemId, float hammerAccuracy)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().CrackGeodeAsync(geodeItemId, hammerAccuracy);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = CrackGeodeOffline(geodeItemId, hammerAccuracy, out var dto, out string err);
+            return new BackendApiResult<CrackGeodeResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool CrackGeodeOffline(string geodeItemId, float hammerAccuracy, out CrackGeodeResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (geodeItemId != "geode_rough" && geodeItemId != "geode_crystal") { errorCode = "INVALID_GEODE"; return false; }
+            if (!TryConsumeItemOrQualityOffline(geodeItemId, 1)) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            var loot = MiningMath.RollGeodeLoot(geodeItemId, hammerAccuracy, () => UnityEngine.Random.value);
+            AddLocalInventory(loot.GemItemId, 1);
+            if (!string.IsNullOrEmpty(loot.BonusItemId) && loot.BonusQuantity > 0)
+            {
+                AddLocalInventory(loot.BonusItemId, loot.BonusQuantity);
+                DiscoverMineralOffline(mbp, loot.BonusItemId);
+            }
+            bool isNew = !mbp.DiscoveredMineralIds.Contains(loot.GemItemId);
+            DiscoverMineralOffline(mbp, geodeItemId);
+            DiscoverMineralOffline(mbp, loot.GemItemId);
+            mbp.TotalGeodesCracked++;
+            AddOfflineProfessionXp(ProfessionType.Mining, 25);
+            ProfileUpdated?.Invoke();
+
+            response = new CrackGeodeResponseDto
+            {
+                GemItemId = loot.GemItemId,
+                BonusItemId = loot.BonusItemId,
+                BonusQuantity = loot.BonusQuantity,
+                IsNewDiscovery = isNew,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<ClaimMineralMilestoneResponseDto>> ClaimMineralMilestoneAsync(int milestoneIndex)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().ClaimMineralMilestoneAsync(milestoneIndex);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = ClaimMineralMilestoneOffline(milestoneIndex, out var dto, out string err);
+            return new BackendApiResult<ClaimMineralMilestoneResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool ClaimMineralMilestoneOffline(int milestoneIndex, out ClaimMineralMilestoneResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            var milestones = MiningMath.GetMineralMilestones();
+            if (milestoneIndex < 0 || milestoneIndex >= milestones.Length) { errorCode = "INVALID_REQUEST"; return false; }
+            var m = milestones[milestoneIndex];
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            if (mbp.ClaimedMineralMilestones.Contains(milestoneIndex)) { errorCode = "MINERAL_MILESTONE_CLAIMED"; return false; }
+            if (mbp.DiscoveredMineralIds.Count < m.RequiredMinerals) { errorCode = "MINERAL_MILESTONE_LOCKED"; return false; }
+
+            mbp.ClaimedMineralMilestones.Add(milestoneIndex);
+            Profile.Gold += m.GoldReward;
+            AddLocalInventory(m.BonusItemId, m.BonusQty);
+            ProfileUpdated?.Invoke();
+
+            response = new ClaimMineralMilestoneResponseDto
+            {
+                MilestoneIndex = milestoneIndex,
+                GoldReward = m.GoldReward,
+                BonusItemId = m.BonusItemId,
+                BonusQuantity = m.BonusQty,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<ForgeV2ResponseDto>> ForgeV2Async(string recipeId, float hammerAccuracy, string runeItemId = null)
+        {
+            var req = new ForgeV2Request { RecipeId = recipeId, HammerAccuracy = hammerAccuracy, RuneItemId = runeItemId ?? string.Empty };
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().ForgeV2Async(req);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = ForgeV2Offline(req, out var dto, out string err);
+            return new BackendApiResult<ForgeV2ResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool ForgeV2Offline(ForgeV2Request req, out ForgeV2ResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (req == null || !GameCatalog.Recipes.TryGetValue(req.RecipeId, out var recipe) || recipe.Profession != ProfessionType.Blacksmithing)
+            {
+                errorCode = "INVALID_RECIPE";
+                return false;
+            }
+            if (!GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outItem)) { errorCode = "INVALID_ITEM"; return false; }
+
+            bool hasRune = !string.IsNullOrWhiteSpace(req.RuneItemId);
+            if (hasRune && (outItem.Category != ItemCategory.Equipment || !GameCatalog.Runes.ContainsKey(req.RuneItemId)))
+            {
+                errorCode = "INVALID_RUNE";
+                return false;
+            }
+
+            int bsLv = GetProfessionLevel(ProfessionType.Blacksmithing);
+            if (bsLv < recipe.RequiredLevel) { errorCode = "RECIPE_LEVEL_LOCKED"; return false; }
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                if (GetInventoryQuantity(recipe.Ingredients[i].ItemId) < recipe.Ingredients[i].Quantity) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+            }
+            if (hasRune && GetInventoryQuantity(req.RuneItemId) < 1) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+
+            for (int i = 0; i < recipe.Ingredients.Count; i++) TryConsumeItemOrQualityOffline(recipe.Ingredients[i].ItemId, recipe.Ingredients[i].Quantity);
+            if (hasRune) TryConsumeItemOrQualityOffline(req.RuneItemId, 1);
+
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            EquipmentInstanceDto craftedEq = null;
+            string stackId = string.Empty;
+            int stackQty = 0;
+            bool great = false;
+            int greatPct = 0;
+
+            if (outItem.Category == ItemCategory.Equipment)
+            {
+                var stats = BlacksmithMath.ComputeForgedStatsV2(outItem, bsLv, mbp.BlacksmithRank, req.HammerAccuracy, () => UnityEngine.Random.value);
+                great = stats.WasGreatSuccess;
+                greatPct = stats.GreatBonusPercent;
+                if (great) mbp.TotalGreatSuccesses++;
+
+                craftedEq = new EquipmentInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    ItemId = outItem.Id,
+                    QualityTier = stats.Tier,
+                    AttackBonus = stats.AttackBonus,
+                    DefenseBonus = stats.DefenseBonus,
+                    Durability = stats.MaxDurability,
+                    MaxDurability = stats.MaxDurability,
+                    IsEquipped = false,
+                    EquippedSlot = EquippedSlotKind.None,
+                    CrafterPlayerId = Profile.Id,
+                    CrafterName = string.IsNullOrEmpty(Profile.DisplayName) ? "SoloSmith" : Profile.DisplayName,
+                    CraftedAtUtc = DateTime.UtcNow,
+                    GreatSuccessBonusPercent = greatPct,
+                    RuneId = hasRune ? req.RuneItemId : string.Empty,
+                    SocketedGemIds = new List<string>()
+                };
+                Profile.Equipment ??= new List<EquipmentInstanceDto>();
+                Profile.Equipment.Add(craftedEq);
+            }
+            else
+            {
+                AddLocalInventory(outItem.Id, recipe.OutputQuantity);
+                stackId = outItem.Id;
+                stackQty = recipe.OutputQuantity;
+            }
+
+            AddOfflineProfessionXp(ProfessionType.Blacksmithing, recipe.XpReward);
+            ProfileUpdated?.Invoke();
+            response = new ForgeV2ResponseDto
+            {
+                CraftedEquipment = craftedEq,
+                CraftedStackItemId = stackId,
+                CraftedStackQuantity = stackQty,
+                WasGreatSuccess = great,
+                GreatSuccessBonusPercent = greatPct,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<EnhanceEquipmentResponseDto>> EnhanceEquipmentAsync(Guid equipmentId, float hammerAccuracy, bool useProtectionCharm)
+        {
+            var req = new EnhanceEquipmentRequest { EquipmentId = equipmentId, HammerAccuracy = hammerAccuracy, UseProtectionCharm = useProtectionCharm };
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().EnhanceEquipmentAsync(req);
+                if (res.Success && res.Data != null)
+                {
+                    SetProfile(res.Data.Profile);
+                    ActiveWeaponChanged?.Invoke();
+                }
+                return res;
+            }
+            bool ok = EnhanceEquipmentOffline(req, out var dto, out string err);
+            return new BackendApiResult<EnhanceEquipmentResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool EnhanceEquipmentOffline(EnhanceEquipmentRequest req, out EnhanceEquipmentResponseDto response, out string errorCode, Func<double> rngOverride = null)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (req == null || req.EquipmentId == Guid.Empty) { errorCode = "INVALID_REQUEST"; return false; }
+
+            EquipmentInstanceDto eq = null;
+            if (Profile?.Equipment != null)
+            {
+                for (int i = 0; i < Profile.Equipment.Count; i++)
+                {
+                    if (Profile.Equipment[i] != null && Profile.Equipment[i].Id == req.EquipmentId) { eq = Profile.Equipment[i]; break; }
+                }
+            }
+            if (eq == null) { errorCode = "EQUIPMENT_NOT_FOUND"; return false; }
+            if (eq.EnhancementLevel >= BlacksmithMath.MaxEnhancementLevel) { errorCode = "MAX_ENHANCE_REACHED"; return false; }
+
+            int targetLevel = eq.EnhancementLevel + 1;
+            var cost = BlacksmithMath.ComputeEnhanceCost(targetLevel);
+            if (Profile.Gold < cost.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            if (GetInventoryQuantity(cost.OreItemId) < cost.OreQuantity) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+            if (req.UseProtectionCharm && GetInventoryQuantity("charm_forge_protection") < 1) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+
+            Profile.Gold -= cost.GoldCost;
+            TryConsumeItemOrQualityOffline(cost.OreItemId, cost.OreQuantity);
+            if (req.UseProtectionCharm) TryConsumeItemOrQualityOffline("charm_forge_protection", 1);
+
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            float chance = BlacksmithMath.ComputeTotalEnhanceSuccessChance(mbp.BlacksmithRank, targetLevel, req.HammerAccuracy);
+            Func<double> rng = rngOverride ?? (() => UnityEngine.Random.value);
+
+            bool succeeded = rng() < chance;
+            bool great = false;
+            int greatPct = 0;
+            bool shattered = false;
+            int pts = 0;
+            bool overLevel = false;
+            var recoveredGems = new List<string>();
+
+            if (succeeded)
+            {
+                eq.EnhancementLevel = targetLevel;
+                mbp.TotalEnhancedSuccesses++;
+                pts = BlacksmithMath.ComputeRankProgressPoints(mbp.BlacksmithRank, targetLevel);
+                overLevel = BlacksmithMath.IsOverLevelEnhancement(mbp.BlacksmithRank, targetLevel);
+                mbp.RankEnhancePoints += pts;
+                if (overLevel) mbp.RankOverLevelSuccesses++;
+
+                if (rng() < BlacksmithMath.ComputeGreatSuccessChance(mbp.BlacksmithRank, req.HammerAccuracy))
+                {
+                    great = true;
+                    greatPct = BlacksmithMath.RollGreatSuccessBonusPercent(req.HammerAccuracy, rng);
+                    eq.GreatSuccessBonusPercent += greatPct;
+                    mbp.TotalGreatSuccesses++;
+                }
+                AddOfflineProfessionXp(ProfessionType.Blacksmithing, 25 + targetLevel * 8 + (overLevel ? 20 : 0));
+            }
+            else if (!req.UseProtectionCharm)
+            {
+                eq.FailCount++;
+                eq.FailurePenaltyPercent = System.Math.Min(45, eq.FailurePenaltyPercent + BlacksmithMath.FailStatPenaltyPercent);
+                AddOfflineProfessionXp(ProfessionType.Blacksmithing, 10);
+                if (eq.FailCount >= BlacksmithMath.MaxUnprotectedFailsBeforeShatter)
+                {
+                    shattered = true;
+                    mbp.TotalItemsShattered++;
+                    if (eq.SocketedGemIds != null)
+                    {
+                        for (int i = 0; i < eq.SocketedGemIds.Count; i++)
+                        {
+                            AddLocalInventory(eq.SocketedGemIds[i], 1);
+                            recoveredGems.Add(eq.SocketedGemIds[i]);
+                        }
+                    }
+                    Profile.Equipment.Remove(eq);
+                }
+            }
+
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+            response = new EnhanceEquipmentResponseDto
+            {
+                Succeeded = succeeded,
+                GreatSuccess = great,
+                GreatSuccessBonusPercent = greatPct,
+                Shattered = shattered,
+                ProtectionUsed = req.UseProtectionCharm,
+                PointsEarned = pts,
+                WasOverLevel = overLevel,
+                EffectiveSuccessRate = chance,
+                RecoveredGemIds = recoveredGems,
+                Equipment = shattered ? null : eq,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> BlacksmithRankUpAsync()
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().BlacksmithRankUpAsync();
+                if (res.Success && res.Data != null) SetProfile(res.Data);
+                return res;
+            }
+            bool ok = BlacksmithRankUpOffline(out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool BlacksmithRankUpOffline(out string errorCode)
+        {
+            errorCode = string.Empty;
+            var mbp = EnsureOfflineMiningBlacksmithProgress();
+            if (!BlacksmithMath.CanBlacksmithRankUp(mbp)) { errorCode = "RANK_CONDITIONS_NOT_MET"; return false; }
+            int reqPts = BlacksmithMath.GetRequiredPointsForNextRank(mbp.BlacksmithRank);
+            mbp.RankEnhancePoints = System.Math.Max(0, mbp.RankEnhancePoints - reqPts);
+            mbp.RankOverLevelSuccesses = 0;
+            mbp.BlacksmithRank = System.Math.Min(5, mbp.BlacksmithRank + 1);
+            AddOfflineProfessionXp(ProfessionType.Blacksmithing, 110);
+            ProfileUpdated?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> SocketGemAsync(Guid equipmentId, string gemItemId)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().SocketGemAsync(equipmentId, gemItemId);
+                if (res.Success && res.Data != null)
+                {
+                    SetProfile(res.Data);
+                    ActiveWeaponChanged?.Invoke();
+                }
+                return res;
+            }
+            bool ok = SocketGemOffline(equipmentId, gemItemId, out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool SocketGemOffline(Guid equipmentId, string gemItemId, out string errorCode)
+        {
+            errorCode = string.Empty;
+            if (string.IsNullOrEmpty(gemItemId) || !GameCatalog.Gems.ContainsKey(gemItemId)) { errorCode = "INVALID_GEM"; return false; }
+            EquipmentInstanceDto eq = null;
+            if (Profile?.Equipment != null)
+            {
+                for (int i = 0; i < Profile.Equipment.Count; i++)
+                {
+                    if (Profile.Equipment[i] != null && Profile.Equipment[i].Id == equipmentId) { eq = Profile.Equipment[i]; break; }
+                }
+            }
+            if (eq == null) { errorCode = "EQUIPMENT_NOT_FOUND"; return false; }
+            eq.SocketedGemIds ??= new List<string>();
+            if (eq.SocketedGemIds.Count >= BlacksmithMath.MaxGemSlots) { errorCode = "GEM_SLOTS_FULL"; return false; }
+            if (!TryConsumeItemOrQualityOffline(gemItemId, 1)) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+
+            eq.SocketedGemIds.Add(gemItemId);
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> RepairEquipmentAsync(Guid equipmentId)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().RepairEquipmentAsync(equipmentId);
+                if (res.Success && res.Data != null)
+                {
+                    SetProfile(res.Data);
+                    ActiveWeaponChanged?.Invoke();
+                }
+                return res;
+            }
+            bool ok = RepairEquipmentOffline(equipmentId, out string err);
+            return new BackendApiResult<PlayerProfileDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = ok ? Profile : null,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool RepairEquipmentOffline(Guid equipmentId, out string errorCode)
+        {
+            errorCode = string.Empty;
+            EquipmentInstanceDto eq = null;
+            if (Profile?.Equipment != null)
+            {
+                for (int i = 0; i < Profile.Equipment.Count; i++)
+                {
+                    if (Profile.Equipment[i] != null && Profile.Equipment[i].Id == equipmentId) { eq = Profile.Equipment[i]; break; }
+                }
+            }
+            if (eq == null) { errorCode = "EQUIPMENT_NOT_FOUND"; return false; }
+            if (eq.Durability >= eq.MaxDurability) { errorCode = "ALREADY_FULL_DURABILITY"; return false; }
+            var cost = BlacksmithMath.ComputeRepairCost(eq);
+            if (Profile.Gold < cost.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            if (cost.OreQuantity > 0 && GetInventoryQuantity(cost.OreItemId) < cost.OreQuantity) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+
+            Profile.Gold -= cost.GoldCost;
+            if (cost.OreQuantity > 0) TryConsumeItemOrQualityOffline(cost.OreItemId, cost.OreQuantity);
+            eq.Durability = eq.MaxDurability;
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+            return true;
+        }
+
+        public async Task<BackendApiResult<DismantleEquipmentResponseDto>> DismantleEquipmentAsync(Guid equipmentId)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().DismantleEquipmentAsync(equipmentId);
+                if (res.Success && res.Data != null)
+                {
+                    SetProfile(res.Data.Profile);
+                    ActiveWeaponChanged?.Invoke();
+                }
+                return res;
+            }
+            bool ok = DismantleEquipmentOffline(equipmentId, out var dto, out string err);
+            return new BackendApiResult<DismantleEquipmentResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool DismantleEquipmentOffline(Guid equipmentId, out DismantleEquipmentResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            EquipmentInstanceDto eq = null;
+            if (Profile?.Equipment != null)
+            {
+                for (int i = 0; i < Profile.Equipment.Count; i++)
+                {
+                    if (Profile.Equipment[i] != null && Profile.Equipment[i].Id == equipmentId) { eq = Profile.Equipment[i]; break; }
+                }
+            }
+            if (eq == null) { errorCode = "EQUIPMENT_NOT_FOUND"; return false; }
+
+            var yield = BlacksmithMath.ComputeDismantleYield(eq);
+            var gems = new List<string>();
+            if (eq.SocketedGemIds != null)
+            {
+                for (int i = 0; i < eq.SocketedGemIds.Count; i++)
+                {
+                    AddLocalInventory(eq.SocketedGemIds[i], 1);
+                    gems.Add(eq.SocketedGemIds[i]);
+                }
+            }
+            for (int i = 0; i < yield.SalvagedMaterials.Count; i++)
+            {
+                AddLocalInventory(yield.SalvagedMaterials[i].ItemId, yield.SalvagedMaterials[i].Quantity);
+            }
+            Profile.Gold += yield.GoldReward;
+            Profile.Equipment.Remove(eq);
+            AddOfflineProfessionXp(ProfessionType.Blacksmithing, 15);
+            ProfileUpdated?.Invoke();
+            ActiveWeaponChanged?.Invoke();
+
+            response = new DismantleEquipmentResponseDto
+            {
+                RecoveredGemIds = gems,
+                SalvagedMaterials = yield.SalvagedMaterials,
+                GoldRecovered = yield.GoldReward,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<PlayerProfileDto>> BuyProtectionCharmAsync(int quantity = 1)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().BuyProtectionCharmAsync(quantity);
+                if (res.Success && res.Data != null) SetProfile(res.Data);
+                return res;
+            }
+            long totalCost = GameCatalog.Items["charm_forge_protection"].BuyPrice * (long)System.Math.Max(1, quantity);
+            if (Profile.Gold < totalCost)
+            {
+                return new BackendApiResult<PlayerProfileDto>
+                {
+                    Success = false,
+                    StatusCode = 409,
+                    Error = new ApiErrorDto { Code = "INSUFFICIENT_GOLD", Message = LocalizationManager.GetErrorMessage("INSUFFICIENT_GOLD") }
+                };
+            }
+            Profile.Gold -= totalCost;
+            AddLocalInventory("charm_forge_protection", System.Math.Max(1, quantity));
+            ProfileUpdated?.Invoke();
+            return new BackendApiResult<PlayerProfileDto> { Success = true, StatusCode = 200, Data = Profile };
+        }
+
+        public async Task<BackendApiResult<MonsterDropResponseDto>> ClaimMonsterDropAsync(bool isBoss, bool isNightmare)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().ClaimMonsterDropAsync(isBoss, isNightmare);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            var loot = MiningMath.RollMonsterLoot(isBoss, isNightmare, () => UnityEngine.Random.value);
+            if (!string.IsNullOrEmpty(loot.DroppedRuneId)) AddLocalInventory(loot.DroppedRuneId, 1);
+            EquipmentInstanceDto droppedEq = null;
+            if (!string.IsNullOrEmpty(loot.DroppedWeaponId) && GameCatalog.Items.TryGetValue(loot.DroppedWeaponId, out var wDef))
+            {
+                var stats = CraftingMath.ComputeCraftedStats(wDef, isBoss ? 7 : 4);
+                droppedEq = new EquipmentInstanceDto
+                {
+                    Id = Guid.NewGuid(),
+                    ItemId = wDef.Id,
+                    QualityTier = stats.Tier,
+                    AttackBonus = stats.AttackBonus,
+                    DefenseBonus = stats.DefenseBonus,
+                    Durability = stats.MaxDurability,
+                    MaxDurability = stats.MaxDurability,
+                    CrafterPlayerId = Guid.Empty,
+                    CrafterName = isBoss ? "Ancient Sentinel" : "Shrine Guard",
+                    CraftedAtUtc = DateTime.UtcNow,
+                    RuneId = loot.DroppedRuneId,
+                    SocketedGemIds = new List<string>(),
+                    IsMonsterDrop = true
+                };
+                Profile.Equipment ??= new List<EquipmentInstanceDto>();
+                Profile.Equipment.Add(droppedEq);
+            }
+            AddOfflineProfessionXp(ProfessionType.Warrior, isBoss ? 55 : 22);
+            ProfileUpdated?.Invoke();
+            return new BackendApiResult<MonsterDropResponseDto>
+            {
+                Success = true,
+                StatusCode = 200,
+                Data = new MonsterDropResponseDto { DroppedRuneId = loot.DroppedRuneId, DroppedWeapon = droppedEq, Profile = Profile }
+            };
         }
     }
 }

@@ -21,7 +21,11 @@ namespace AF.Shared.Enums
         Equipment,
         BossDrop,
         Fertilizer,
-        Bait
+        Bait,
+        Gem,
+        Rune,
+        Geode,
+        ProtectionCharm
     }
 
     public enum CropQuality
@@ -64,7 +68,41 @@ namespace AF.Shared.Enums
         FarmForceMutations = 6,
         FarmGrantMysteryPouch = 7,
         FishingStarterKit = 8,
-        FishingUnlockAllMax = 9
+        FishingUnlockAllMax = 9,
+        MiningBlacksmithStarterKit = 10,
+        MiningBlacksmithUnlockAllMax = 11
+    }
+
+    public enum PickaxeTier
+    {
+        Wood = 1,
+        Iron = 2,
+        Gold = 3,
+        Mythril = 4,
+        Void = 5
+    }
+
+    public enum GemStatKind
+    {
+        AttackBonus = 0,
+        StaminaAndCharged = 1,
+        HpAndDefense = 2,
+        ParryWindow = 3,
+        CritChance = 4,
+        FishingLuck = 5,
+        FarmMutationAndYield = 6,
+        MiningDropRate = 7
+    }
+
+    public enum RuneEffectKind
+    {
+        None = 0,
+        Lifesteal = 1,
+        CritSurge = 2,
+        StaminaSiphon = 3,
+        ChargedMastery = 4,
+        ParryExecution = 5,
+        IronBulwark = 6
     }
 
     public enum FishRarity

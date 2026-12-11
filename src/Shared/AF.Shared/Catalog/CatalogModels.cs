@@ -26,6 +26,7 @@ namespace AF.Shared.Catalog
         public string BaseCropItemId { get; set; } = string.Empty;
         public int RequiredFarmRank { get; set; } = 1;
         public bool IsLegendaryCrop { get; set; }
+        public bool IsLegendaryEquipment { get; set; }
     }
 
     public class CropDefinition
@@ -37,6 +38,7 @@ namespace AF.Shared.Catalog
         public int BonusSeedChance { get; set; }
         public int RequiredFarmRank { get; set; } = 1;
         public bool IsLegendaryCrop { get; set; }
+        public bool IsLegendaryEquipment { get; set; }
     }
 
     public class RecipeIngredient
@@ -121,5 +123,46 @@ namespace AF.Shared.Catalog
         public float MutationBonus { get; set; }
         public float TreasureBonus { get; set; }
         public float EpicLegendaryBonus { get; set; }
+    }
+
+    public class PickaxeDefinition
+    {
+        public PickaxeTier Tier { get; set; } = PickaxeTier.Wood;
+        public string Id { get; set; } = string.Empty;
+        public int RequiredMiningRank { get; set; } = 1;
+        public int GoldCost { get; set; }
+        public List<RecipeIngredient> Ingredients { get; set; } = new List<RecipeIngredient>();
+        public int MineDamage { get; set; } = 1;
+        public float RareBonus { get; set; }
+        public float GeodeBonus { get; set; }
+    }
+
+    public class GemDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public GemStatKind StatKind { get; set; }
+        public float PrimaryValue { get; set; }
+        public float SecondaryValue { get; set; }
+        public int SellPrice { get; set; } = 120;
+        public string ColorHex { get; set; } = "#FFFFFF";
+    }
+
+    public class RuneDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public RuneEffectKind EffectKind { get; set; }
+        public float Value { get; set; }
+        public float SecondaryValue { get; set; }
+        public int SellPrice { get; set; } = 180;
+        public string ColorHex { get; set; } = "#FFAA33";
+    }
+
+    public class MineralAlmanacDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public PickaxeTier MinPickaxeTier { get; set; } = PickaxeTier.Wood;
+        public bool IsGeodeDrop { get; set; }
+        public FishRarity Rarity { get; set; } = FishRarity.Common;
+        public int BaseSellPrice { get; set; } = 20;
     }
 }

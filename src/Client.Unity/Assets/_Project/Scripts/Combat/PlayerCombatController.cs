@@ -239,6 +239,7 @@ namespace AF.Client.Combat
         {
             var stats = GameSessionState.Instance.GetEffectiveCombatStats();
             var fishBonuses = GameSessionState.Instance.GetEffectiveFishingCombatBonuses();
+            var gearAgg = GameSessionState.Instance.GetEffectiveGearAggregates();
             CombatModel.ConfigureStats(
                 stats.MaxHp,
                 stats.MaxStamina,
@@ -248,7 +249,13 @@ namespace AF.Client.Combat
                 stats.StaminaRegenMultiplier,
                 resetVitals,
                 fishBonuses.ParryWindowBonusSeconds,
-                fishBonuses.ChargedDamageMultiplier);
+                fishBonuses.ChargedDamageMultiplier,
+                gearAgg.CritChanceBonus,
+                1.5f + gearAgg.CritDamageBonus,
+                gearAgg.LifestealPercent,
+                gearAgg.StaminaOnHit,
+                gearAgg.DamageReductionPercent,
+                gearAgg.RiposteDamageBonus);
 
             var archetype = GameSessionState.Instance.GetActiveWeaponArchetype();
             CombatModel.SetWeaponArchetype(archetype);
@@ -400,6 +407,8 @@ namespace AF.Client.Combat
             if (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen) return true;
             if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen) return true;
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
+            if (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen) return true;
+            if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
         }
@@ -774,6 +783,7 @@ namespace AF.Client.Combat
         {
             var profile = CombatMath.GetWeaponProfile(CombatModel.ActiveArchetype);
             BossTelegraphAI targetBoss = null;
+            ArenaGuardAI targetGuard = null;
             bool targetIsStaggered = false;
             float bossMaxHp = 0f;
 
@@ -787,6 +797,15 @@ namespace AF.Client.Combat
                         : targetBoss.Model.Phase;
                     targetIsStaggered = p == BossPhase.Staggered;
                     bossMaxHp = targetBoss.Model.MaxHp;
+                }
+                else
+                {
+                    targetGuard = FindMeleeTargetGuard(profile);
+                    if (targetGuard != null && !targetGuard.IsDefeated)
+                    {
+                        targetIsStaggered = targetGuard.IsStaggered;
+                        bossMaxHp = targetGuard.MaxHp;
+                    }
                 }
             }
 
@@ -852,8 +871,34 @@ namespace AF.Client.Combat
             {
                 ApplyHitToBoss(targetBoss, damage, targetBoss.transform.position, CombatModel.LastAttackWasRiposte, CombatModel.LastAttackWasCharged);
             }
+            else if (targetGuard != null && !targetGuard.IsDefeated)
+            {
+                ApplyHitToGuard(targetGuard, damage, targetGuard.transform.position, CombatModel.LastAttackWasRiposte, CombatModel.LastAttackWasCharged);
+            }
 
             return true;
+        }
+
+        private ArenaGuardAI FindMeleeTargetGuard(WeaponProfile profile)
+        {
+            float range = Mathf.Max(attackRange, profile.Range);
+            Vector3 probeCenter = transform.position + _facingDirection * (range * 0.45f);
+            var hits = Physics.OverlapSphere(probeCenter, range);
+            float minDot = Mathf.Cos(profile.ArcDegrees * 0.5f * Mathf.Deg2Rad);
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var guard = hits[i].GetComponentInParent<ArenaGuardAI>();
+                if (guard == null || guard.IsDefeated) continue;
+                Vector3 toGuard = guard.transform.position - transform.position;
+                toGuard.y = 0f;
+                float dist = toGuard.magnitude;
+                if (dist <= 2.4f || (dist > 0.01f && Vector3.Dot(_facingDirection, toGuard / dist) >= minDot))
+                {
+                    return guard;
+                }
+            }
+            return null;
         }
 
         private BossTelegraphAI FindMeleeTargetBoss(WeaponProfile profile)
@@ -890,15 +935,40 @@ namespace AF.Client.Combat
             ApplyHitToBoss(boss, damage, hitPos, isRiposte: false, isCharged: false);
         }
 
+        internal void NotifyRangedProjectileHitGuard(ArenaGuardAI guard, float damage, Vector3 hitPos)
+        {
+            if (guard == null || guard.IsDefeated) return;
+            ApplyHitToGuard(guard, damage, hitPos, isRiposte: false, isCharged: false);
+        }
+
+        private void ApplyHitToGuard(ArenaGuardAI guard, float damage, Vector3 hitPos, bool isRiposte, bool isCharged)
+        {
+            CombatModel.ApplyOutgoingHitEffects(damage, UnityEngine.Random.value, out bool wasCrit, out float finalDamage, out float lifestealHp);
+            guard.ApplyPlayerHit(finalDamage);
+            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp);
+        }
+
         private void ApplyHitToBoss(BossTelegraphAI boss, float damage, Vector3 hitPos, bool isRiposte, bool isCharged)
         {
+            CombatModel.ApplyOutgoingHitEffects(damage, UnityEngine.Random.value, out bool wasCrit, out float finalDamage, out float lifestealHp);
+
             if (!IsSpawned || IsServer)
             {
-                boss.ApplyPlayerHit(damage);
+                boss.ApplyPlayerHit(finalDamage);
             }
             else if (boss.IsSpawned)
             {
-                RequestAttackBossServerRpc(boss.NetworkObjectId, damage);
+                RequestAttackBossServerRpc(boss.NetworkObjectId, finalDamage);
+            }
+
+            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp);
+        }
+
+        private void PlayOutgoingHitFeedback(Vector3 hitPos, float damage, bool isRiposte, bool isCharged, bool wasCrit, float lifestealHp)
+        {
+            if (lifestealHp >= 0.8f)
+            {
+                CombatFeedbackManager.SpawnFloatingText(transform.position + Vector3.up * 0.4f, LocalizationManager.Format("ui.combat_lifesteal", $"{lifestealHp:0}"), AFUiTheme.TextSuccess, 18f);
             }
 
             if (isRiposte)
@@ -914,6 +984,14 @@ namespace AF.Client.Combat
                     LocalizationManager.Format("combat.riposte", $"{damage:0}"),
                     AFUiTheme.TextGold,
                     26f);
+            }
+            else if (wasCrit)
+            {
+                AudioSettingsManager.PlayHitImpact(heavy: true);
+                CombatFeedbackManager.TriggerHitstop(0.055f);
+                CombatFeedbackManager.ShakeCamera(0.24f, 0.16f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.84f, 0.18f), 13, 10f, 0.26f);
+                CombatFeedbackManager.SpawnFloatingText(hitPos, LocalizationManager.Format("ui.combat_crit", $"{damage:0}"), AFUiTheme.TextGold, 25f);
             }
             else if (isCharged)
             {
@@ -1074,6 +1152,46 @@ namespace AF.Client.Combat
             {
                 closestPlot.TryUpgradeSoilFromPlayer(gameObject);
             }
+        }
+
+        public HitResolution ReceiveGuardAttack(float rawDamage, ArenaGuardAI sourceGuard)
+        {
+            var res = CombatModel.ReceiveIncomingHit(rawDamage, out float taken, isParryable: true);
+            if (res == HitResolution.Parried)
+            {
+                AudioSettingsManager.PlayParryClang();
+                CombatFeedbackManager.SpawnSparkBurst(transform.position + _facingDirection * 0.8f + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.88f, 0.24f), 14, 11f, 0.28f);
+                CombatFeedbackManager.TriggerHitstop(0.065f);
+                CombatFeedbackManager.SpawnFloatingText(transform.position, LocalizationManager.Get("combat.parry"), AFUiTheme.TextGold, 24f);
+            }
+            else if (res == HitResolution.Dodged)
+            {
+                CombatFeedbackManager.SpawnFloatingText(transform.position, LocalizationManager.Get("combat.dodged"), AFUiTheme.TextSuccess, 20f);
+            }
+            else if (res == HitResolution.Died)
+            {
+                SetBossCollisionIgnored(false);
+                CombatFeedbackManager.ShakeCamera(0.42f, 0.35f);
+                var survival = FindFirstObjectByType<SoftcoreSurvivalSystem>();
+                if (survival != null) survival.HandleLocalPlayerDeath(transform.position, gameObject);
+                CombatModel.ReviveFull();
+                RefreshStatsFromSession(resetVitals: true);
+            }
+            else if (taken > 0f)
+            {
+                _hitFlashTimer = 0.13f;
+                if (sourceGuard != null)
+                {
+                    Vector3 pushDir = transform.position - sourceGuard.transform.position;
+                    pushDir.y = 0f;
+                    if (pushDir.sqrMagnitude > 0.01f) _knockbackVelocity = pushDir.normalized * 6.0f;
+                }
+                AudioSettingsManager.PlayAlert();
+                CombatFeedbackManager.SpawnFloatingText(transform.position, $"-{taken:0}", AFUiTheme.TextDanger, 20f);
+            }
+
+            if (IsSpawned && IsOwner) NetworkHp.Value = CombatModel.CurrentHp;
+            return res;
         }
 
         public HitResolution ReceiveBossAttack(float rawDamage, BossTelegraphAI sourceBoss = null)

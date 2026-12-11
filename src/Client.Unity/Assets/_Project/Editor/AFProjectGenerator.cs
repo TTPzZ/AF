@@ -98,6 +98,9 @@ namespace AF.Client.Editor
             var matOreCoal = CreateOrUpdateMaterial("Mat_OreCoal", new Color(0.18f, 0.18f, 0.20f), 0.20f);
             var matOreGold = CreateOrUpdateMaterial("Mat_OreGold", new Color(0.95f, 0.76f, 0.18f), 0.55f, metallic: 0.60f);
             var matOreMythril = CreateOrUpdateMaterial("Mat_OreMythril", new Color(0.24f, 0.86f, 0.92f), 0.55f, metallic: 0.40f);
+            var matOreAncient = CreateOrUpdateMaterial("Mat_OreAncientCrystal", new Color(0.32f, 0.78f, 0.96f), 0.72f, metallic: 0.35f, emissionColor: new Color(0.14f, 0.38f, 0.56f));
+            var matOreGeode = CreateOrUpdateMaterial("Mat_OreGeode", new Color(0.54f, 0.32f, 0.78f), 0.60f, metallic: 0.25f, emissionColor: new Color(0.18f, 0.08f, 0.32f));
+            var matArenaGuard = CreateOrUpdateMaterial("Mat_ArenaGuard", new Color(0.34f, 0.20f, 0.22f), 0.45f, metallic: 0.45f);
             var matPortal = CreateOrUpdateMaterial("Mat_Portal", new Color(0.56f, 0.24f, 0.88f), 0.45f, emissionColor: new Color(0.32f, 0.12f, 0.55f));
             var matTerminal = CreateOrUpdateMaterial("Mat_Terminal", new Color(0.18f, 0.72f, 0.64f), 0.30f);
             var matPineFoliage = CreateOrUpdateMaterial("Mat_PineFoliage", new Color(0.17f, 0.38f, 0.20f), 0.15f);
@@ -136,7 +139,13 @@ namespace AF.Client.Editor
                 matPortal,
                 matTerminal,
                 matPineFoliage,
-                matRock);
+                matRock,
+                matOreIron,
+                matOreCoal,
+                matOreGold,
+                matOreMythril,
+                matOreAncient,
+                matOreGeode);
 
             BuildBossArenaScene(
                 bossArenaScenePath,
@@ -153,7 +162,8 @@ namespace AF.Client.Editor
                 matOreMythril,
                 matPortal,
                 matPineFoliage,
-                matRock);
+                matRock,
+                matArenaGuard);
 
             // Keep unused material references clean (referenced by assets)
             _ = matSoil;
@@ -815,6 +825,8 @@ namespace AF.Client.Editor
             uiRoot.AddComponent<FarmSeedQuickbarUI>();
             uiRoot.AddComponent<FarmHubModalUI>();
             uiRoot.AddComponent<FishingHubModalUI>();
+            uiRoot.AddComponent<ForgeMinigameUI>();
+            uiRoot.AddComponent<ForgeHubModalUI>();
             uiRoot.AddComponent<SignalRWebSocketClient>();
             uiRoot.AddComponent<BackendTerminalUI>();
 
@@ -838,7 +850,13 @@ namespace AF.Client.Editor
             Material matPortal,
             Material matTerminal,
             Material matPineFoliage,
-            Material matRock)
+            Material matRock,
+            Material matOreIron,
+            Material matOreCoal,
+            Material matOreGold,
+            Material matOreMythril,
+            Material matOreAncient,
+            Material matOreGeode)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(6f, 1f, 6f), out var coopManager);
@@ -1003,6 +1021,16 @@ namespace AF.Client.Editor
                 rockNode.Profession = AF.Shared.Enums.ProfessionType.Mining;
             }
 
+            // Tiered Homestead Quarry (Mining 2.0 V2 Veins & Geodes) cleanly outside [-20, +20] East/NE flank
+            CreateMiningNode("Quarry_Coal", new Vector3(25.5f, 0f, 11f), "ore_coal", meshes["Mesh_OreNode"], matOreCoal, useMiningV2: true);
+            CreateMiningNode("Quarry_Iron_1", new Vector3(27.5f, 0f, 13f), "ore_iron", meshes["Mesh_OreNode"], matOreIron, useMiningV2: true);
+            CreateMiningNode("Quarry_Iron_2", new Vector3(25.5f, 0f, 15.5f), "ore_iron", meshes["Mesh_OreNode"], matOreIron, useMiningV2: true);
+            CreateMiningNode("Quarry_Gold", new Vector3(29.0f, 0f, 15.5f), "ore_gold", meshes["Mesh_OreNode"], matOreGold, useMiningV2: true);
+            CreateMiningNode("Quarry_Mythril", new Vector3(28.5f, 0f, 18.5f), "ore_mythril", meshes["Mesh_OreNode"], matOreMythril, useMiningV2: true);
+            CreateMiningNode("Quarry_Geode_Rough", new Vector3(25.5f, 0f, 19.0f), "geode_rough", meshes["Mesh_GeodeNode"], matOreGeode, useMiningV2: true);
+            CreateMiningNode("Quarry_AncientCrystal", new Vector3(30.5f, 0f, 20.5f), "ore_ancient_crystal", meshes["Mesh_AncientCrystalNode"], matOreAncient, useMiningV2: true);
+            CreateMiningNode("Quarry_Geode_Crystal", new Vector3(27.5f, 0f, 21.5f), "geode_crystal", meshes["Mesh_GeodeNode"], matOreGeode, useMiningV2: true);
+
             // PlayerSpawnPoint outside [-20, +20]
             var spawnPos = new Vector3(0f, 1.0f, -22f);
             var spawnPoint = new GameObject("PlayerSpawnPoint");
@@ -1028,7 +1056,8 @@ namespace AF.Client.Editor
             Material matOreMythril,
             Material matPortal,
             Material matPineFoliage,
-            Material matRock)
+            Material matRock,
+            Material matArenaGuard)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(9f, 1f, 9f), out var coopManager);
@@ -1073,6 +1102,11 @@ namespace AF.Client.Editor
             CreateMiningNode("MiningNode_Coal", new Vector3(16f, 0f, -2f), "ore_coal", meshes["Mesh_OreNode"], matOreCoal);
             CreateMiningNode("MiningNode_Mythril", new Vector3(16f, 0f, 12f), "ore_mythril", meshes["Mesh_OreNode"], matOreMythril);
             CreateMiningNode("MiningNode_Gold", new Vector3(-16f, 0f, 12f), "ore_gold", meshes["Mesh_OreNode"], matOreGold);
+
+            // 3 Soul-like Arena Guards along flanks (drop Runes & pre-enchanted Weapons)
+            CreateArenaGuard("ArenaGuard_West", new Vector3(-11.5f, 1.0f, -6.5f), elite: false, hp: 160f, meshes["Mesh_ArenaGuardBody"], matArenaGuard);
+            CreateArenaGuard("ArenaGuard_East", new Vector3(11.5f, 1.0f, -6.5f), elite: false, hp: 160f, meshes["Mesh_ArenaGuardBody"], matArenaGuard);
+            CreateArenaGuard("ArenaGuard_Elite", new Vector3(11.5f, 1.0f, 4.5f), elite: true, hp: 240f, meshes["Mesh_ArenaGuardBody"], matArenaGuard);
 
             // Return Portal -> HomesteadScene (Extracts TripLoot!)
             var returnPortal = new GameObject("ReturnPortalToHomestead");
@@ -1130,7 +1164,7 @@ namespace AF.Client.Editor
             EditorSceneManager.SaveScene(scene, scenePath);
         }
 
-        private static void CreateMiningNode(string nodeName, Vector3 position, string oreItemId, Mesh oreMesh, Material mat)
+        private static void CreateMiningNode(string nodeName, Vector3 position, string oreItemId, Mesh oreMesh, Material mat, bool useMiningV2 = false)
         {
             var node = new GameObject(nodeName);
             node.tag = "Interactable";
@@ -1148,6 +1182,26 @@ namespace AF.Client.Editor
 
             var comp = node.AddComponent<MiningNodeInteractable>();
             comp.OreItemId = oreItemId;
+            comp.UseMiningV2 = useMiningV2;
+        }
+
+        private static void CreateArenaGuard(string guardName, Vector3 position, bool elite, float hp, Mesh guardMesh, Material mat)
+        {
+            var go = new GameObject(guardName);
+            go.transform.position = position;
+            if (elite) go.transform.localScale = new Vector3(1.22f, 1.22f, 1.22f);
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = guardMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+
+            var col = go.AddComponent<BoxCollider>();
+            col.center = Vector3.zero;
+            col.size = new Vector3(1.3f, 1.9f, 1.3f);
+
+            var ai = go.AddComponent<ArenaGuardAI>();
+            ai.Configure(elite, hp);
         }
 
         private static void CreateHomesteadStation<T>(

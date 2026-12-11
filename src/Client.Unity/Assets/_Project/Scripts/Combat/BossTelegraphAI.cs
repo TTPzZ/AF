@@ -645,17 +645,17 @@ namespace AF.Client.Combat
             }
             else
             {
-                GrantLocalBossRewards();
+                GrantLocalBossRewards(Model.IsNightmareMode);
             }
         }
 
         [ClientRpc]
         private void GrantBossRewardsClientRpc()
         {
-            GrantLocalBossRewards();
+            GrantLocalBossRewards(Model != null && Model.IsNightmareMode);
         }
 
-        private static void GrantLocalBossRewards()
+        private static async void GrantLocalBossRewards(bool isNightmare)
         {
             GameSessionState.Instance.AddTripLoot("drop_beast_fang", 1);
             GameSessionState.Instance.AddTripLoot("drop_boss_core", 1);
@@ -663,6 +663,27 @@ namespace AF.Client.Combat
             GameSessionState.Instance.SetStatus(msg);
             GameSessionState.Instance.PushToast(msg);
             AudioSettingsManager.PlayCraftSuccess();
+
+            var res = await GameSessionState.Instance.ClaimMonsterDropAsync(isBoss: true, isNightmare: isNightmare);
+            if (res.Success && res.Data != null)
+            {
+                if (res.Data.DroppedWeapon != null)
+                {
+                    string dropMsg = LocalizationManager.Format(
+                        "status.MONSTER_DROP_WEAPON",
+                        LocalizationManager.GetItemName(res.Data.DroppedWeapon.ItemId),
+                        LocalizationManager.GetItemName(res.Data.DroppedWeapon.RuneId));
+                    GameSessionState.Instance.PushToast(dropMsg);
+                    AudioSettingsManager.PlayGreatSuccessFanfare();
+                }
+                else if (!string.IsNullOrEmpty(res.Data.DroppedRuneId))
+                {
+                    string runeMsg = LocalizationManager.Format(
+                        "status.MONSTER_DROP_RUNE",
+                        LocalizationManager.GetItemName(res.Data.DroppedRuneId));
+                    GameSessionState.Instance.PushToast(runeMsg);
+                }
+            }
         }
 
         private void UpdateAnimationAndTelegraphCues(BossPhase phase, BossAttackKind kind, float progress, bool isPhaseTwo, bool isDelayedFinisher)

@@ -62,6 +62,7 @@ namespace AF.Client.UI
         private TextMeshProUGUI _openFishBtnLabel;
         private TextMeshProUGUI _openForgeBtnLabel;
         private TextMeshProUGUI _openCookBtnLabel;
+        private TextMeshProUGUI _openSkinBtnLabel;
 
         // Bottom-Left Hotkeys Legend
         private TextMeshProUGUI _hotkeysText;
@@ -147,7 +148,7 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null && _skillBarRect != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null && _openSkinBtnLabel != null && _skillBarRect != null)
                 {
                     return;
                 }
@@ -232,6 +233,13 @@ namespace AF.Client.UI
             {
                 cookBtn.onClick.RemoveAllListeners();
                 cookBtn.onClick.AddListener(OnOpenCookClicked);
+            }
+            _openSkinBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenSkinButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var skinBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenSkinButton")?.GetComponent<Button>();
+            if (skinBtn != null)
+            {
+                skinBtn.onClick.RemoveAllListeners();
+                skinBtn.onClick.AddListener(OnOpenSkinClicked);
             }
             _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
             var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
@@ -406,7 +414,7 @@ namespace AF.Client.UI
             panel.anchorMax = new Vector2(1f, 1f);
             panel.pivot = new Vector2(1f, 1f);
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            panel.sizeDelta = new Vector2(680f, 160f);
+            panel.sizeDelta = new Vector2(780f, 160f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -448,6 +456,9 @@ namespace AF.Client.UI
                 _openCookBtnLabel.fontSizeMin = 9.5f;
                 _openCookBtnLabel.fontSizeMax = 12f;
             }
+
+            var (_, skinBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenSkinButton", "Skins [C]", AFUiTheme.ButtonDefault, OnOpenSkinClicked, width: 102f, height: 28f, fontSize: 12f);
+            _openSkinBtnLabel = skinBtnLbl;
 
             var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 88f, height: 28f, fontSize: 12f);
             _openRpgBtnLabel = btnLabel;
@@ -663,6 +674,17 @@ namespace AF.Client.UI
             CookingHubModalUI.Instance?.Toggle();
         }
 
+        private void OnOpenSkinClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            if (SkinSwitcherModalUI.Instance == null)
+            {
+                var uiRoot = GameObject.Find("AFUIRoot");
+                if (uiRoot != null) uiRoot.AddComponent<SkinSwitcherModalUI>();
+            }
+            SkinSwitcherModalUI.Instance?.Toggle();
+        }
+
         private void OnLanguageChanged(GameLanguage _)
         {
             RefreshLocalization();
@@ -723,6 +745,10 @@ namespace AF.Client.UI
             if (_openCookBtnLabel != null)
             {
                 _openCookBtnLabel.text = LocalizationManager.Get("ui.cook_hub_btn");
+            }
+            if (_openSkinBtnLabel != null)
+            {
+                _openSkinBtnLabel.text = LocalizationManager.Get("ui.skin_switcher_btn");
             }
             if (_hotkeysText != null)
             {
@@ -1121,7 +1147,8 @@ namespace AF.Client.UI
                                  || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
                                  || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
                                  || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
-                                 || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive);
+                                 || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive)
+                                 || (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen);
 
             if (modalBlocking || _cachedPlayer == null)
             {

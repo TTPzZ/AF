@@ -10,10 +10,12 @@ namespace AF.Client.Editor
         public const string AnimationsDir = "Assets/_Project/Animations";
         public const string ControllerPath = AnimationsDir + "/HumanoidCombatController.controller";
         private const string HaonAnimRoot = "Assets/Haons SD series Pack/Animation";
+        private const string KnightRoot = "Assets/Knight";
 
         public static RuntimeAnimatorController EnsureController()
         {
             EnsureFolder("Assets/_Project", "Animations");
+            EnsureKnightMixamoAssetsConfigured();
 
             // Fallback procedural clips
             var fallbackIdle = CreateOrUpdateClip("Anim_Idle", 1.2f, loop: true, yOffsetPeak: 0.02f);
@@ -26,8 +28,6 @@ namespace AF.Client.Editor
             // Real Haon SD Humanoid AnimationClips
             var idleClip = LoadFbxClip($"{HaonAnimRoot}/Common/StandA.FBX", "StandA@loop") ?? fallbackIdle;
             var runClip = LoadFbxClip($"{HaonAnimRoot}/Common/RunA_Front.FBX", "RunA_front@loop") ?? fallbackRun;
-            var parryClip = LoadFbxClip($"{HaonAnimRoot}/Common/StandB.FBX", "StandB@Loop") ?? fallbackParry;
-            var dodgeClip = LoadFbxClip($"{HaonAnimRoot}/Action Adventure(Adv)/Jump_One-cycle-Type(root).FBX", "Jump_Small root") ?? fallbackDodge;
 
             var wtdA1 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA1 np") ?? fallbackAttack;
             var wtdA2 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA2 np") ?? wtdA1;
@@ -35,7 +35,22 @@ namespace AF.Client.Editor
 
             var wgsA1 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA1") ?? fallbackAttack;
             var wgsA2 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA2") ?? wgsA1;
-            var wgsA3 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA3") ?? wgsA1;
+            var wgsA3Haon = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA3") ?? wgsA1;
+
+            // Mixamo clips from Assets/Knight/
+            var dodgeClip = LoadFbxClip($"{KnightRoot}/dodge.fbx", null)
+                            ?? LoadFbxClip($"{HaonAnimRoot}/Action Adventure(Adv)/Jump_One-cycle-Type(root).FBX", "Jump_Small root")
+                            ?? fallbackDodge;
+            var parryClip = LoadFbxClip($"{KnightRoot}/textures@Blocking.fbx", null)
+                            ?? LoadFbxClip($"{HaonAnimRoot}/Common/StandB.FBX", "StandB@Loop")
+                            ?? fallbackParry;
+            var deathClip = LoadFbxClip($"{KnightRoot}/textures@Standing Death Left 01.fbx", null) ?? fallbackDeath;
+            var drinkClip = LoadFbxClip($"{KnightRoot}/textures@Drinking.fbx", null) ?? idleClip;
+            var heavyFinisherClip = LoadFbxClip($"{KnightRoot}/textures@Heavy Weapon Swing.fbx", null) ?? wgsA3Haon;
+            var fishingCastClip = LoadFbxClip($"{KnightRoot}/textures@Fishing Cast.fbx", null) ?? wtdA1;
+            var fishingIdleClip = LoadFbxClip($"{KnightRoot}/textures@Fishing Idle.fbx", null) ?? idleClip;
+            var lifePickClip = LoadFbxClip($"{KnightRoot}/textures@Pick .fbx", null) ?? wtdA1;
+            var lifeMineChopClip = LoadFbxClip($"{KnightRoot}/textures@Standing Melee Attack Downward.fbx", null) ?? heavyFinisherClip;
 
             if (File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", ControllerPath))))
             {
@@ -50,6 +65,10 @@ namespace AF.Client.Editor
             controller.AddParameter("IsDead", AnimatorControllerParameterType.Bool);
             controller.AddParameter("WeaponKind", AnimatorControllerParameterType.Int);
             controller.AddParameter("ComboIndex", AnimatorControllerParameterType.Int);
+            controller.AddParameter("IsDrinking", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("FishingMode", AnimatorControllerParameterType.Int);
+            controller.AddParameter("FarmAction", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("LifeActionKind", AnimatorControllerParameterType.Int);
 
             var sm = controller.layers[0].stateMachine;
 
@@ -67,7 +86,22 @@ namespace AF.Client.Editor
             dodgeState.motion = dodgeClip;
 
             var deathState = sm.AddState("Death", new Vector3(540, 260, 0));
-            deathState.motion = fallbackDeath;
+            deathState.motion = deathClip;
+
+            var drinkState = sm.AddState("Drink", new Vector3(800, 150, 0));
+            drinkState.motion = drinkClip;
+
+            var fishingCastState = sm.AddState("FishingCast", new Vector3(800, 40, 0));
+            fishingCastState.motion = fishingCastClip;
+
+            var fishingIdleState = sm.AddState("FishingIdle", new Vector3(800, -50, 0));
+            fishingIdleState.motion = fishingIdleClip;
+
+            var lifePickState = sm.AddState("LifePick", new Vector3(800, 260, 0));
+            lifePickState.motion = lifePickClip;
+
+            var lifeMineChopState = sm.AddState("LifeMineChop", new Vector3(800, 350, 0));
+            lifeMineChopState.motion = lifeMineChopClip;
 
             // Dual Dagger / Light Attacks (combo 0, 1, 2)
             var atkLight0 = sm.AddState("AttackLight0", new Vector3(40, 360, 0));
@@ -83,7 +117,7 @@ namespace AF.Client.Editor
             var atkHeavy1 = sm.AddState("AttackHeavy1", new Vector3(260, 450, 0));
             atkHeavy1.motion = wgsA2;
             var atkHeavy2 = sm.AddState("AttackHeavy2", new Vector3(480, 450, 0));
-            atkHeavy2.motion = wgsA3;
+            atkHeavy2.motion = heavyFinisherClip;
 
             // Idle <-> Run
             var toRun = idleState.AddTransition(runState);
@@ -96,7 +130,7 @@ namespace AF.Client.Editor
             toIdle.duration = 0.10f;
             toIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
 
-            // Attack transitions (WeaponKind != 1 -> Light/Ranged, WeaponKind == 1 -> Heavy Greatsword)
+            // Attack transitions
             AddAttackTransition(sm, atkLight0, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 0);
             AddAttackTransition(sm, atkLight1, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 1);
             AddAttackTransition(sm, atkLight2, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 2);
@@ -128,6 +162,74 @@ namespace AF.Client.Editor
             dodgeToIdle.exitTime = 0.82f;
             dodgeToIdle.duration = 0.08f;
 
+            // Drink Flask
+            var anyToDrink = sm.AddAnyStateTransition(drinkState);
+            anyToDrink.hasExitTime = false;
+            anyToDrink.duration = 0.08f;
+            anyToDrink.canTransitionToSelf = false;
+            anyToDrink.AddCondition(AnimatorConditionMode.If, 0f, "IsDrinking");
+
+            var drinkToIdle = drinkState.AddTransition(idleState);
+            drinkToIdle.hasExitTime = false;
+            drinkToIdle.duration = 0.10f;
+            drinkToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDrinking");
+
+            // Fishing transitions (non-retriggering state flow)
+            var idleToFishCast = idleState.AddTransition(fishingCastState);
+            idleToFishCast.hasExitTime = false;
+            idleToFishCast.duration = 0.08f;
+            idleToFishCast.AddCondition(AnimatorConditionMode.Equals, 1, "FishingMode");
+
+            var idleToFishWait = idleState.AddTransition(fishingIdleState);
+            idleToFishWait.hasExitTime = false;
+            idleToFishWait.duration = 0.10f;
+            idleToFishWait.AddCondition(AnimatorConditionMode.Greater, 1, "FishingMode");
+
+            var runToFishWait = runState.AddTransition(fishingIdleState);
+            runToFishWait.hasExitTime = false;
+            runToFishWait.duration = 0.10f;
+            runToFishWait.AddCondition(AnimatorConditionMode.Greater, 1, "FishingMode");
+
+            var fishCastToWait = fishingCastState.AddTransition(fishingIdleState);
+            fishCastToWait.hasExitTime = true;
+            fishCastToWait.exitTime = 0.85f;
+            fishCastToWait.duration = 0.10f;
+
+            var fishCastCancel = fishingCastState.AddTransition(idleState);
+            fishCastCancel.hasExitTime = false;
+            fishCastCancel.duration = 0.08f;
+            fishCastCancel.AddCondition(AnimatorConditionMode.Equals, 0, "FishingMode");
+
+            var fishWaitToIdle = fishingIdleState.AddTransition(idleState);
+            fishWaitToIdle.hasExitTime = false;
+            fishWaitToIdle.duration = 0.10f;
+            fishWaitToIdle.AddCondition(AnimatorConditionMode.Equals, 0, "FishingMode");
+
+            // Life skill actions (Pick vs Mine/Chop)
+            var anyToPick = sm.AddAnyStateTransition(lifePickState);
+            anyToPick.hasExitTime = false;
+            anyToPick.duration = 0.06f;
+            anyToPick.canTransitionToSelf = true;
+            anyToPick.AddCondition(AnimatorConditionMode.If, 0f, "FarmAction");
+            anyToPick.AddCondition(AnimatorConditionMode.Equals, 0, "LifeActionKind");
+
+            var pickToIdle = lifePickState.AddTransition(idleState);
+            pickToIdle.hasExitTime = true;
+            pickToIdle.exitTime = 0.85f;
+            pickToIdle.duration = 0.08f;
+
+            var anyToMineChop = sm.AddAnyStateTransition(lifeMineChopState);
+            anyToMineChop.hasExitTime = false;
+            anyToMineChop.duration = 0.06f;
+            anyToMineChop.canTransitionToSelf = true;
+            anyToMineChop.AddCondition(AnimatorConditionMode.If, 0f, "FarmAction");
+            anyToMineChop.AddCondition(AnimatorConditionMode.Equals, 1, "LifeActionKind");
+
+            var mineToIdle = lifeMineChopState.AddTransition(idleState);
+            mineToIdle.hasExitTime = true;
+            mineToIdle.exitTime = 0.85f;
+            mineToIdle.duration = 0.08f;
+
             // Death
             var anyToDeath = sm.AddAnyStateTransition(deathState);
             anyToDeath.hasExitTime = false;
@@ -143,6 +245,86 @@ namespace AF.Client.Editor
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             return controller;
+        }
+
+        private static void EnsureKnightMixamoAssetsConfigured()
+        {
+            string dodgePath = $"{KnightRoot}/dodge.fbx";
+            string blockingPath = $"{KnightRoot}/textures@Blocking.fbx";
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", dodgePath)))) return;
+
+            Avatar sourceAvatar = LoadHumanoidAvatar(blockingPath);
+            if (AssetImporter.GetAtPath(dodgePath) is ModelImporter dodgeImp)
+            {
+                bool dirty = false;
+                if (!AssetDatabase.IsValidFolder($"{KnightRoot}/Textures"))
+                {
+                    AssetDatabase.CreateFolder(KnightRoot, "Textures");
+                    dodgeImp.ExtractTextures($"{KnightRoot}/Textures");
+                    dirty = true;
+                }
+
+                Avatar dodgeAvatar = LoadHumanoidAvatar(dodgePath);
+                if ((dodgeAvatar == null || !dodgeAvatar.isHuman || !dodgeAvatar.isValid) && sourceAvatar != null)
+                {
+                    dodgeImp.animationType = ModelImporterAnimationType.Human;
+                    dodgeImp.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    dodgeImp.sourceAvatar = sourceAvatar;
+                    dirty = true;
+                }
+
+                var defaults = dodgeImp.defaultClipAnimations;
+                if (defaults != null && defaults.Length > 0 && (dodgeImp.clipAnimations == null || dodgeImp.clipAnimations.Length == 0 || !dodgeImp.clipAnimations[0].lockRootPositionXZ))
+                {
+                    for (int i = 0; i < defaults.Length; i++)
+                    {
+                        defaults[i].lockRootPositionXZ = true;
+                        defaults[i].lockRootHeightY = true;
+                        defaults[i].lockRootRotation = true;
+                    }
+                    dodgeImp.clipAnimations = defaults;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    dodgeImp.SaveAndReimport();
+                }
+            }
+
+            ConfigureLoopingClip(blockingPath);
+            ConfigureLoopingClip($"{KnightRoot}/textures@Fishing Idle.fbx");
+        }
+
+        private static void ConfigureLoopingClip(string fbxPath)
+        {
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+            var defaults = imp.defaultClipAnimations;
+            if (defaults == null || defaults.Length == 0) return;
+
+            bool needsReimport = imp.clipAnimations == null || imp.clipAnimations.Length == 0 || !imp.clipAnimations[0].loopTime;
+            if (!needsReimport) return;
+
+            for (int i = 0; i < defaults.Length; i++)
+            {
+                defaults[i].loopTime = true;
+            }
+            imp.clipAnimations = defaults;
+            imp.SaveAndReimport();
+        }
+
+        private static Avatar LoadHumanoidAvatar(string fbxPath)
+        {
+            var assets = AssetDatabase.LoadAllAssetsAtPath(fbxPath);
+            if (assets == null) return null;
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is Avatar av && av.isHuman && av.isValid)
+                {
+                    return av;
+                }
+            }
+            return null;
         }
 
         private static void AddAttackTransition(
@@ -185,7 +367,7 @@ namespace AF.Client.Editor
                 if (assets[i] is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
                 {
                     if (fallback == null) fallback = clip;
-                    if (string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrEmpty(preferredName) && string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase))
                     {
                         return clip;
                     }

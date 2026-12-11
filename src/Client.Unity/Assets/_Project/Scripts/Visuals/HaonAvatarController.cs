@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Shared.Enums;
@@ -14,6 +16,15 @@ namespace AF.Client.Visuals
         Shovel = 4
     }
 
+    [Serializable]
+    public class CustomCharacterSkinBinding
+    {
+        public string skinId;
+        public GameObject prefab;
+        public float targetHeight = 1.55f;
+        public Avatar fallbackAvatar;
+    }
+
     public class HaonAvatarController : MonoBehaviour
     {
         [Header("Character Variants by Skin")]
@@ -22,6 +33,7 @@ namespace AF.Client.Visuals
         [SerializeField] private GameObject misakiChefPrefab;
         [SerializeField] private GameObject utcKnightPrefab;
         [SerializeField] private GameObject yukoMasterPrefab;
+        [SerializeField] private List<CustomCharacterSkinBinding> customCharacters = new List<CustomCharacterSkinBinding>();
 
         [Header("Combat & Profession Props")]
         [SerializeField] private GameObject greatSwordPrefab;
@@ -58,7 +70,7 @@ namespace AF.Client.Visuals
 
         public GameObject ActiveAvatarRoot => _avatarInstance;
         public Animator ActiveAnimator => _avatarAnimator;
-        public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null;
+        public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null || customCharacters.Count > 0;
 
         public void ConfigureAssets(
             GameObject utcDefault,
@@ -92,6 +104,29 @@ namespace AF.Client.Visuals
             blobShadowMaterial = shadowMat;
         }
 
+        public void ConfigureCustomCharacters(List<CustomCharacterSkinBinding> bindings)
+        {
+            customCharacters = bindings ?? new List<CustomCharacterSkinBinding>();
+        }
+
+        public bool TryGetCustomBinding(string skinId, out CustomCharacterSkinBinding binding)
+        {
+            if (!string.IsNullOrWhiteSpace(skinId) && customCharacters != null)
+            {
+                for (int i = 0; i < customCharacters.Count; i++)
+                {
+                    var b = customCharacters[i];
+                    if (b != null && string.Equals(b.skinId, skinId, StringComparison.Ordinal) && b.prefab != null)
+                    {
+                        binding = b;
+                        return true;
+                    }
+                }
+            }
+            binding = null;
+            return false;
+        }
+
         private void Awake()
         {
             if (Application.isPlaying)
@@ -122,12 +157,13 @@ namespace AF.Client.Visuals
 
             EnsureBlobShadow();
             string resolvedSkin = string.IsNullOrWhiteSpace(skinId) ? "skin_classic_farmer" : skinId.Trim();
-            if (_avatarInstance != null && string.Equals(_activeSkinId, resolvedSkin, System.StringComparison.Ordinal))
+            if (_avatarInstance != null && string.Equals(_activeSkinId, resolvedSkin, StringComparison.Ordinal))
             {
                 return;
             }
 
-            GameObject variantPrefab = ResolvePrefabForSkin(resolvedSkin);
+            bool isCustom = TryGetCustomBinding(resolvedSkin, out var customBinding);
+            GameObject variantPrefab = isCustom ? customBinding.prefab : ResolvePrefabForSkin(resolvedSkin);
             if (variantPrefab == null) return;
 
             _activeSkinId = resolvedSkin;
@@ -148,18 +184,33 @@ namespace AF.Client.Visuals
             _avatarInstance.name = "HaonAvatarRoot";
             _avatarInstance.transform.localPosition = Vector3.zero;
             _avatarInstance.transform.localRotation = Quaternion.identity;
-            _avatarInstance.transform.localScale = Vector3.one * avatarScale;
+            if (!isCustom)
+            {
+                _avatarInstance.transform.localScale = Vector3.one * avatarScale;
+            }
 
             StripVisualColliders(_avatarInstance);
 
             _avatarAnimator = _avatarInstance.GetComponentInChildren<Animator>(true);
-            if (_avatarAnimator != null)
+            if (_avatarAnimator == null)
             {
-                if (humanoidController != null)
-                {
-                    _avatarAnimator.runtimeAnimatorController = humanoidController;
-                }
-                _avatarAnimator.applyRootMotion = false;
+                _avatarAnimator = _avatarInstance.AddComponent<Animator>();
+            }
+
+            if (isCustom && (_avatarAnimator.avatar == null || !_avatarAnimator.isHuman) && customBinding.fallbackAvatar != null)
+            {
+                _avatarAnimator.avatar = customBinding.fallbackAvatar;
+            }
+            if (humanoidController != null)
+            {
+                _avatarAnimator.runtimeAnimatorController = humanoidController;
+            }
+            _avatarAnimator.applyRootMotion = false;
+
+            if (isCustom)
+            {
+                UpgradeCustomMaterialsToUrp(_avatarInstance);
+                NormalizeAndGroundAvatar(_avatarInstance, modelSlot, customBinding.targetHeight > 0.2f ? customBinding.targetHeight : 1.58f);
             }
 
             ResolvePropMounts();
@@ -206,6 +257,89 @@ namespace AF.Client.Visuals
                 default:
                     return utcDefaultPrefab ?? yukoGardenPrefab ?? misakiChefPrefab;
             }
+        }
+
+        private static void UpgradeCustomMaterialsToUrp(GameObject root)
+        {
+            Shader toonShader = Shader.Find("AF/StylizedToon") ?? Shader.Find("Universal Render Pipeline/Lit");
+            if (toonShader == null) return;
+
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.materials;
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var mat = mats[m];
+                    if (mat == null) continue;
+                    string sName = mat.shader != null ? mat.shader.name : string.Empty;
+                    if (sName.StartsWith("AF/", StringComparison.Ordinal) || sName.Contains("Universal Render Pipeline"))
+                    {
+                        continue;
+                    }
+
+                    Texture mainTex = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : mat.mainTexture;
+                    Color baseCol = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : mat.color;
+                    if (baseCol.a <= 0.01f) baseCol = Color.white;
+
+                    var upgraded = new Material(toonShader);
+                    if (upgraded.HasProperty("_BaseMap")) upgraded.SetTexture("_BaseMap", mainTex);
+                    if (upgraded.HasProperty("_BaseColor")) upgraded.SetColor("_BaseColor", baseCol);
+                    upgraded.color = baseCol;
+                    if (upgraded.HasProperty("_RimStrength")) upgraded.SetFloat("_RimStrength", 0.38f);
+                    mats[m] = upgraded;
+                    changed = true;
+                }
+                if (changed) r.materials = mats;
+            }
+        }
+
+        private static void NormalizeAndGroundAvatar(GameObject avatarRoot, Transform modelSlot, float targetHeight)
+        {
+            if (avatarRoot == null || modelSlot == null) return;
+            if (!TryComputeWorldBounds(avatarRoot, out var b))
+            {
+                avatarRoot.transform.localScale = Vector3.one;
+                return;
+            }
+
+            float curHeight = b.size.y;
+            if (curHeight > 0.1f && curHeight < 50f)
+            {
+                float ratio = Mathf.Clamp(targetHeight / curHeight, 0.01f, 5f);
+                avatarRoot.transform.localScale = Vector3.one * ratio;
+                if (TryComputeWorldBounds(avatarRoot, out var scaledBounds))
+                {
+                    float deltaY = modelSlot.position.y - scaledBounds.min.y;
+                    Vector3 lp = avatarRoot.transform.localPosition;
+                    lp.y += Mathf.Clamp(deltaY, -0.45f, 0.45f);
+                    avatarRoot.transform.localPosition = lp;
+                }
+            }
+        }
+
+        private static bool TryComputeWorldBounds(GameObject root, out Bounds bounds)
+        {
+            bounds = default;
+            bool hasBounds = false;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                if (!hasBounds)
+                {
+                    bounds = renderers[i].bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderers[i].bounds);
+                }
+            }
+            return hasBounds;
         }
 
         private void EnsureBlobShadow()
@@ -354,7 +488,7 @@ namespace AF.Client.Visuals
         private static Transform FindDeepChild(Transform parent, string name)
         {
             if (parent == null) return null;
-            if (string.Equals(parent.name, name, System.StringComparison.Ordinal)) return parent;
+            if (string.Equals(parent.name, name, StringComparison.Ordinal)) return parent;
             for (int i = 0; i < parent.childCount; i++)
             {
                 var found = FindDeepChild(parent.GetChild(i), name);

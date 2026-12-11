@@ -669,6 +669,7 @@ namespace AF.Client.Combat
             if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return true;
             if (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen) return true;
             if (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive) return true;
+            if (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
         }

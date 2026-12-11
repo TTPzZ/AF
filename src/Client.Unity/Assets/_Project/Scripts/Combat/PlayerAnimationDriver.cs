@@ -13,6 +13,10 @@ namespace AF.Client.Combat
         private static readonly int IsDeadHash = Animator.StringToHash("IsDead");
         private static readonly int WeaponKindHash = Animator.StringToHash("WeaponKind");
         private static readonly int ComboIndexHash = Animator.StringToHash("ComboIndex");
+        private static readonly int IsDrinkingHash = Animator.StringToHash("IsDrinking");
+        private static readonly int FishingModeHash = Animator.StringToHash("FishingMode");
+        private static readonly int FarmActionHash = Animator.StringToHash("FarmAction");
+        private static readonly int LifeActionKindHash = Animator.StringToHash("LifeActionKind");
 
         private Animator _animator;
         private Transform _hips;
@@ -124,6 +128,11 @@ namespace AF.Client.Combat
         public void SetDrinkingFlask(bool isDrinking)
         {
             _isDrinkingFlask = isDrinking;
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsDrinkingHash, isDrinking);
+            }
         }
 
         public void SetParrying(bool isParrying)
@@ -139,6 +148,11 @@ namespace AF.Client.Combat
         public void SetFishingAnimMode(int mode)
         {
             _fishingAnimMode = Mathf.Clamp(mode, 0, 4);
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetInteger(FishingModeHash, _fishingAnimMode);
+            }
             if (TryGetComponent<HaonAvatarController>(out var haon))
             {
                 haon.SetPersistentTool(_fishingAnimMode > 0 ? HaonToolKind.FishingRod : HaonToolKind.None);
@@ -161,6 +175,13 @@ namespace AF.Client.Combat
             _farmActionDuration = _farmActionType == 1 ? 0.36f : 0.28f;
             _farmActionTimer = _farmActionDuration;
             EnsureResolved();
+
+            if (_animator != null)
+            {
+                int lifeKind = (_farmActionType == 3 || _farmActionType == 4) ? 1 : 0;
+                _animator.SetInteger(LifeActionKindHash, lifeKind);
+                _animator.SetTrigger(FarmActionHash);
+            }
 
             if (TryGetComponent<HaonAvatarController>(out var haon))
             {

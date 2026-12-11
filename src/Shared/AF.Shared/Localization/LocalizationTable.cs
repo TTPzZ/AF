@@ -596,6 +596,10 @@ namespace AF.Shared.Localization
             Add("ui.skill_swap", "Đổi vũ khí", "Swap");
             Add("ui.skill_sprint", "Chạy", "Sprint");
             Add("ui.hp_lv_prefix", "Cấp", "Lv");
+            Add("ui.skin_switcher_btn", "Đổi Skin [C]", "Skins [C]");
+            Add("ui.skin_switcher_title", "Tủ Nhân Vật & Ngoại Hình", "Characters & Skins");
+            Add("ui.skin_switcher_hint", "Chọn nhân vật hoặc bộ ngoại hình (tự đồng bộ khi chơi Co-op).", "Choose your character or skin (syncs automatically in Co-op).");
+            Add("ui.skin_free_tag", "Miễn phí", "Free");
         }
 
         private static void RegisterItems()
@@ -808,6 +812,8 @@ namespace AF.Shared.Localization
             Add("skin.skin_golden_knight.desc", "Giáp vàng rực rỡ & mũ vương miện thép.", "Burnished gold tunic & crowned helm.");
             Add("skin.skin_master_homesteader", "Chủ Trang Trại Huyền Thoại", "Master Homesteader");
             Add("skin.skin_master_homesteader.desc", "Trang phục tím hoàng gia & Vương miện Bậc Thầy Nông Trại.", "Royal plum attire & Master Homesteader Crown.");
+            Add("skin.skin_chibi_knight", "Hiệp Sĩ Chibi (Knight)", "Chibi Knight");
+            Add("skin.skin_chibi_knight.desc", "Nhân vật Hiệp Sĩ Chibi 3D tự tạo — miễn phí đổi ngay.", "Custom 3D Chibi Knight character — free to equip anytime.");
         }
 
         private static void AddCropLocalization(string baseCropId, string viName, string enName)

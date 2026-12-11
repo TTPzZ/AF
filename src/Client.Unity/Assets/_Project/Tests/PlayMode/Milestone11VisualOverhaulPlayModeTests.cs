@@ -107,6 +107,23 @@ namespace AF.Client.Tests.PlayMode
             {
                 Assert.IsNotNull(GameplayHudController.Instance.transform.Find($"HudRoot/ActionSkillBar/SkillSlot_{i}"), $"Missing SkillSlot_{i}");
             }
+
+            Assert.IsNotNull(GameplayHudController.Instance.transform.Find("HudRoot/StatusFeedPanel/HeaderRow/OpenSkinButton"), "Missing OpenSkinButton on HUD.");
+            Assert.IsNotNull(SkinSwitcherModalUI.Instance, "SkinSwitcherModalUI missing in HomesteadScene.");
+            SkinSwitcherModalUI.Instance.SetOpen(true);
+            yield return null;
+            Assert.IsTrue(SkinSwitcherModalUI.Instance.IsOpen);
+            Assert.IsNotNull(SkinSwitcherModalUI.Instance.transform.Find("SkinSwitcherModal/Window/SkinScroll/Viewport/Content/Skin_skin_chibi_knight"));
+
+            Assert.IsTrue(GameSessionState.Instance.EquipSkinOffline("skin_chibi_knight", out string equipErr), equipErr);
+            yield return null;
+            Assert.IsNotNull(haon.ActiveAvatarRoot, "Knight avatar must spawn when equipping skin_chibi_knight.");
+            Assert.IsTrue(haon.ActiveAnimator != null && haon.ActiveAnimator.isHuman, "Knight avatar must have a Humanoid Animator.");
+
+            Assert.IsTrue(GameSessionState.Instance.EquipSkinOffline("skin_classic_farmer", out string restoreErr), restoreErr);
+            yield return null;
+            SkinSwitcherModalUI.Instance.SetOpen(false);
+            yield return null;
         }
 
         [UnityTest]

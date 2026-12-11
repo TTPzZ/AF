@@ -256,6 +256,13 @@ namespace AF.Client.Core
             {
                 Profile.UnlockedSkinIds = new List<string> { "skin_classic_farmer" };
             }
+            foreach (var kvp in GameCatalog.Skins)
+            {
+                if (kvp.Value.BuyPrice <= 0 && !kvp.Value.RequiresFarmEnding && !Profile.UnlockedSkinIds.Contains(kvp.Key))
+                {
+                    Profile.UnlockedSkinIds.Add(kvp.Key);
+                }
+            }
             if (string.IsNullOrEmpty(Profile.EquippedSkinId))
             {
                 Profile.EquippedSkinId = "skin_classic_farmer";
@@ -1083,12 +1090,19 @@ namespace AF.Client.Core
         public bool EquipSkinOffline(string skinId, out string errorCode)
         {
             errorCode = string.Empty;
-            if (string.IsNullOrEmpty(skinId) || !GameCatalog.Skins.ContainsKey(skinId))
+            if (string.IsNullOrEmpty(skinId) || !GameCatalog.Skins.TryGetValue(skinId, out var skin))
             {
                 errorCode = "SKIN_NOT_FOUND";
                 return false;
             }
             Profile.UnlockedSkinIds ??= new List<string> { "skin_classic_farmer" };
+            foreach (var kvp in GameCatalog.Skins)
+            {
+                if (kvp.Value.BuyPrice <= 0 && !kvp.Value.RequiresFarmEnding && !Profile.UnlockedSkinIds.Contains(kvp.Key))
+                {
+                    Profile.UnlockedSkinIds.Add(kvp.Key);
+                }
+            }
             if (!Profile.UnlockedSkinIds.Contains(skinId))
             {
                 errorCode = "SKIN_LOCKED";

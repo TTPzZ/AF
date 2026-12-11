@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using AF.Client.Combat;
 using AF.Client.Visuals;
+using AF.Shared.Catalog;
 using AF.Shared.Enums;
 using AF.Shared.Localization;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace AF.Client.Tests.EditMode
@@ -55,6 +57,20 @@ namespace AF.Client.Tests.EditMode
             Assert.IsNotNull(bossPrefab.transform.Find("BossHips/BossTorso/BossLeftArm/BossPauldronL"));
             Assert.IsNotNull(bossPrefab.transform.Find("BossHips/BossTorso/BossRightArm/BossPauldronR"));
             Assert.IsNotNull(bossPrefab.transform.Find("BossBlobShadow"));
+
+            Assert.IsTrue(GameCatalog.Skins.ContainsKey("skin_chibi_knight"));
+            Assert.AreEqual(0, GameCatalog.Skins["skin_chibi_knight"].BuyPrice);
+            Assert.IsTrue(haon.TryGetCustomBinding("skin_chibi_knight", out var knightBinding));
+            Assert.IsNotNull(knightBinding.prefab);
+
+            var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/_Project/Animations/HumanoidCombatController.controller");
+            Assert.IsNotNull(ctrl);
+            var paramNames = new List<string>();
+            foreach (var p in ctrl.parameters) paramNames.Add(p.name);
+            Assert.Contains("IsDrinking", paramNames);
+            Assert.Contains("FishingMode", paramNames);
+            Assert.Contains("FarmAction", paramNames);
+            Assert.Contains("LifeActionKind", paramNames);
         }
 
         [Test]
@@ -73,7 +89,10 @@ namespace AF.Client.Tests.EditMode
                 "ui.skill_flask",
                 "ui.skill_swap",
                 "ui.skill_sprint",
-                "ui.hp_lv_prefix"
+                "ui.hp_lv_prefix",
+                "skin.skin_chibi_knight",
+                "ui.skin_switcher_btn",
+                "ui.skin_switcher_title"
             };
 
             foreach (var k in keys)

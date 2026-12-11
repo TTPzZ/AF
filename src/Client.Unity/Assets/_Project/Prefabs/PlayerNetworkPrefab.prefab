@@ -223,6 +223,11 @@ MonoBehaviour:
   misakiChefPrefab: {fileID: 5362025121097832189, guid: 0da59bd1f7117f84a8b59d383effdaef, type: 3}
   utcKnightPrefab: {fileID: 3827790471458649198, guid: 3ce5f30162abffb4cb663f89f504ae9e, type: 3}
   yukoMasterPrefab: {fileID: 2005794047703482788, guid: 2b530a6fa5657a341950a3628aadffda, type: 3}
+  customCharacters:
+  - skinId: skin_chibi_knight
+    prefab: {fileID: 919132149155446097, guid: b12905b82f8ecb042a11261eb5ab124e, type: 3}
+    targetHeight: 1.58
+    fallbackAvatar: {fileID: 0}
   greatSwordPrefab: {fileID: 4826168374097883952, guid: 3f5c2f3308223ea4cab367b9b1138998, type: 3}
   twinDaggerRightPrefab: {fileID: 5149197688643915035, guid: 2ac73b15156e1bc4fb0bc81c81f69bd1, type: 3}
   twinDaggerLeftPrefab: {fileID: 7451789558071136467, guid: 4630a0fc38ee5e24e95898b7c6c8aead, type: 3}

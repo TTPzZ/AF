@@ -1449,6 +1449,18 @@ namespace AF.Shared.Catalog
                 HatMeshName = "Mesh_Hat_MasterCrown",
                 HatColorHex = "#FFD84D"
             });
+
+            AddSkin(new CosmeticSkinDefinition
+            {
+                Id = "skin_chibi_knight",
+                BuyPrice = 0,
+                RequiresFarmEnding = false,
+                TorsoColorHex = "#4B5672",
+                LimbColorHex = "#34394A",
+                AccentColorHex = "#E8C054",
+                HatMeshName = "Mesh_Hat_CrownHelm",
+                HatColorHex = "#C4CBD8"
+            });
         }
 
         private static void AddCropWithQualities(string baseId, string baseName, int baseSellPrice)

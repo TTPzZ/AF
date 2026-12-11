@@ -1323,6 +1323,13 @@ namespace AF.Backend.Services
             {
                 result.Insert(0, "skin_classic_farmer");
             }
+            foreach (var kvp in GameCatalog.Skins)
+            {
+                if (kvp.Value.BuyPrice <= 0 && !kvp.Value.RequiresFarmEnding && !result.Contains(kvp.Key))
+                {
+                    result.Add(kvp.Key);
+                }
+            }
             return result;
         }
 

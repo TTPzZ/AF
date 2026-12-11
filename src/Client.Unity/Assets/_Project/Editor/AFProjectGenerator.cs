@@ -661,6 +661,34 @@ namespace AF.Client.Editor
                 humanoidController,
                 matBlobShadow);
 
+            var knightPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Knight/dodge.fbx");
+            Avatar knightHumanAvatar = null;
+            var blockingAssets = AssetDatabase.LoadAllAssetsAtPath("Assets/Knight/textures@Blocking.fbx");
+            if (blockingAssets != null)
+            {
+                for (int i = 0; i < blockingAssets.Length; i++)
+                {
+                    if (blockingAssets[i] is Avatar av && av.isHuman && av.isValid)
+                    {
+                        knightHumanAvatar = av;
+                        break;
+                    }
+                }
+            }
+            if (knightPrefab != null)
+            {
+                haonAvatar.ConfigureCustomCharacters(new List<CustomCharacterSkinBinding>
+                {
+                    new CustomCharacterSkinBinding
+                    {
+                        skinId = "skin_chibi_knight",
+                        prefab = knightPrefab,
+                        targetHeight = 1.58f,
+                        fallbackAvatar = knightHumanAvatar
+                    }
+                });
+            }
+
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
             modelSlot.transform.SetParent(root.transform, false);
@@ -993,6 +1021,7 @@ namespace AF.Client.Editor
             uiRoot.AddComponent<ForgeHubModalUI>();
             uiRoot.AddComponent<CookingMinigameUI>();
             uiRoot.AddComponent<CookingHubModalUI>();
+            uiRoot.AddComponent<SkinSwitcherModalUI>();
             uiRoot.AddComponent<SignalRWebSocketClient>();
             uiRoot.AddComponent<BackendTerminalUI>();
 

@@ -16,6 +16,8 @@ namespace AF.Backend.Data
         public string UnlockedSkinsJson { get; set; } = "[\"skin_classic_farmer\"]";
         public string FishingProgressJson { get; set; } = "{}";
         public string MiningBlacksmithProgressJson { get; set; } = "{}";
+        public string CookingAlchemyProgressJson { get; set; } = "{}";
+        public string ActiveElixirJson { get; set; }
         public float ActiveBuffParryWindowBonusSeconds { get; set; }
         public float ActiveBuffChargedDamageMultiplier { get; set; } = 1.0f;
 

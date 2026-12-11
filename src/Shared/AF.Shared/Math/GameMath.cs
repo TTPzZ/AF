@@ -1601,4 +1601,329 @@ namespace AF.Shared.Math
             return agg;
         }
     }
+
+    public struct ElixirCombatBonuses
+    {
+        public float CritChanceBonus;
+        public float CritDamageBonus;
+        public float RiposteDamageBonus;
+        public float ParryStaminaRestore;
+        public float LifestealBonus;
+        public float DamageReductionBonus;
+        public float StaminaRegenBonus;
+    }
+
+    public struct ElixirLifeSkillBonuses
+    {
+        public float FarmMutationBonus;
+        public float FarmExtraYieldChance;
+        public float FishingLuckBonus;
+        public float FishingGreenBarBonus;
+        public float MiningDropRateBonus;
+        public float ForgeSuccessBonus;
+    }
+
+    public struct CookingRankRequirement
+    {
+        public int TargetRank;
+        public int RequiredLevel;
+        public int RequiredCraftedCount;
+        public int RequiredMasterpieceCount;
+        public long GoldCost;
+        public long GoldReward;
+    }
+
+    public struct CulinaryAlmanacMilestoneDef
+    {
+        public int Milestone;
+        public int RequiredDiscovered;
+        public long GoldReward;
+        public string BonusItemId;
+        public int BonusItemQuantity;
+        public bool UnlocksDurationPassive;
+    }
+
+    public static class CookingAlchemyMath
+    {
+        public const int MaxCookingRank = 5;
+        public const int MaxFlaskTier = 5;
+        public const int QuickCraftUnlockCrafts = 3;
+        public const int QuickCraftUnlockRank = 4;
+        public const float AlmanacDurationPassiveMultiplier = 1.20f;
+
+        public static float GetQualityMultiplier(CookingQuality quality)
+        {
+            switch (quality)
+            {
+                case CookingQuality.Delicious: return 1.25f;
+                case CookingQuality.Masterpiece: return 1.50f;
+                default: return 1.0f;
+            }
+        }
+
+        public static CookingQuality EvaluateMinigameQuality(float timingAccuracy, int rank)
+        {
+            float acc = System.Math.Max(0f, System.Math.Min(1f, timingAccuracy));
+            float masterpieceThreshold = rank >= 5 ? 0.80f : 0.85f;
+            if (acc >= masterpieceThreshold) return CookingQuality.Masterpiece;
+            if (acc >= 0.55f) return CookingQuality.Delicious;
+            return CookingQuality.Normal;
+        }
+
+        public static int GetRecipeCraftCount(CookingAlchemyProgressDto progress, string recipeId)
+        {
+            if (progress?.RecipeCraftCounts == null || string.IsNullOrEmpty(recipeId)) return 0;
+            for (int i = 0; i < progress.RecipeCraftCounts.Count; i++)
+            {
+                var entry = progress.RecipeCraftCounts[i];
+                if (entry != null && entry.RecipeId == recipeId)
+                {
+                    return entry.CraftCount;
+                }
+            }
+            return 0;
+        }
+
+        public static void IncrementRecipeCraftCount(CookingAlchemyProgressDto progress, string recipeId, int delta = 1)
+        {
+            if (progress == null || string.IsNullOrEmpty(recipeId) || delta <= 0) return;
+            if (progress.RecipeCraftCounts == null) progress.RecipeCraftCounts = new List<RecipeCraftCountDto>();
+            for (int i = 0; i < progress.RecipeCraftCounts.Count; i++)
+            {
+                if (progress.RecipeCraftCounts[i].RecipeId == recipeId)
+                {
+                    progress.RecipeCraftCounts[i].CraftCount += delta;
+                    return;
+                }
+            }
+            progress.RecipeCraftCounts.Add(new RecipeCraftCountDto { RecipeId = recipeId, CraftCount = delta });
+        }
+
+        public static int GetQualityReserveCount(CookingAlchemyProgressDto progress, string itemId, CookingQuality quality)
+        {
+            if (progress?.QualityReserve == null || string.IsNullOrEmpty(itemId)) return 0;
+            for (int i = 0; i < progress.QualityReserve.Count; i++)
+            {
+                var r = progress.QualityReserve[i];
+                if (r != null && r.ItemId == itemId && r.Quality == quality)
+                {
+                    return r.Quantity;
+                }
+            }
+            return 0;
+        }
+
+        public static void AddQualityReserve(CookingAlchemyProgressDto progress, string itemId, CookingQuality quality, int delta)
+        {
+            if (progress == null || string.IsNullOrEmpty(itemId) || quality == CookingQuality.Normal || delta == 0) return;
+            if (progress.QualityReserve == null) progress.QualityReserve = new List<ConsumableQualityReserveDto>();
+            for (int i = 0; i < progress.QualityReserve.Count; i++)
+            {
+                var r = progress.QualityReserve[i];
+                if (r != null && r.ItemId == itemId && r.Quality == quality)
+                {
+                    r.Quantity = System.Math.Max(0, r.Quantity + delta);
+                    if (r.Quantity == 0) progress.QualityReserve.RemoveAt(i);
+                    return;
+                }
+            }
+            if (delta > 0)
+            {
+                progress.QualityReserve.Add(new ConsumableQualityReserveDto { ItemId = itemId, Quality = quality, Quantity = delta });
+            }
+        }
+
+        public static bool CanQuickCraft(CookingAlchemyProgressDto progress, string recipeId)
+        {
+            if (progress == null || string.IsNullOrEmpty(recipeId)) return false;
+            if (progress.Rank >= QuickCraftUnlockRank) return true;
+            return GetRecipeCraftCount(progress, recipeId) >= QuickCraftUnlockCrafts;
+        }
+
+        public static CookingQuality EvaluateQuickCraftQuality(int rank)
+        {
+            return rank >= QuickCraftUnlockRank ? CookingQuality.Delicious : CookingQuality.Normal;
+        }
+
+        public static bool HasAlmanacDurationPassive(CookingAlchemyProgressDto progress)
+        {
+            return progress != null
+                && progress.ClaimedAlmanacMilestones != null
+                && progress.ClaimedAlmanacMilestones.Contains(3);
+        }
+
+        public static int GetRequiredCookingRankForRecipe(string recipeId)
+        {
+            if (string.IsNullOrEmpty(recipeId)) return 1;
+            for (int i = 0; i < GameCatalog.CulinaryAlmanac.Count; i++)
+            {
+                if (GameCatalog.CulinaryAlmanac[i].RecipeId == recipeId)
+                {
+                    return System.Math.Max(1, GameCatalog.CulinaryAlmanac[i].RequiredCookingRank);
+                }
+            }
+            if (GameCatalog.Recipes.TryGetValue(recipeId, out var r))
+            {
+                return System.Math.Max(1, System.Math.Min(MaxCookingRank, r.RequiredLevel));
+            }
+            return 1;
+        }
+
+        public static ActiveBuffDto BuildFoodBuff(
+            ItemDefinition item,
+            CookingQuality quality,
+            bool hasDurationPassive,
+            DateTime utcNow)
+        {
+            if (item == null) return null;
+            float qMult = GetQualityMultiplier(quality);
+            float durMult = qMult * (hasDurationPassive ? AlmanacDurationPassiveMultiplier : 1.0f);
+            int baseDur = item.BuffDurationSeconds > 0 ? item.BuffDurationSeconds : 300;
+            int totalSec = System.Math.Max(30, (int)System.Math.Round(baseDur * durMult));
+
+            float ScaleMultiplier(float baseMult)
+            {
+                if (baseMult <= 1.0f) return 1.0f;
+                return 1.0f + (baseMult - 1.0f) * qMult;
+            }
+
+            return new ActiveBuffDto
+            {
+                SourceItemId = item.Id,
+                Quality = quality,
+                MaxHpBonus = (int)System.Math.Round(item.BuffMaxHpBonus * qMult),
+                MaxStaminaBonus = (int)System.Math.Round(item.BuffMaxStaminaBonus * qMult),
+                AttackDamageMultiplier = (float)System.Math.Round(ScaleMultiplier(item.BuffAttackDamageMultiplier), 3),
+                StaminaRegenMultiplier = (float)System.Math.Round(ScaleMultiplier(item.BuffStaminaRegenMultiplier), 3),
+                ParryWindowBonusSeconds = (float)System.Math.Round(item.BuffParryWindowBonusSeconds * qMult, 4),
+                ChargedDamageMultiplier = (float)System.Math.Round(ScaleMultiplier(item.BuffChargedDamageMultiplier), 3),
+                ExpiresAtUtc = utcNow.AddSeconds(totalSec)
+            };
+        }
+
+        public static ActiveElixirBuffDto BuildElixirBuff(
+            ElixirDefinition def,
+            CookingQuality quality,
+            bool hasDurationPassive,
+            DateTime utcNow)
+        {
+            if (def == null) return null;
+            float qMult = GetQualityMultiplier(quality);
+            float durMult = qMult * (hasDurationPassive ? AlmanacDurationPassiveMultiplier : 1.0f);
+            int baseDur = def.DurationSeconds > 0 ? def.DurationSeconds : 600;
+            int totalSec = System.Math.Max(60, (int)System.Math.Round(baseDur * durMult));
+
+            return new ActiveElixirBuffDto
+            {
+                SourceItemId = def.ItemId,
+                EffectKind = def.EffectKind,
+                Quality = quality,
+                PrimaryValue = (float)System.Math.Round(def.PrimaryValue * qMult, 4),
+                SecondaryValue = (float)System.Math.Round(def.SecondaryValue * qMult, 4),
+                ExpiresAtUtc = utcNow.AddSeconds(totalSec)
+            };
+        }
+
+        public static (int MaxCharges, int HealAmount, int StaminaRestore) GetFlaskProfile(int flaskTier)
+        {
+            int tier = System.Math.Max(1, System.Math.Min(MaxFlaskTier, flaskTier));
+            if (GameCatalog.FlaskUpgrades.TryGetValue(tier, out var def))
+            {
+                return (def.MaxCharges, def.HealAmount, def.StaminaRestore);
+            }
+            return (CombatMath.MaxFlaskCharges, (int)CombatMath.FlaskHealAmount, 0);
+        }
+
+        public static CookingRankRequirement GetRankRequirement(int targetRank)
+        {
+            switch (targetRank)
+            {
+                case 2: return new CookingRankRequirement { TargetRank = 2, RequiredLevel = 2, RequiredCraftedCount = 3, RequiredMasterpieceCount = 1, GoldCost = 150, GoldReward = 250 };
+                case 3: return new CookingRankRequirement { TargetRank = 3, RequiredLevel = 4, RequiredCraftedCount = 8, RequiredMasterpieceCount = 3, GoldCost = 400, GoldReward = 650 };
+                case 4: return new CookingRankRequirement { TargetRank = 4, RequiredLevel = 6, RequiredCraftedCount = 15, RequiredMasterpieceCount = 6, GoldCost = 900, GoldReward = 1400 };
+                case 5: return new CookingRankRequirement { TargetRank = 5, RequiredLevel = 8, RequiredCraftedCount = 25, RequiredMasterpieceCount = 10, GoldCost = 1800, GoldReward = 3000 };
+                default: return new CookingRankRequirement { TargetRank = 1, RequiredLevel = 1, RequiredCraftedCount = 0, RequiredMasterpieceCount = 0, GoldCost = 0, GoldReward = 0 };
+            }
+        }
+
+        public static bool CanRankUp(CookingAlchemyProgressDto progress, int professionLevel, long gold)
+        {
+            if (progress == null || progress.Rank >= MaxCookingRank) return false;
+            var req = GetRankRequirement(progress.Rank + 1);
+            return professionLevel >= req.RequiredLevel
+                && progress.TotalCraftedCount >= req.RequiredCraftedCount
+                && progress.MasterpieceCount >= req.RequiredMasterpieceCount
+                && gold >= req.GoldCost;
+        }
+
+        public static CulinaryAlmanacMilestoneDef GetAlmanacMilestone(int milestone)
+        {
+            switch (milestone)
+            {
+                case 1: return new CulinaryAlmanacMilestoneDef { Milestone = 1, RequiredDiscovered = 5, GoldReward = 300, BonusItemId = "crop_herb", BonusItemQuantity = 6, UnlocksDurationPassive = false };
+                case 2: return new CulinaryAlmanacMilestoneDef { Milestone = 2, RequiredDiscovered = 12, GoldReward = 800, BonusItemId = "ore_ancient_crystal", BonusItemQuantity = 3, UnlocksDurationPassive = false };
+                case 3: return new CulinaryAlmanacMilestoneDef { Milestone = 3, RequiredDiscovered = 18, GoldReward = 2000, BonusItemId = "charm_forge_protection", BonusItemQuantity = 2, UnlocksDurationPassive = true };
+                default: return default(CulinaryAlmanacMilestoneDef);
+            }
+        }
+
+        public static bool IsCombatElixir(ElixirEffectKind kind)
+        {
+            return kind == ElixirEffectKind.CritFury
+                || kind == ElixirEffectKind.ParryFocus
+                || kind == ElixirEffectKind.Vampiric
+                || kind == ElixirEffectKind.IronSkin;
+        }
+
+        public static ElixirCombatBonuses ComputeActiveElixirCombatBonuses(ActiveElixirBuffDto elixir, DateTime utcNow)
+        {
+            var result = new ElixirCombatBonuses();
+            if (elixir == null || elixir.ExpiresAtUtc <= utcNow) return result;
+
+            switch (elixir.EffectKind)
+            {
+                case ElixirEffectKind.CritFury:
+                    result.CritChanceBonus = elixir.PrimaryValue;
+                    result.CritDamageBonus = elixir.SecondaryValue;
+                    break;
+                case ElixirEffectKind.ParryFocus:
+                    result.RiposteDamageBonus = elixir.PrimaryValue;
+                    result.ParryStaminaRestore = elixir.SecondaryValue;
+                    break;
+                case ElixirEffectKind.Vampiric:
+                    result.LifestealBonus = elixir.PrimaryValue;
+                    break;
+                case ElixirEffectKind.IronSkin:
+                    result.DamageReductionBonus = elixir.PrimaryValue;
+                    result.StaminaRegenBonus = elixir.SecondaryValue;
+                    break;
+            }
+            return result;
+        }
+
+        public static ElixirLifeSkillBonuses ComputeActiveElixirLifeSkillBonuses(ActiveElixirBuffDto elixir, DateTime utcNow)
+        {
+            var result = new ElixirLifeSkillBonuses();
+            if (elixir == null || elixir.ExpiresAtUtc <= utcNow) return result;
+
+            switch (elixir.EffectKind)
+            {
+                case ElixirEffectKind.FarmMutation:
+                    result.FarmMutationBonus = elixir.PrimaryValue;
+                    result.FarmExtraYieldChance = elixir.SecondaryValue;
+                    break;
+                case ElixirEffectKind.FishingLuck:
+                    result.FishingLuckBonus = elixir.PrimaryValue;
+                    result.FishingGreenBarBonus = elixir.SecondaryValue;
+                    break;
+                case ElixirEffectKind.MiningFortune:
+                    result.MiningDropRateBonus = elixir.PrimaryValue;
+                    break;
+                case ElixirEffectKind.ForgeBlessing:
+                    result.ForgeSuccessBonus = elixir.PrimaryValue;
+                    break;
+            }
+            return result;
+        }
+    }
 }

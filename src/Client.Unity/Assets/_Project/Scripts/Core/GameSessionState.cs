@@ -511,8 +511,11 @@ namespace AF.Client.Core
             bool isNight = AF.Client.Homestead.HomesteadDayNightController.Instance != null && AF.Client.Homestead.HomesteadDayNightController.Instance.IsNight;
             int farmingLv = GetProfessionLevel(ProfessionType.Farming);
             var gearAgg = GetEffectiveGearAggregates();
+            var elixirLife = GetEffectiveElixirLifeSkillBonuses();
+            float totalYieldBonus = gearAgg.FarmYieldBonus + elixirLife.FarmExtraYieldChance;
+            float totalMutBonus = gearAgg.FarmMutationBonus + elixirLife.FarmMutationBonus;
             quality = FarmMath.ComputeQualityTier(farmingLv, plot.FertilizerId, UnityEngine.Random.value);
-            int amberBonusYield = gearAgg.FarmYieldBonus > 0.01f && UnityEngine.Random.value < gearAgg.FarmYieldBonus ? 1 : 0;
+            int amberBonusYield = totalYieldBonus > 0.01f && UnityEngine.Random.value < totalYieldBonus ? 1 : 0;
             quantity = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier) + amberBonusYield;
             harvestedItemId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
             finalMutations = plot.Mutations | FarmMath.RollCropMutations(
@@ -521,8 +524,8 @@ namespace AF.Client.Core
                 homestead.Weather,
                 isNight,
                 homestead.FarmProgress.FarmRank,
-                gearAgg.FarmMutationBonus > 0.001f
-                    ? (Func<double>)(() => System.Math.Max(0.0, UnityEngine.Random.value - gearAgg.FarmMutationBonus))
+                totalMutBonus > 0.001f
+                    ? (Func<double>)(() => System.Math.Max(0.0, UnityEngine.Random.value - totalMutBonus))
                     : () => UnityEngine.Random.value);
 
             if (finalMutations != CropMutationFlags.None)
@@ -1387,6 +1390,32 @@ namespace AF.Client.Core
             return BlacksmithMath.ComputeEquippedGearAggregates(Profile?.Equipment);
         }
 
+        public ActiveElixirBuffDto GetActiveElixir()
+        {
+            var elixir = Profile != null ? Profile.ActiveElixir : null;
+            if (elixir != null && elixir.ExpiresAtUtc > DateTime.UtcNow)
+            {
+                return elixir;
+            }
+            return null;
+        }
+
+        public ElixirCombatBonuses GetEffectiveElixirCombatBonuses()
+        {
+            return CookingAlchemyMath.ComputeActiveElixirCombatBonuses(GetActiveElixir(), DateTime.UtcNow);
+        }
+
+        public ElixirLifeSkillBonuses GetEffectiveElixirLifeSkillBonuses()
+        {
+            return CookingAlchemyMath.ComputeActiveElixirLifeSkillBonuses(GetActiveElixir(), DateTime.UtcNow);
+        }
+
+        public (int MaxCharges, int HealAmount, int StaminaRestore) GetFlaskProfile()
+        {
+            int tier = Profile?.CookingAlchemyProgress != null ? Profile.CookingAlchemyProgress.FlaskTier : 1;
+            return CookingAlchemyMath.GetFlaskProfile(tier);
+        }
+
         public (float ParryWindowBonusSeconds, float ChargedDamageMultiplier) GetEffectiveFishingCombatBonuses()
         {
             float parry = 0f;
@@ -1488,6 +1517,7 @@ namespace AF.Client.Core
             if (kit == DevTestKitType.ResetLevelOne)
             {
                 Profile.ActiveBuff = null;
+                Profile.ActiveElixir = null;
             }
             else if (kit == DevTestKitType.AllWeapons)
             {
@@ -1723,6 +1753,54 @@ namespace AF.Client.Core
                     if (!mbp.DiscoveredMineralIds.Contains(mId)) mbp.DiscoveredMineralIds.Add(mId);
                 }
             }
+            else if (kit == DevTestKitType.CookingAlchemyStarterKit)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 2500);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.CookingAlchemy, 3);
+                EnsureMinimumOfflineInventory("crop_wheat", 15);
+                EnsureMinimumOfflineInventory("crop_herb", 15);
+                EnsureMinimumOfflineInventory("crop_strawberry", 12);
+                EnsureMinimumOfflineInventory("crop_pumpkin", 8);
+                EnsureMinimumOfflineInventory("crop_crystal_lotus", 4);
+                EnsureMinimumOfflineInventory("fish_river", 6);
+                EnsureMinimumOfflineInventory("fish_rain_carp", 5);
+                EnsureMinimumOfflineInventory("fish_golden_koi", 4);
+                EnsureMinimumOfflineInventory("ore_iron", 10);
+                EnsureMinimumOfflineInventory("ore_gold", 6);
+                EnsureMinimumOfflineInventory("ore_ancient_crystal", 6);
+                EnsureMinimumOfflineInventory("gem_ruby", 2);
+                EnsureMinimumOfflineInventory("gem_emerald", 2);
+                EnsureMinimumOfflineInventory("gem_citrine", 2);
+            }
+            else if (kit == DevTestKitType.CookingAlchemyUnlockAllMax)
+            {
+                Profile.Gold = System.Math.Max(Profile.Gold, 8000);
+                EnsureMinimumOfflineProfessionLevel(ProfessionType.CookingAlchemy, 10);
+                var cap = EnsureOfflineCookingAlchemyProgress();
+                cap.Rank = 5;
+                cap.FlaskTier = 5;
+                cap.TotalCraftedCount = System.Math.Max(cap.TotalCraftedCount, 30);
+                cap.MasterpieceCount = System.Math.Max(cap.MasterpieceCount, 12);
+                for (int i = 0; i < GameCatalog.CulinaryAlmanac.Count; i++)
+                {
+                    string rid = GameCatalog.CulinaryAlmanac[i].RecipeId;
+                    if (!cap.DiscoveredRecipeIds.Contains(rid)) cap.DiscoveredRecipeIds.Add(rid);
+                    int curCount = CookingAlchemyMath.GetRecipeCraftCount(cap, rid);
+                    if (curCount < 5) CookingAlchemyMath.IncrementRecipeCraftCount(cap, rid, 5 - curCount);
+                }
+                if (!cap.ClaimedAlmanacMilestones.Contains(1)) cap.ClaimedAlmanacMilestones.Add(1);
+                if (!cap.ClaimedAlmanacMilestones.Contains(2)) cap.ClaimedAlmanacMilestones.Add(2);
+                if (!cap.ClaimedAlmanacMilestones.Contains(3)) cap.ClaimedAlmanacMilestones.Add(3);
+
+                EnsureMinimumOfflineInventory("food_dragon_sovereign_feast", 3);
+                EnsureMinimumOfflineInventory("elixir_crit_fury", 3);
+                EnsureMinimumOfflineInventory("elixir_forge_blessing", 3);
+                EnsureMinimumOfflineInventory("elixir_farm_mutation", 3);
+                EnsureMinimumOfflineInventory("crop_herb", 20);
+                EnsureMinimumOfflineInventory("fish_leviathan_king", 3);
+                EnsureMinimumOfflineInventory("crop_crystal_lotus", 6);
+                EnsureMinimumOfflineInventory("ore_ancient_crystal", 10);
+            }
 
             if (isCombatKit)
             {
@@ -1888,8 +1966,10 @@ namespace AF.Client.Core
             double Rng() => UnityEngine.Random.value;
             int streak = System.Math.Max(0, System.Math.Min(10, req.CatchStreak));
             var gearAgg = GetEffectiveGearAggregates();
-            Func<double> effRng = gearAgg.FishingLuckBonus > 0.001f
-                ? (Func<double>)(() => System.Math.Max(0.0, Rng() - gearAgg.FishingLuckBonus))
+            var elixirLife = GetEffectiveElixirLifeSkillBonuses();
+            double totalFishLuck = gearAgg.FishingLuckBonus + elixirLife.FishingLuckBonus;
+            Func<double> effRng = totalFishLuck > 0.001
+                ? (Func<double>)(() => System.Math.Max(0.0, Rng() - totalFishLuck))
                 : Rng;
             var spec = FishingMath.RollFishSpecies(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, fp.FishingRank, effRng);
             var mutations = FishingMath.RollFishMutations(fp.EquippedRodTier, activeBaitId, req.CastZone, req.Weather, req.IsNight, req.ReelQuality, effRng, streak);
@@ -2240,6 +2320,8 @@ namespace AF.Client.Core
 
             var pickDef = GameCatalog.Pickaxes[mbp.EquippedPickaxeTier];
             var gearAgg = GetEffectiveGearAggregates();
+            var elixirLife = GetEffectiveElixirLifeSkillBonuses();
+            double totalMiningBonus = gearAgg.MiningDropBonus + elixirLife.MiningDropRateBonus;
             int miningLv = GetProfessionLevel(ProfessionType.Mining);
 
             int qty = 1 + (req.HitSweetSpot ? 1 : 0) + (pickDef.MineDamage >= 3 ? 1 : 0);
@@ -2254,11 +2336,11 @@ namespace AF.Client.Core
 
             string bonusId = string.Empty;
             int bonusQty = 0;
-            double bonusChance = MiningMath.ComputeRareOreChance(miningLv) + pickDef.RareBonus + gearAgg.MiningDropBonus + (req.HitSweetSpot ? 0.14 : 0.0);
+            double bonusChance = MiningMath.ComputeRareOreChance(miningLv) + pickDef.RareBonus + totalMiningBonus + (req.HitSweetSpot ? 0.14 : 0.0);
             if (req.DepletedNode && UnityEngine.Random.value < bonusChance)
             {
                 double geodeRoll = UnityEngine.Random.value;
-                double geodeChance = 0.45 + pickDef.GeodeBonus + gearAgg.MiningDropBonus * 0.5;
+                double geodeChance = 0.45 + pickDef.GeodeBonus + totalMiningBonus * 0.5;
                 if (geodeRoll < geodeChance)
                 {
                     bonusId = mbp.EquippedPickaxeTier >= PickaxeTier.Mythril && UnityEngine.Random.value < 0.35 ? "geode_crystal" : "geode_rough";
@@ -2644,7 +2726,9 @@ namespace AF.Client.Core
             if (req.UseProtectionCharm) TryConsumeItemOrQualityOffline("charm_forge_protection", 1);
 
             var mbp = EnsureOfflineMiningBlacksmithProgress();
-            float chance = BlacksmithMath.ComputeTotalEnhanceSuccessChance(mbp.BlacksmithRank, targetLevel, req.HammerAccuracy);
+            var elixirLife = GetEffectiveElixirLifeSkillBonuses();
+            float baseChance = BlacksmithMath.ComputeTotalEnhanceSuccessChance(mbp.BlacksmithRank, targetLevel, req.HammerAccuracy);
+            float chance = baseChance >= 1.0f ? 1.0f : System.Math.Min(0.98f, baseChance + elixirLife.ForgeSuccessBonus);
             Func<double> rng = rngOverride ?? (() => UnityEngine.Random.value);
 
             bool succeeded = rng() < chance;
@@ -2968,6 +3052,346 @@ namespace AF.Client.Core
                 StatusCode = 200,
                 Data = new MonsterDropResponseDto { DroppedRuneId = loot.DroppedRuneId, DroppedWeapon = droppedEq, Profile = Profile }
             };
+        }
+
+        // ====== Milestone 9: Cooking & Alchemy 2.0 Online + Offline Parity ======
+
+        public CookingAlchemyProgressDto EnsureOfflineCookingAlchemyProgress()
+        {
+            if (Profile == null) Profile = new PlayerProfileDto();
+            if (Profile.CookingAlchemyProgress == null) Profile.CookingAlchemyProgress = new CookingAlchemyProgressDto();
+            var p = Profile.CookingAlchemyProgress;
+            p.Rank = System.Math.Max(1, System.Math.Min(CookingAlchemyMath.MaxCookingRank, p.Rank));
+            p.FlaskTier = System.Math.Max(1, System.Math.Min(CookingAlchemyMath.MaxFlaskTier, p.FlaskTier));
+            p.RecipeCraftCounts ??= new List<RecipeCraftCountDto>();
+            p.DiscoveredRecipeIds ??= new List<string>();
+            p.ClaimedAlmanacMilestones ??= new List<int>();
+            p.QualityReserve ??= new List<ConsumableQualityReserveDto>();
+            return p;
+        }
+
+        public async Task<BackendApiResult<CookCraftV2ResponseDto>> CraftCookingV2Async(CookCraftV2Request req)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().CraftCookingV2Async(req);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = CraftCookingV2Offline(req, out var dto, out string err);
+            return new BackendApiResult<CookCraftV2ResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool CraftCookingV2Offline(CookCraftV2Request req, out CookCraftV2ResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (req == null || string.IsNullOrWhiteSpace(req.RecipeId) || !GameCatalog.Recipes.TryGetValue(req.RecipeId, out var recipe) || recipe.Profession != ProfessionType.CookingAlchemy)
+            {
+                errorCode = "INVALID_RECIPE";
+                return false;
+            }
+            if (!GameCatalog.Items.TryGetValue(recipe.OutputItemId, out var outItem))
+            {
+                errorCode = "INVALID_ITEM";
+                return false;
+            }
+
+            var progress = EnsureOfflineCookingAlchemyProgress();
+            int cookLv = GetProfessionLevel(ProfessionType.CookingAlchemy);
+            int reqRank = CookingAlchemyMath.GetRequiredCookingRankForRecipe(recipe.Id);
+            if (progress.Rank < reqRank) { errorCode = "COOK_RANK_REQUIRED"; return false; }
+            if (cookLv < recipe.RequiredLevel) { errorCode = "RECIPE_LEVEL_LOCKED"; return false; }
+            if (req.UseQuickCraft && !CookingAlchemyMath.CanQuickCraft(progress, recipe.Id)) { errorCode = "QUICK_CRAFT_LOCKED"; return false; }
+
+            // Check & consume ingredients (supporting quality variants)
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                var ing = recipe.Ingredients[i];
+                int owned = GetInventoryQuantity(ing.ItemId);
+                if (owned < ing.Quantity && GameCatalog.Items.TryGetValue(ing.ItemId, out var ingDef) && ingDef.Category == ItemCategory.Crop && ingDef.CropQuality == CropQuality.Normal)
+                {
+                    owned += GetInventoryQuantity(ing.ItemId + "_silver") + GetInventoryQuantity(ing.ItemId + "_gold");
+                }
+                if (owned < ing.Quantity)
+                {
+                    errorCode = "INSUFFICIENT_MATERIALS";
+                    return false;
+                }
+            }
+            for (int i = 0; i < recipe.Ingredients.Count; i++)
+            {
+                TryConsumeItemOrQualityOffline(recipe.Ingredients[i].ItemId, recipe.Ingredients[i].Quantity);
+            }
+
+            CookingQuality quality = req.UseQuickCraft
+                ? CookingAlchemyMath.EvaluateQuickCraftQuality(progress.Rank)
+                : CookingAlchemyMath.EvaluateMinigameQuality(req.TimingAccuracy, progress.Rank);
+            if (outItem.Category == ItemCategory.Bait) quality = CookingQuality.Normal;
+
+            int xp = recipe.XpReward + (quality == CookingQuality.Masterpiece ? 20 : (quality == CookingQuality.Delicious ? 8 : 0));
+            AddOfflineProfessionXp(ProfessionType.CookingAlchemy, xp);
+
+            progress.TotalCraftedCount++;
+            if (quality == CookingQuality.Masterpiece) progress.MasterpieceCount++;
+            CookingAlchemyMath.IncrementRecipeCraftCount(progress, recipe.Id, 1);
+
+            bool isNewDisc = false;
+            for (int i = 0; i < GameCatalog.CulinaryAlmanac.Count; i++)
+            {
+                if (GameCatalog.CulinaryAlmanac[i].RecipeId == recipe.Id)
+                {
+                    if (!progress.DiscoveredRecipeIds.Contains(recipe.Id))
+                    {
+                        progress.DiscoveredRecipeIds.Add(recipe.Id);
+                        isNewDisc = true;
+                    }
+                    break;
+                }
+            }
+
+            bool isConsumableOrElixir = outItem.Category == ItemCategory.Consumable || outItem.Category == ItemCategory.Elixir;
+            bool consumeNow = isConsumableOrElixir && req.ConsumeImmediately;
+            var now = DateTime.UtcNow;
+            bool hasPassive = CookingAlchemyMath.HasAlmanacDurationPassive(progress);
+
+            if (consumeNow)
+            {
+                ApplyConsumableOffline(outItem, quality, hasPassive, now);
+            }
+            else
+            {
+                AddLocalInventory(outItem.Id, recipe.OutputQuantity);
+                if (isConsumableOrElixir && quality != CookingQuality.Normal)
+                {
+                    CookingAlchemyMath.AddQualityReserve(progress, outItem.Id, quality, recipe.OutputQuantity);
+                }
+            }
+
+            ProfileUpdated?.Invoke();
+            response = new CookCraftV2ResponseDto
+            {
+                RecipeId = recipe.Id,
+                OutputItemId = outItem.Id,
+                OutputQuantity = recipe.OutputQuantity,
+                Quality = quality,
+                UsedQuickCraft = req.UseQuickCraft,
+                XpGained = xp,
+                IsNewAlmanacDiscovery = isNewDisc,
+                ActiveBuff = Profile.ActiveBuff,
+                ActiveElixir = Profile.ActiveElixir,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<ConsumeConsumableResponseDto>> ConsumeConsumableAsync(string itemId, CookingQuality? preferredQuality = null)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().ConsumeConsumableAsync(itemId, preferredQuality);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = ConsumeConsumableOffline(itemId, preferredQuality, out var dto, out string err);
+            return new BackendApiResult<ConsumeConsumableResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool ConsumeConsumableOffline(string itemId, CookingQuality? preferredQuality, out ConsumeConsumableResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (string.IsNullOrEmpty(itemId) || !GameCatalog.Items.TryGetValue(itemId, out var item)) { errorCode = "INVALID_ITEM"; return false; }
+            if (item.Category != ItemCategory.Consumable && item.Category != ItemCategory.Elixir) { errorCode = "ITEM_NOT_CONSUMABLE"; return false; }
+            int totalQty = GetInventoryQuantity(itemId);
+            if (totalQty <= 0) { errorCode = "INSUFFICIENT_ITEMS"; return false; }
+
+            var progress = EnsureOfflineCookingAlchemyProgress();
+            int masterCount = CookingAlchemyMath.GetQualityReserveCount(progress, itemId, CookingQuality.Masterpiece);
+            int delCount = CookingAlchemyMath.GetQualityReserveCount(progress, itemId, CookingQuality.Delicious);
+            int normCount = System.Math.Max(0, totalQty - masterCount - delCount);
+
+            CookingQuality chosen = CookingQuality.Normal;
+            if (preferredQuality == CookingQuality.Masterpiece && masterCount > 0) chosen = CookingQuality.Masterpiece;
+            else if (preferredQuality == CookingQuality.Delicious && delCount > 0) chosen = CookingQuality.Delicious;
+            else if (preferredQuality == CookingQuality.Normal && normCount > 0) chosen = CookingQuality.Normal;
+            else if (masterCount > 0) chosen = CookingQuality.Masterpiece;
+            else if (delCount > 0) chosen = CookingQuality.Delicious;
+
+            if (chosen != CookingQuality.Normal) CookingAlchemyMath.AddQualityReserve(progress, itemId, chosen, -1);
+            AddLocalInventory(itemId, -1);
+            ApplyConsumableOffline(item, chosen, CookingAlchemyMath.HasAlmanacDurationPassive(progress), DateTime.UtcNow);
+            ProfileUpdated?.Invoke();
+
+            response = new ConsumeConsumableResponseDto
+            {
+                ConsumedItemId = itemId,
+                Quality = chosen,
+                ActiveBuff = Profile.ActiveBuff,
+                ActiveElixir = Profile.ActiveElixir,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        private void ApplyConsumableOffline(ItemDefinition item, CookingQuality quality, bool hasPassive, DateTime now)
+        {
+            if (item.Category == ItemCategory.Elixir && GameCatalog.Elixirs.TryGetValue(item.Id, out var elixirDef))
+            {
+                Profile.ActiveElixir = CookingAlchemyMath.BuildElixirBuff(elixirDef, quality, hasPassive, now);
+            }
+            else
+            {
+                Profile.ActiveBuff = CookingAlchemyMath.BuildFoodBuff(item, quality, hasPassive, now);
+            }
+        }
+
+        public async Task<BackendApiResult<UpgradeFlaskResponseDto>> UpgradeFlaskAsync()
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().UpgradeFlaskAsync();
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = UpgradeFlaskOffline(out var dto, out string err);
+            return new BackendApiResult<UpgradeFlaskResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool UpgradeFlaskOffline(out UpgradeFlaskResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            var progress = EnsureOfflineCookingAlchemyProgress();
+            if (progress.FlaskTier >= CookingAlchemyMath.MaxFlaskTier) { errorCode = "FLASK_MAX_TIER"; return false; }
+            int nextTier = progress.FlaskTier + 1;
+            if (!GameCatalog.FlaskUpgrades.TryGetValue(nextTier, out var def)) { errorCode = "FLASK_MAX_TIER"; return false; }
+            if (progress.Rank < def.RequiredCookingRank) { errorCode = "COOK_RANK_REQUIRED"; return false; }
+            if (Profile.Gold < def.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            for (int i = 0; i < def.Ingredients.Count; i++)
+            {
+                if (GetInventoryQuantity(def.Ingredients[i].ItemId) < def.Ingredients[i].Quantity) { errorCode = "INSUFFICIENT_MATERIALS"; return false; }
+            }
+
+            Profile.Gold -= def.GoldCost;
+            for (int i = 0; i < def.Ingredients.Count; i++) AddLocalInventory(def.Ingredients[i].ItemId, -def.Ingredients[i].Quantity);
+            progress.FlaskTier = nextTier;
+            AddOfflineProfessionXp(ProfessionType.CookingAlchemy, 45 * nextTier);
+            ProfileUpdated?.Invoke();
+
+            response = new UpgradeFlaskResponseDto
+            {
+                NewFlaskTier = nextTier,
+                MaxCharges = def.MaxCharges,
+                HealAmount = def.HealAmount,
+                StaminaRestore = def.StaminaRestore,
+                Profile = Profile
+            };
+            return true;
+        }
+
+        public async Task<BackendApiResult<CookingRankUpResponseDto>> RankUpCookingAsync()
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().RankUpCookingAsync();
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = RankUpCookingOffline(out var dto, out string err);
+            return new BackendApiResult<CookingRankUpResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool RankUpCookingOffline(out CookingRankUpResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            var progress = EnsureOfflineCookingAlchemyProgress();
+            int cookLv = GetProfessionLevel(ProfessionType.CookingAlchemy);
+            if (progress.Rank >= CookingAlchemyMath.MaxCookingRank) { errorCode = "CULINARY_RANK_CONDITIONS_NOT_MET"; return false; }
+            var req = CookingAlchemyMath.GetRankRequirement(progress.Rank + 1);
+            if (cookLv < req.RequiredLevel || progress.TotalCraftedCount < req.RequiredCraftedCount || progress.MasterpieceCount < req.RequiredMasterpieceCount)
+            {
+                errorCode = "CULINARY_RANK_CONDITIONS_NOT_MET";
+                return false;
+            }
+            if (Profile.Gold < req.GoldCost) { errorCode = "INSUFFICIENT_GOLD"; return false; }
+            Profile.Gold = Profile.Gold - req.GoldCost + req.GoldReward;
+            progress.Rank = req.TargetRank;
+            ProfileUpdated?.Invoke();
+            response = new CookingRankUpResponseDto { NewRank = progress.Rank, GoldReward = req.GoldReward, Profile = Profile };
+            return true;
+        }
+
+        public async Task<BackendApiResult<ClaimCulinaryAlmanacResponseDto>> ClaimCulinaryAlmanacAsync(int milestone)
+        {
+            if (IsAuthenticated)
+            {
+                var res = await CreateRestClient().ClaimCulinaryAlmanacAsync(milestone);
+                if (res.Success && res.Data != null) SetProfile(res.Data.Profile);
+                return res;
+            }
+            bool ok = ClaimCulinaryAlmanacOffline(milestone, out var dto, out string err);
+            return new BackendApiResult<ClaimCulinaryAlmanacResponseDto>
+            {
+                Success = ok,
+                StatusCode = ok ? 200 : 409,
+                Data = dto,
+                Error = ok ? null : new ApiErrorDto { Code = err, Message = LocalizationManager.GetErrorMessage(err) }
+            };
+        }
+
+        public bool ClaimCulinaryAlmanacOffline(int milestone, out ClaimCulinaryAlmanacResponseDto response, out string errorCode)
+        {
+            response = null;
+            errorCode = string.Empty;
+            if (milestone < 1 || milestone > 3) { errorCode = "INVALID_REQUEST"; return false; }
+            var progress = EnsureOfflineCookingAlchemyProgress();
+            if (progress.ClaimedAlmanacMilestones.Contains(milestone)) { errorCode = "CULINARY_MILESTONE_CLAIMED"; return false; }
+            var def = CookingAlchemyMath.GetAlmanacMilestone(milestone);
+            if (progress.DiscoveredRecipeIds.Count < def.RequiredDiscovered) { errorCode = "CULINARY_MILESTONE_LOCKED"; return false; }
+
+            if (!string.IsNullOrEmpty(def.BonusItemId) && def.BonusItemQuantity > 0)
+            {
+                AddLocalInventory(def.BonusItemId, def.BonusItemQuantity);
+            }
+            Profile.Gold += def.GoldReward;
+            progress.ClaimedAlmanacMilestones.Add(milestone);
+            ProfileUpdated?.Invoke();
+            response = new ClaimCulinaryAlmanacResponseDto
+            {
+                Milestone = milestone,
+                GoldReward = def.GoldReward,
+                BonusItemId = def.BonusItemId,
+                BonusItemQuantity = def.BonusItemQuantity,
+                DurationPassiveUnlocked = def.UnlocksDurationPassive,
+                Profile = Profile
+            };
+            return true;
         }
     }
 }

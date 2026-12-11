@@ -18,6 +18,9 @@ namespace AF.Shared.Catalog
         private static readonly Dictionary<string, GemDefinition> _gems = new Dictionary<string, GemDefinition>();
         private static readonly Dictionary<string, RuneDefinition> _runes = new Dictionary<string, RuneDefinition>();
         private static readonly Dictionary<string, MineralAlmanacDefinition> _minerals = new Dictionary<string, MineralAlmanacDefinition>();
+        private static readonly Dictionary<string, ElixirDefinition> _elixirs = new Dictionary<string, ElixirDefinition>();
+        private static readonly Dictionary<int, FlaskUpgradeDefinition> _flaskUpgrades = new Dictionary<int, FlaskUpgradeDefinition>();
+        private static readonly List<CulinaryAlmanacEntry> _culinaryAlmanac = new List<CulinaryAlmanacEntry>();
 
         public static IReadOnlyDictionary<string, ItemDefinition> Items => _items;
         public static IReadOnlyDictionary<string, CropDefinition> Crops => _crops;
@@ -31,6 +34,9 @@ namespace AF.Shared.Catalog
         public static IReadOnlyDictionary<string, GemDefinition> Gems => _gems;
         public static IReadOnlyDictionary<string, RuneDefinition> Runes => _runes;
         public static IReadOnlyDictionary<string, MineralAlmanacDefinition> Minerals => _minerals;
+        public static IReadOnlyDictionary<string, ElixirDefinition> Elixirs => _elixirs;
+        public static IReadOnlyDictionary<int, FlaskUpgradeDefinition> FlaskUpgrades => _flaskUpgrades;
+        public static IReadOnlyList<CulinaryAlmanacEntry> CulinaryAlmanac => _culinaryAlmanac;
 
         static GameCatalog()
         {
@@ -41,6 +47,7 @@ namespace AF.Shared.Catalog
             RegisterSkins();
             RegisterFishingCatalog();
             RegisterMiningAndBlacksmithCatalog();
+            RegisterCookingAndAlchemyCatalog();
         }
 
         public static bool TryGetCropBySeedOrCropId(string id, out CropDefinition crop)
@@ -293,6 +300,58 @@ namespace AF.Shared.Catalog
                 BuffChargedDamageMultiplier = 1.35f,
                 BuffDurationSeconds = 360
             });
+
+            // Milestone 9: 3 New Cross-Profession Dishes + 8 Alchemy Elixirs
+            AddItem(new ItemDefinition
+            {
+                Id = "food_crystal_herb_risotto",
+                Name = "Crystal Herb Risotto",
+                Category = ItemCategory.Consumable,
+                SellPrice = 380,
+                BuffMaxHpBonus = 40,
+                BuffMaxStaminaBonus = 20,
+                BuffAttackDamageMultiplier = 1.12f,
+                BuffStaminaRegenMultiplier = 1.15f,
+                BuffDurationSeconds = 600
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_moonlit_koi_banquet",
+                Name = "Moonlit Koi Banquet",
+                Category = ItemCategory.Consumable,
+                SellPrice = 580,
+                BuffMaxHpBonus = 70,
+                BuffMaxStaminaBonus = 35,
+                BuffAttackDamageMultiplier = 1.20f,
+                BuffStaminaRegenMultiplier = 1.22f,
+                BuffParryWindowBonusSeconds = 0.06f,
+                BuffDurationSeconds = 720
+            });
+
+            AddItem(new ItemDefinition
+            {
+                Id = "food_dragon_sovereign_feast",
+                Name = "Dragon Sovereign Feast",
+                Category = ItemCategory.Consumable,
+                SellPrice = 980,
+                BuffMaxHpBonus = 110,
+                BuffMaxStaminaBonus = 50,
+                BuffAttackDamageMultiplier = 1.30f,
+                BuffStaminaRegenMultiplier = 1.30f,
+                BuffParryWindowBonusSeconds = 0.08f,
+                BuffChargedDamageMultiplier = 1.22f,
+                BuffDurationSeconds = 900
+            });
+
+            AddItem(new ItemDefinition { Id = "elixir_crit_fury", Name = "Elixir of Crit Fury", Category = ItemCategory.Elixir, SellPrice = 180, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_parry_focus", Name = "Elixir of Parry Focus", Category = ItemCategory.Elixir, SellPrice = 220, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_vampiric", Name = "Vampiric Blood Elixir", Category = ItemCategory.Elixir, SellPrice = 320, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_iron_skin", Name = "Iron Bastion Elixir", Category = ItemCategory.Elixir, SellPrice = 390, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_farm_mutation", Name = "Verdant Mutation Elixir", Category = ItemCategory.Elixir, SellPrice = 175, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_fishing_luck", Name = "Tidecaller Luck Elixir", Category = ItemCategory.Elixir, SellPrice = 230, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_mining_fortune", Name = "Deepvein Fortune Elixir", Category = ItemCategory.Elixir, SellPrice = 290, BuffDurationSeconds = 600 });
+            AddItem(new ItemDefinition { Id = "elixir_forge_blessing", Name = "Anvil Blessing Elixir", Category = ItemCategory.Elixir, SellPrice = 420, BuffDurationSeconds = 600 });
 
             AddItem(new ItemDefinition
             {
@@ -971,6 +1030,189 @@ namespace AF.Shared.Catalog
                     new RecipeIngredient { ItemId = "drop_boss_core", Quantity = 1 }
                 }
             });
+
+            // Milestone 9: New Dishes & 8 Alchemy Elixirs
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_crystal_herb_risotto",
+                Name = "Crystal Herb Risotto",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 2,
+                OutputItemId = "food_crystal_herb_risotto",
+                OutputQuantity = 1,
+                XpReward = 75,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "crop_wheat", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_moonlit_koi_banquet",
+                Name = "Moonlit Koi Banquet",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 4,
+                OutputItemId = "food_moonlit_koi_banquet",
+                OutputQuantity = 1,
+                XpReward = 135,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_pumpkin", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_dragon_sovereign_feast",
+                Name = "Dragon Sovereign Feast",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 5,
+                OutputItemId = "food_dragon_sovereign_feast",
+                OutputQuantity = 1,
+                XpReward = 200,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_leviathan_king", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_crystal_lotus", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_crit_fury",
+                Name = "Elixir of Crit Fury",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "elixir_crit_fury",
+                OutputQuantity = 1,
+                XpReward = 45,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_strawberry", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_parry_focus",
+                Name = "Elixir of Parry Focus",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 2,
+                OutputItemId = "elixir_parry_focus",
+                OutputQuantity = 1,
+                XpReward = 65,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "fish_river", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_vampiric",
+                Name = "Vampiric Blood Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 3,
+                OutputItemId = "elixir_vampiric",
+                OutputQuantity = 1,
+                XpReward = 95,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_strawberry", Quantity = 3 },
+                    new RecipeIngredient { ItemId = "gem_ruby", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_iron_skin",
+                Name = "Iron Bastion Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 4,
+                OutputItemId = "elixir_iron_skin",
+                OutputQuantity = 1,
+                XpReward = 130,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_pumpkin", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_mythril", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "gem_emerald", Quantity = 1 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_farm_mutation",
+                Name = "Verdant Mutation Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 1,
+                OutputItemId = "elixir_farm_mutation",
+                OutputQuantity = 1,
+                XpReward = 45,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "crop_wheat", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_fishing_luck",
+                Name = "Tidecaller Luck Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 2,
+                OutputItemId = "elixir_fishing_luck",
+                OutputQuantity = 1,
+                XpReward = 65,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "fish_rain_carp", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_mining_fortune",
+                Name = "Deepvein Fortune Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 3,
+                OutputItemId = "elixir_mining_fortune",
+                OutputQuantity = 1,
+                XpReward = 95,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "ore_gold", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 }
+                }
+            });
+
+            AddRecipe(new RecipeDefinition
+            {
+                Id = "recipe_elixir_forge_blessing",
+                Name = "Anvil Blessing Elixir",
+                Profession = ProfessionType.CookingAlchemy,
+                RequiredLevel = 4,
+                OutputItemId = "elixir_forge_blessing",
+                OutputQuantity = 1,
+                XpReward = 140,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "gem_citrine", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 2 }
+                }
+            });
         }
 
         private static void RegisterStructures()
@@ -1129,6 +1371,19 @@ namespace AF.Shared.Catalog
                     new RecipeIngredient { ItemId = "mat_stone", Quantity = 10 },
                     new RecipeIngredient { ItemId = "ore_gold", Quantity = 3 },
                     new RecipeIngredient { ItemId = "crop_sunflower", Quantity = 3 }
+                }
+            });
+
+            AddStructure(new StructureDefinition
+            {
+                Type = HomesteadStructureType.AlchemyCauldron,
+                FootprintWidth = 1,
+                FootprintHeight = 1,
+                GoldCost = 180,
+                BuildCosts = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "mat_wood", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "ore_iron", Quantity = 3 }
                 }
             });
         }
@@ -1483,6 +1738,99 @@ namespace AF.Shared.Catalog
             AddMineral(new MineralAlmanacDefinition { ItemId = "gem_aquamarine", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
             AddMineral(new MineralAlmanacDefinition { ItemId = "gem_amber", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
             AddMineral(new MineralAlmanacDefinition { ItemId = "gem_citrine", MinPickaxeTier = PickaxeTier.Gold, IsGeodeDrop = true, Rarity = FishRarity.Rare, BaseSellPrice = 155 });
+        }
+
+        private static void RegisterCookingAndAlchemyCatalog()
+        {
+            void AddElixir(ElixirDefinition e) => _elixirs[e.ItemId] = e;
+            void AddFlask(FlaskUpgradeDefinition f) => _flaskUpgrades[f.Tier] = f;
+            void AddAlmanac(string recipeId, string itemId, bool isElixir, int rank, FishRarity rarity)
+                => _culinaryAlmanac.Add(new CulinaryAlmanacEntry
+                {
+                    RecipeId = recipeId,
+                    OutputItemId = itemId,
+                    IsElixir = isElixir,
+                    RequiredCookingRank = rank,
+                    Rarity = rarity
+                });
+
+            // 4 Combat Elixirs + 4 Life-Skill Elixirs
+            AddElixir(new ElixirDefinition { ItemId = "elixir_crit_fury", EffectKind = ElixirEffectKind.CritFury, PrimaryValue = 0.12f, SecondaryValue = 0.25f, DurationSeconds = 600, RequiredCookingRank = 1, SellPrice = 180, ColorHex = "#FF7043" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_parry_focus", EffectKind = ElixirEffectKind.ParryFocus, PrimaryValue = 0.25f, SecondaryValue = 18f, DurationSeconds = 600, RequiredCookingRank = 2, SellPrice = 220, ColorHex = "#FFEE58" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_vampiric", EffectKind = ElixirEffectKind.Vampiric, PrimaryValue = 0.08f, SecondaryValue = 0f, DurationSeconds = 600, RequiredCookingRank = 3, SellPrice = 320, ColorHex = "#E53935" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_iron_skin", EffectKind = ElixirEffectKind.IronSkin, PrimaryValue = 0.14f, SecondaryValue = 0.20f, DurationSeconds = 600, RequiredCookingRank = 4, SellPrice = 390, ColorHex = "#78909C" });
+
+            AddElixir(new ElixirDefinition { ItemId = "elixir_farm_mutation", EffectKind = ElixirEffectKind.FarmMutation, PrimaryValue = 0.15f, SecondaryValue = 0.25f, DurationSeconds = 600, RequiredCookingRank = 1, SellPrice = 175, ColorHex = "#66BB6A" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_fishing_luck", EffectKind = ElixirEffectKind.FishingLuck, PrimaryValue = 0.18f, SecondaryValue = 0.04f, DurationSeconds = 600, RequiredCookingRank = 2, SellPrice = 230, ColorHex = "#26C6DA" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_mining_fortune", EffectKind = ElixirEffectKind.MiningFortune, PrimaryValue = 0.22f, SecondaryValue = 0f, DurationSeconds = 600, RequiredCookingRank = 3, SellPrice = 290, ColorHex = "#FFCA28" });
+            AddElixir(new ElixirDefinition { ItemId = "elixir_forge_blessing", EffectKind = ElixirEffectKind.ForgeBlessing, PrimaryValue = 0.08f, SecondaryValue = 0f, DurationSeconds = 600, RequiredCookingRank = 4, SellPrice = 420, ColorHex = "#AB47BC" });
+
+            // 5-Tier Healing Flask [F] Upgrades
+            AddFlask(new FlaskUpgradeDefinition { Tier = 1, MaxCharges = 3, HealAmount = 35, StaminaRestore = 0, RequiredCookingRank = 1, GoldCost = 0 });
+            AddFlask(new FlaskUpgradeDefinition
+            {
+                Tier = 2, MaxCharges = 4, HealAmount = 48, StaminaRestore = 0, RequiredCookingRank = 2, GoldCost = 250,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 3 },
+                    new RecipeIngredient { ItemId = "crop_strawberry", Quantity = 3 }
+                }
+            });
+            AddFlask(new FlaskUpgradeDefinition
+            {
+                Tier = 3, MaxCharges = 5, HealAmount = 62, StaminaRestore = 10, RequiredCookingRank = 3, GoldCost = 600,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_herb", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 2 },
+                    new RecipeIngredient { ItemId = "fish_rain_carp", Quantity = 2 }
+                }
+            });
+            AddFlask(new FlaskUpgradeDefinition
+            {
+                Tier = 4, MaxCharges = 6, HealAmount = 78, StaminaRestore = 18, RequiredCookingRank = 4, GoldCost = 1200,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "crop_pumpkin", Quantity = 4 },
+                    new RecipeIngredient { ItemId = "gem_emerald", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 3 }
+                }
+            });
+            AddFlask(new FlaskUpgradeDefinition
+            {
+                Tier = 5, MaxCharges = 7, HealAmount = 95, StaminaRestore = 25, RequiredCookingRank = 5, GoldCost = 2400,
+                Ingredients = new List<RecipeIngredient>
+                {
+                    new RecipeIngredient { ItemId = "gem_ruby", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "gem_emerald", Quantity = 1 },
+                    new RecipeIngredient { ItemId = "ore_ancient_crystal", Quantity = 5 },
+                    new RecipeIngredient { ItemId = "fish_golden_koi", Quantity = 2 }
+                }
+            });
+
+            // 21 Culinary & Alchemy Almanac Entries (13 Dishes + 8 Elixirs)
+            AddAlmanac("recipe_hearty_stew", "food_hearty_stew", false, 1, FishRarity.Common);
+            AddAlmanac("recipe_iron_tonic", "food_iron_tonic", false, 1, FishRarity.Common);
+            AddAlmanac("recipe_berry_jam", "food_berry_jam", false, 1, FishRarity.Common);
+            AddAlmanac("recipe_crystal_sashimi", "food_crystal_sashimi", false, 1, FishRarity.Common);
+            AddAlmanac("recipe_abyssal_parry_soup", "food_abyssal_parry_soup", false, 1, FishRarity.Rare);
+            AddAlmanac("recipe_pumpkin_pie", "food_pumpkin_pie", false, 2, FishRarity.Rare);
+            AddAlmanac("recipe_crystal_herb_risotto", "food_crystal_herb_risotto", false, 2, FishRarity.Rare);
+            AddAlmanac("recipe_golden_ginger_koi", "food_golden_ginger_koi", false, 2, FishRarity.Rare);
+            AddAlmanac("recipe_golden_feast", "food_golden_feast", false, 3, FishRarity.Epic);
+            AddAlmanac("recipe_storm_marlin_steak", "food_storm_marlin_steak", false, 3, FishRarity.Epic);
+            AddAlmanac("recipe_seagod_hotpot", "food_seagod_hotpot", false, 4, FishRarity.Epic);
+            AddAlmanac("recipe_moonlit_koi_banquet", "food_moonlit_koi_banquet", false, 4, FishRarity.Epic);
+            AddAlmanac("recipe_dragon_sovereign_feast", "food_dragon_sovereign_feast", false, 5, FishRarity.Legendary);
+
+            AddAlmanac("recipe_elixir_crit_fury", "elixir_crit_fury", true, 1, FishRarity.Common);
+            AddAlmanac("recipe_elixir_farm_mutation", "elixir_farm_mutation", true, 1, FishRarity.Common);
+            AddAlmanac("recipe_elixir_parry_focus", "elixir_parry_focus", true, 2, FishRarity.Rare);
+            AddAlmanac("recipe_elixir_fishing_luck", "elixir_fishing_luck", true, 2, FishRarity.Rare);
+            AddAlmanac("recipe_elixir_vampiric", "elixir_vampiric", true, 3, FishRarity.Epic);
+            AddAlmanac("recipe_elixir_mining_fortune", "elixir_mining_fortune", true, 3, FishRarity.Epic);
+            AddAlmanac("recipe_elixir_iron_skin", "elixir_iron_skin", true, 4, FishRarity.Legendary);
+            AddAlmanac("recipe_elixir_forge_blessing", "elixir_forge_blessing", true, 4, FishRarity.Legendary);
         }
     }
 }

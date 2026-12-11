@@ -69,7 +69,10 @@ namespace AF.Backend.Services
             var rng = () => Random.Shared.NextDouble();
             int streak = Math.Clamp(req.CatchStreak, 0, 10);
             var gearAgg = BlacksmithMath.ComputeEquippedGearAggregates(player.EquipmentInstances.Select(AuthAndPlayerService.MapEquipment));
-            double luckBoost = gearAgg.FishingLuckBonus;
+            var elixirLife = CookingAlchemyMath.ComputeActiveElixirLifeSkillBonuses(
+                AuthAndPlayerService.DeserializeActiveElixir(player.ActiveElixirJson, DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime)),
+                DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime));
+            double luckBoost = gearAgg.FishingLuckBonus + elixirLife.FishingLuckBonus;
             var effectiveRng = luckBoost > 0.001
                 ? (Func<double>)(() => Math.Max(0.0, rng() - luckBoost))
                 : rng;

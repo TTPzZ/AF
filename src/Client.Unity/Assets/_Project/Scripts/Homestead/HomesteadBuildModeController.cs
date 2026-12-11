@@ -198,6 +198,8 @@ namespace AF.Client.Homestead
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
             if (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen) return true;
             if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return true;
+            if (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen) return true;
+            if (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
         }
@@ -824,6 +826,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.Fountain: return "Mesh_Fountain";
                 case HomesteadStructureType.BedCottage: return "Mesh_BedCottage";
                 case HomesteadStructureType.GloryMonument: return "Mesh_GloryMonument";
+                case HomesteadStructureType.AlchemyCauldron: return "Mesh_AlchemyCauldron";
                 default: return "Mesh_FarmPlot";
             }
         }

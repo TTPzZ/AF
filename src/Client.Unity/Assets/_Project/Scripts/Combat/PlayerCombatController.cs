@@ -240,22 +240,27 @@ namespace AF.Client.Combat
             var stats = GameSessionState.Instance.GetEffectiveCombatStats();
             var fishBonuses = GameSessionState.Instance.GetEffectiveFishingCombatBonuses();
             var gearAgg = GameSessionState.Instance.GetEffectiveGearAggregates();
+            var elixirCombat = GameSessionState.Instance.GetEffectiveElixirCombatBonuses();
+            var flask = GameSessionState.Instance.GetFlaskProfile();
+
             CombatModel.ConfigureStats(
                 stats.MaxHp,
                 stats.MaxStamina,
                 stats.AttackBonus,
                 stats.DefenseBonus,
                 stats.AttackDamageMultiplier,
-                stats.StaminaRegenMultiplier,
+                stats.StaminaRegenMultiplier + elixirCombat.StaminaRegenBonus,
                 resetVitals,
                 fishBonuses.ParryWindowBonusSeconds,
                 fishBonuses.ChargedDamageMultiplier,
-                gearAgg.CritChanceBonus,
-                1.5f + gearAgg.CritDamageBonus,
-                gearAgg.LifestealPercent,
+                gearAgg.CritChanceBonus + elixirCombat.CritChanceBonus,
+                1.5f + gearAgg.CritDamageBonus + elixirCombat.CritDamageBonus,
+                gearAgg.LifestealPercent + elixirCombat.LifestealBonus,
                 gearAgg.StaminaOnHit,
-                gearAgg.DamageReductionPercent,
-                gearAgg.RiposteDamageBonus);
+                gearAgg.DamageReductionPercent + elixirCombat.DamageReductionBonus,
+                gearAgg.RiposteDamageBonus + elixirCombat.RiposteDamageBonus,
+                elixirCombat.ParryStaminaRestore);
+            CombatModel.ConfigureFlask(flask.MaxCharges, flask.HealAmount, flask.StaminaRestore, refillIfIncreased: true);
 
             var archetype = GameSessionState.Instance.GetActiveWeaponArchetype();
             CombatModel.SetWeaponArchetype(archetype);
@@ -358,11 +363,11 @@ namespace AF.Client.Combat
                 CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.9f, new Color(0.32f, 0.95f, 0.48f), 1.5f, 0.3f);
                 CombatFeedbackManager.SpawnFloatingText(
                     transform.position,
-                    LocalizationManager.Format("combat.heal", $"{CombatMath.FlaskHealAmount:0}"),
+                    LocalizationManager.Format("combat.heal", $"{CombatModel.FlaskHealAmount:0}"),
                     AFUiTheme.TextSuccess,
                     22f);
                 GameSessionState.Instance.SetStatus(
-                    LocalizationManager.Format("status.FLASK_USED", $"{CombatMath.FlaskHealAmount:0}", CombatModel.FlaskCharges));
+                    LocalizationManager.Format("status.FLASK_USED", $"{CombatModel.FlaskHealAmount:0}", CombatModel.FlaskCharges));
             }
             else if (CombatModel.FlaskInterruptedThisTick)
             {
@@ -409,6 +414,8 @@ namespace AF.Client.Combat
             if (FishingMinigameUI.Instance != null && (FishingMinigameUI.Instance.IsOpen || FishingMinigameUI.Instance.LastClosedFrame == Time.frameCount)) return true;
             if (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen) return true;
             if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return true;
+            if (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen) return true;
+            if (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
         }

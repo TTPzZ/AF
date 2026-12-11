@@ -44,6 +44,7 @@ builder.Services.AddScoped<TradeService>();
 builder.Services.AddScoped<EscrowService>();
 builder.Services.AddScoped<FishingService>();
 builder.Services.AddScoped<MiningBlacksmithService>();
+builder.Services.AddScoped<CookingAlchemyService>();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

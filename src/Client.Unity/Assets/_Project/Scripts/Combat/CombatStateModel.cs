@@ -40,6 +40,9 @@ namespace AF.Client.Combat
         public float StaminaOnHit { get; private set; }
         public float DamageReductionPercent { get; private set; }
         public float RiposteDamageBonus { get; private set; }
+        public float ParryStaminaRestore { get; private set; }
+        public float FlaskHealAmount { get; private set; } = CombatMath.FlaskHealAmount;
+        public float FlaskStaminaRestore { get; private set; }
 
         public WeaponArchetype ActiveArchetype { get; private set; } = WeaponArchetype.LightSword;
         public int ComboStep { get; private set; }
@@ -93,7 +96,8 @@ namespace AF.Client.Combat
             float lifestealPercent = 0f,
             float staminaOnHit = 0f,
             float damageReductionPercent = 0f,
-            float riposteDamageBonus = 0f)
+            float riposteDamageBonus = 0f,
+            float parryStaminaRestore = 0f)
         {
             MaxHp = Math.Max(1f, maxHp);
             MaxStamina = Math.Max(1f, maxStamina);
@@ -109,6 +113,7 @@ namespace AF.Client.Combat
             StaminaOnHit = Math.Max(0f, staminaOnHit);
             DamageReductionPercent = Math.Clamp(damageReductionPercent, 0f, 0.50f);
             RiposteDamageBonus = Math.Max(0f, riposteDamageBonus);
+            ParryStaminaRestore = Math.Max(0f, parryStaminaRestore);
 
             if (resetVitals)
             {
@@ -157,9 +162,26 @@ namespace AF.Client.Combat
             RefillFlasks();
         }
 
+        public void ConfigureFlask(int maxCharges, float healAmount, float staminaRestore, bool refillIfIncreased = true)
+        {
+            int newMax = Math.Max(1, maxCharges);
+            int delta = newMax - MaxFlaskCharges;
+            MaxFlaskCharges = newMax;
+            FlaskHealAmount = Math.Max(1f, healAmount);
+            FlaskStaminaRestore = Math.Max(0f, staminaRestore);
+            if (refillIfIncreased && delta > 0)
+            {
+                FlaskCharges = Math.Min(MaxFlaskCharges, FlaskCharges + delta);
+            }
+            else
+            {
+                FlaskCharges = Math.Min(MaxFlaskCharges, FlaskCharges);
+            }
+        }
+
         public void RefillFlasks()
         {
-            MaxFlaskCharges = CombatMath.MaxFlaskCharges;
+            MaxFlaskCharges = Math.Max(1, MaxFlaskCharges);
             FlaskCharges = MaxFlaskCharges;
             FlaskDrinkTimer = 0f;
         }
@@ -401,7 +423,7 @@ namespace AF.Client.Combat
                 {
                     ParryTimer = 0f;
                     ParryRecoveryTimer = 0f;
-                    CurrentStamina = Math.Min(MaxStamina, CurrentStamina + CombatMath.ParryStaminaRefund);
+                    CurrentStamina = Math.Min(MaxStamina, CurrentStamina + CombatMath.ParryStaminaRefund + ParryStaminaRestore);
                     return HitResolution.Parried;
                 }
 
@@ -512,7 +534,11 @@ namespace AF.Client.Combat
                 if (FlaskDrinkTimer <= 0f && FlaskCharges > 0 && !IsDead)
                 {
                     FlaskCharges--;
-                    CurrentHp = Math.Min(MaxHp, CurrentHp + CombatMath.FlaskHealAmount);
+                    CurrentHp = Math.Min(MaxHp, CurrentHp + FlaskHealAmount);
+                    if (FlaskStaminaRestore > 0f)
+                    {
+                        CurrentStamina = Math.Min(MaxStamina, CurrentStamina + FlaskStaminaRestore);
+                    }
                     FlaskCompletedThisTick = true;
                 }
             }

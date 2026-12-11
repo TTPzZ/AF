@@ -58,6 +58,10 @@ namespace AF.Backend.Services
             var miningProf = EnsureProfession(player, ProfessionType.Mining);
             var pickDef = GameCatalog.Pickaxes[mbp.EquippedPickaxeTier];
             var gearAgg = BlacksmithMath.ComputeEquippedGearAggregates(player.EquipmentInstances.Select(AuthAndPlayerService.MapEquipment));
+            var elixirLife = CookingAlchemyMath.ComputeActiveElixirLifeSkillBonuses(
+                AuthAndPlayerService.DeserializeActiveElixir(player.ActiveElixirJson, DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime)),
+                DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime));
+            double totalMiningDropBonus = gearAgg.MiningDropBonus + elixirLife.MiningDropRateBonus;
 
             int qty = 1 + (req.HitSweetSpot ? 1 : 0) + (pickDef.MineDamage >= 3 ? 1 : 0);
             if (req.OreItemId == "geode_rough" || req.OreItemId == "geode_crystal")
@@ -80,11 +84,11 @@ namespace AF.Backend.Services
 
             string bonusId = string.Empty;
             int bonusQty = 0;
-            double bonusChance = MiningMath.ComputeRareOreChance(miningProf.Level) + pickDef.RareBonus + gearAgg.MiningDropBonus + (req.HitSweetSpot ? 0.14 : 0.0);
+            double bonusChance = MiningMath.ComputeRareOreChance(miningProf.Level) + pickDef.RareBonus + totalMiningDropBonus + (req.HitSweetSpot ? 0.14 : 0.0);
             if (req.DepletedNode && rng() < bonusChance)
             {
                 double geodeRoll = rng();
-                double geodeChance = 0.45 + pickDef.GeodeBonus + gearAgg.MiningDropBonus * 0.5;
+                double geodeChance = 0.45 + pickDef.GeodeBonus + totalMiningDropBonus * 0.5;
                 if (geodeRoll < geodeChance)
                 {
                     bonusId = mbp.EquippedPickaxeTier >= PickaxeTier.Mythril && rng() < 0.35
@@ -532,7 +536,14 @@ namespace AF.Backend.Services
 
             var mbp = AuthAndPlayerService.DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson);
             var bsProf = EnsureProfession(player, ProfessionType.Blacksmithing);
-            float effectiveChance = BlacksmithMath.ComputeTotalEnhanceSuccessChance(mbp.BlacksmithRank, targetLevel, acc);
+            var enhanceNow = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            var enhanceElixir = CookingAlchemyMath.ComputeActiveElixirLifeSkillBonuses(
+                AuthAndPlayerService.DeserializeActiveElixir(player.ActiveElixirJson, enhanceNow),
+                enhanceNow);
+            float baseTotalChance = BlacksmithMath.ComputeTotalEnhanceSuccessChance(mbp.BlacksmithRank, targetLevel, acc);
+            float effectiveChance = baseTotalChance >= 1.0f
+                ? 1.0f
+                : Math.Min(0.98f, baseTotalChance + enhanceElixir.ForgeSuccessBonus);
 
             bool succeeded = rng() < effectiveChance;
             bool greatSuccess = false;

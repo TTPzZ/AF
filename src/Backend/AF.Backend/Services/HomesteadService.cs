@@ -1194,7 +1194,12 @@ namespace AF.Backend.Services
             var gearAgg = player.EquipmentInstances != null
                 ? BlacksmithMath.ComputeEquippedGearAggregates(player.EquipmentInstances.Select(AuthAndPlayerService.MapEquipment))
                 : new EquipmentCombatAggregates();
-            int extraAmberYield = gearAgg.FarmYieldBonus > 0.01f && Random.Shared.NextDouble() < gearAgg.FarmYieldBonus ? 1 : 0;
+            var elixirLife = CookingAlchemyMath.ComputeActiveElixirLifeSkillBonuses(
+                AuthAndPlayerService.DeserializeActiveElixir(player.ActiveElixirJson, now),
+                now);
+            float totalYieldChance = gearAgg.FarmYieldBonus + elixirLife.FarmExtraYieldChance;
+            float totalMutationBonus = gearAgg.FarmMutationBonus + elixirLife.FarmMutationBonus;
+            int extraAmberYield = totalYieldChance > 0.01f && Random.Shared.NextDouble() < totalYieldChance ? 1 : 0;
             int yield = crop.HarvestYield + FarmMath.GetSoilYieldBonus(plot.SoilTier) + extraAmberYield;
             string awardedCropId = FarmMath.GetCropItemIdForQuality(crop.CropItemId, quality);
             var finalMutations = plot.Mutations | FarmMath.RollCropMutations(
@@ -1203,8 +1208,8 @@ namespace AF.Backend.Services
                 homestead.Weather,
                 isNight: false,
                 progress.FarmRank,
-                gearAgg.FarmMutationBonus > 0.001f
-                    ? (Func<double>)(() => Math.Max(0.0, Random.Shared.NextDouble() - gearAgg.FarmMutationBonus))
+                totalMutationBonus > 0.001f
+                    ? (Func<double>)(() => Math.Max(0.0, Random.Shared.NextDouble() - totalMutationBonus))
                     : () => Random.Shared.NextDouble());
 
             long mutatedSellPrice = 0;

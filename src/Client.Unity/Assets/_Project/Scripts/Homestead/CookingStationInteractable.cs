@@ -15,7 +15,11 @@ namespace AF.Client.Homestead
         public void Interact(GameObject interactor)
         {
             AudioSettingsManager.PlayClick();
-            if (RpgMenuController.Instance != null)
+            if (CookingHubModalUI.Instance != null)
+            {
+                CookingHubModalUI.Instance.Open(CookingHubModalUI.CookingTab.Cooking);
+            }
+            else if (RpgMenuController.Instance != null)
             {
                 RpgMenuController.Instance.OpenCrafting(focusBlacksmithing: false);
             }

@@ -76,6 +76,7 @@ namespace AF.Shared.Dtos
         public float StaminaRegenMultiplier { get; set; } = 1.0f;
         public float ParryWindowBonusSeconds { get; set; }
         public float ChargedDamageMultiplier { get; set; } = 1.0f;
+        public CookingQuality Quality { get; set; } = CookingQuality.Normal;
         public DateTime ExpiresAtUtc { get; set; }
     }
 
@@ -88,11 +89,13 @@ namespace AF.Shared.Dtos
         public string EquippedSkinId { get; set; } = "skin_classic_farmer";
         public List<string> UnlockedSkinIds { get; set; } = new List<string> { "skin_classic_farmer" };
         public ActiveBuffDto ActiveBuff { get; set; }
+        public ActiveElixirBuffDto ActiveElixir { get; set; }
         public List<ProfessionProgressDto> Professions { get; set; } = new List<ProfessionProgressDto>();
         public List<InventoryStackDto> Inventory { get; set; } = new List<InventoryStackDto>();
         public List<EquipmentInstanceDto> Equipment { get; set; } = new List<EquipmentInstanceDto>();
         public FishingProgressDto FishingProgress { get; set; } = new FishingProgressDto();
         public MiningBlacksmithProgressDto MiningBlacksmithProgress { get; set; } = new MiningBlacksmithProgressDto();
+        public CookingAlchemyProgressDto CookingAlchemyProgress { get; set; } = new CookingAlchemyProgressDto();
     }
 
     public class GatherRequest

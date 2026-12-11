@@ -61,6 +61,7 @@ namespace AF.Client.UI
         private TextMeshProUGUI _openFarmBtnLabel;
         private TextMeshProUGUI _openFishBtnLabel;
         private TextMeshProUGUI _openForgeBtnLabel;
+        private TextMeshProUGUI _openCookBtnLabel;
 
         // Bottom-Left Hotkeys Legend
         private TextMeshProUGUI _hotkeysText;
@@ -129,7 +130,7 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null)
                 {
                     return;
                 }
@@ -207,6 +208,13 @@ namespace AF.Client.UI
                 forgeBtn.onClick.RemoveAllListeners();
                 forgeBtn.onClick.AddListener(OnOpenForgeClicked);
             }
+            _openCookBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenCookButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var cookBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenCookButton")?.GetComponent<Button>();
+            if (cookBtn != null)
+            {
+                cookBtn.onClick.RemoveAllListeners();
+                cookBtn.onClick.AddListener(OnOpenCookClicked);
+            }
             _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
             var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
             if (openBtn != null)
@@ -262,14 +270,15 @@ namespace AF.Client.UI
             (_staminaFill, _staminaLabel) = AFUiTheme.CreateProgressBar(panel, "StaminaBar", AFUiTheme.StaminaFill, 20f, 13f);
 
             var buffRow = AFUiTheme.CreateRect(panel, "BuffRow");
-            buffRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            buffRow.gameObject.AddComponent<LayoutElement>().minHeight = 22f;
             var hlg = buffRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8f;
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
             hlg.childForceExpandWidth = false;
 
-            _buffText = AFUiTheme.CreateText(buffRow, "BuffLabel", string.Empty, 13f, false, AFUiTheme.TextSuccess);
+            _buffText = AFUiTheme.CreateText(buffRow, "BuffLabel", string.Empty, 12.5f, false, AFUiTheme.TextSuccess);
+            _buffText.textWrappingMode = TextWrappingModes.Normal;
             var buffLe = _buffText.gameObject.AddComponent<LayoutElement>();
             buffLe.flexibleWidth = 1f;
 
@@ -360,7 +369,7 @@ namespace AF.Client.UI
             panel.anchorMax = new Vector2(1f, 1f);
             panel.pivot = new Vector2(1f, 1f);
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            panel.sizeDelta = new Vector2(560f, 160f);
+            panel.sizeDelta = new Vector2(680f, 160f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -384,17 +393,26 @@ namespace AF.Client.UI
             _statusHeaderTitle = AFUiTheme.CreateText(headerRow, "Title", "Status", 14f, true, AFUiTheme.TextGold);
             _statusHeaderTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            var (farmBtn, farmBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFarmButton", "Farm [G]", AFUiTheme.ButtonSuccess, OnOpenFarmClicked, width: 100f, height: 28f, fontSize: 12f);
+            var (farmBtn, farmBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFarmButton", "Farm [G]", AFUiTheme.ButtonSuccess, OnOpenFarmClicked, width: 98f, height: 28f, fontSize: 12f);
             _openFarmBtn = farmBtn.gameObject;
             _openFarmBtnLabel = farmBtnLbl;
 
-            var (_, fishBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFishButton", "Fishing [K]", AFUiTheme.ButtonDefault, OnOpenFishClicked, width: 98f, height: 28f, fontSize: 12f);
+            var (_, fishBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenFishButton", "Fishing [K]", AFUiTheme.ButtonDefault, OnOpenFishClicked, width: 96f, height: 28f, fontSize: 12f);
             _openFishBtnLabel = fishBtnLbl;
 
-            var (_, forgeBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenForgeButton", "Forge [H]", AFUiTheme.ButtonDefault, OnOpenForgeClicked, width: 108f, height: 28f, fontSize: 12f);
+            var (_, forgeBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenForgeButton", "Forge [H]", AFUiTheme.ButtonDefault, OnOpenForgeClicked, width: 102f, height: 28f, fontSize: 12f);
             _openForgeBtnLabel = forgeBtnLbl;
 
-            var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 92f, height: 28f, fontSize: 12.5f);
+            var (_, cookBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenCookButton", "Cook [J]", AFUiTheme.ButtonDefault, OnOpenCookClicked, width: 106f, height: 28f, fontSize: 12f);
+            _openCookBtnLabel = cookBtnLbl;
+            if (_openCookBtnLabel != null)
+            {
+                _openCookBtnLabel.enableAutoSizing = true;
+                _openCookBtnLabel.fontSizeMin = 9.5f;
+                _openCookBtnLabel.fontSizeMax = 12f;
+            }
+
+            var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 88f, height: 28f, fontSize: 12f);
             _openRpgBtnLabel = btnLabel;
 
             _statusCurrentText = AFUiTheme.CreateText(panel, "CurrentStatus", "Ready", 14f, false, AFUiTheme.TextPrimary);
@@ -441,6 +459,12 @@ namespace AF.Client.UI
         {
             AudioSettingsManager.PlayClick();
             ForgeHubModalUI.Instance?.Toggle();
+        }
+
+        private void OnOpenCookClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            CookingHubModalUI.Instance?.Toggle();
         }
 
         private void OnLanguageChanged(GameLanguage _)
@@ -499,6 +523,10 @@ namespace AF.Client.UI
             if (_openForgeBtnLabel != null)
             {
                 _openForgeBtnLabel.text = LocalizationManager.Get("ui.forge_hub_btn");
+            }
+            if (_openCookBtnLabel != null)
+            {
+                _openCookBtnLabel.text = LocalizationManager.Get("ui.cook_hub_btn");
             }
             if (_hotkeysText != null)
             {
@@ -645,13 +673,25 @@ namespace AF.Client.UI
             if (_buffText != null)
             {
                 var buff = session.Profile?.ActiveBuff;
-                if (buff != null && !string.IsNullOrEmpty(buff.SourceItemId) && buff.ExpiresAtUtc > DateTime.UtcNow)
+                var elixir = session.GetActiveElixir();
+                bool hasFood = buff != null && !string.IsNullOrEmpty(buff.SourceItemId) && buff.ExpiresAtUtc > DateTime.UtcNow;
+                bool hasElixir = elixir != null;
+
+                if (hasFood || hasElixir)
                 {
-                    TimeSpan remaining = buff.ExpiresAtUtc - DateTime.UtcNow;
-                    int mins = Mathf.Max(0, (int)remaining.TotalMinutes);
-                    int secs = Mathf.Max(0, remaining.Seconds);
-                    string itemName = LocalizationManager.GetItemName(buff.SourceItemId);
-                    _buffText.text = LocalizationManager.Format("ui.buff_active", itemName, $"{mins:00}:{secs:00}");
+                    var parts = new List<string>(2);
+                    if (hasFood)
+                    {
+                        TimeSpan remaining = buff.ExpiresAtUtc - DateTime.UtcNow;
+                        string itemName = LocalizationManager.GetItemName(buff.SourceItemId);
+                        parts.Add(LocalizationManager.Format("ui.buff_active", itemName, $"{Mathf.Max(0, (int)remaining.TotalMinutes):00}:{Mathf.Max(0, remaining.Seconds):00}"));
+                    }
+                    if (hasElixir)
+                    {
+                        TimeSpan remE = elixir.ExpiresAtUtc - DateTime.UtcNow;
+                        parts.Add(LocalizationManager.Format("ui.cook_elixir_active", LocalizationManager.GetItemName(elixir.SourceItemId), LocalizationManager.Get($"ui.cook_quality_{elixir.Quality}"), $"{Mathf.Max(0, (int)remE.TotalMinutes):00}:{Mathf.Max(0, remE.Seconds):00}"));
+                    }
+                    _buffText.text = string.Join("\n", parts);
                     _buffText.color = AFUiTheme.TextSuccess;
                 }
                 else
@@ -696,8 +736,9 @@ namespace AF.Client.UI
 
             if (_flaskStatusText != null)
             {
-                int charges = _cachedPlayer != null ? _cachedPlayer.CombatModel.FlaskCharges : CombatMath.MaxFlaskCharges;
-                int maxCharges = _cachedPlayer != null ? _cachedPlayer.CombatModel.MaxFlaskCharges : CombatMath.MaxFlaskCharges;
+                int defMax = session.GetFlaskProfile().MaxCharges;
+                int charges = _cachedPlayer != null ? _cachedPlayer.CombatModel.FlaskCharges : defMax;
+                int maxCharges = _cachedPlayer != null ? _cachedPlayer.CombatModel.MaxFlaskCharges : defMax;
                 if (_cachedPlayer != null && _cachedPlayer.CombatModel.IsDrinkingFlask)
                 {
                     _flaskStatusText.text = LocalizationManager.Get("ui.flask_drinking");
@@ -806,7 +847,9 @@ namespace AF.Client.UI
                                  || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
                                  || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen)
                                  || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
-                                 || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen);
+                                 || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
+                                 || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
+                                 || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive);
 
             if (modalBlocking || _cachedPlayer == null)
             {

@@ -70,7 +70,8 @@ namespace AF.Client.Visuals
                 // Milestone 8: Mining & Arena Guard Meshes
                 ["Mesh_GeodeNode"] = CreateGeodeNode(),
                 ["Mesh_AncientCrystalNode"] = CreateAncientCrystalNode(),
-                ["Mesh_ArenaGuardBody"] = CreateArenaGuardBody()
+                ["Mesh_ArenaGuardBody"] = CreateArenaGuardBody(),
+                ["Mesh_AlchemyCauldron"] = CreateAlchemyCauldron()
             };
             return dict;
         }
@@ -137,6 +138,7 @@ namespace AF.Client.Visuals
                 case "Mesh_GeodeNode": return CreateGeodeNode();
                 case "Mesh_AncientCrystalNode": return CreateAncientCrystalNode();
                 case "Mesh_ArenaGuardBody": return CreateArenaGuardBody();
+                case "Mesh_AlchemyCauldron": return CreateAlchemyCauldron();
                 default: return CreateRockChipMesh();
             }
         }
@@ -844,6 +846,23 @@ namespace AF.Client.Visuals
             b.AddTaperedBox(new Vector3(-0.22f, -0.52f, 0f), new Vector3(0.24f, 0.58f, 0.28f), 1.10f, 1.10f);
             b.AddTaperedBox(new Vector3(0.22f, -0.52f, 0f), new Vector3(0.24f, 0.58f, 0.28f), 1.10f, 1.10f);
             return b.ToFlatShadedMesh("Mesh_ArenaGuardBody");
+        }
+
+        private static Mesh CreateAlchemyCauldron()
+        {
+            var b = new MeshBuilder();
+            // Wooden tripod legs
+            b.AddCylinder(new Vector3(-0.34f, 0.16f, -0.24f), 0.06f, 0.04f, 0.34f, 6, new Vector3(12f, 0f, -12f));
+            b.AddCylinder(new Vector3(0.34f, 0.16f, -0.24f), 0.06f, 0.04f, 0.34f, 6, new Vector3(12f, 0f, 12f));
+            b.AddCylinder(new Vector3(0f, 0.16f, 0.36f), 0.06f, 0.04f, 0.34f, 6, new Vector3(-14f, 0f, 0f));
+            // Cast-iron cauldron bowl + rim + bubbling core
+            b.AddCylinder(new Vector3(0f, 0.54f, 0f), 0.42f, 0.52f, 0.52f, 8, Vector3.zero);
+            b.AddCylinder(new Vector3(0f, 0.84f, 0f), 0.54f, 0.48f, 0.12f, 8, Vector3.zero);
+            b.AddOctahedron(new Vector3(0f, 0.94f, 0f), new Vector3(0.28f, 0.10f, 0.28f), Vector3.zero);
+            // Handles
+            b.AddBox(new Vector3(-0.56f, 0.68f, 0f), new Vector3(0.14f, 0.08f, 0.18f), Vector3.zero);
+            b.AddBox(new Vector3(0.56f, 0.68f, 0f), new Vector3(0.14f, 0.08f, 0.18f), Vector3.zero);
+            return b.ToFlatShadedMesh("Mesh_AlchemyCauldron");
         }
 
         private sealed class MeshBuilder

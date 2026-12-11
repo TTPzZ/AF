@@ -605,6 +605,13 @@ namespace AF.Backend.Services
             player.ActiveBuffParryWindowBonusSeconds = 0f;
             player.ActiveBuffChargedDamageMultiplier = 1.0f;
 
+            var currentElixir = DeserializeActiveElixir(player.ActiveElixirJson, DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime));
+            if (currentElixir != null && CookingAlchemyMath.IsCombatElixir(currentElixir.EffectKind))
+            {
+                player.ActiveElixirJson = null;
+                buffCleared = true;
+            }
+
             foreach (var eq in player.EquipmentInstances.Where(e => e.IsEquipped))
             {
                 eq.Durability = Math.Max(0, eq.Durability - CombatMath.SoftcoreDurabilityLoss);
@@ -652,6 +659,7 @@ namespace AF.Backend.Services
             if (kit == DevTestKitType.ResetLevelOne)
             {
                 player.ActiveBuffJson = null;
+                player.ActiveElixirJson = null;
             }
             else if (kit == DevTestKitType.AllWeapons)
             {
@@ -984,6 +992,69 @@ namespace AF.Backend.Services
                 }
                 player.MiningBlacksmithProgressJson = JsonSerializer.Serialize(mbp, BackendJsonOptions.Default);
             }
+            else if (kit == DevTestKitType.CookingAlchemyStarterKit)
+            {
+                player.Gold = Math.Max(player.Gold, 2500L);
+                var cookProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.CookingAlchemy);
+                if (cookProf != null && cookProf.Level < 3)
+                {
+                    cookProf.Level = 3;
+                    cookProf.Xp = Math.Max(cookProf.Xp, ProfessionMath.GetXpRequiredForLevel(3));
+                }
+
+                EnsureMinimumInventory(player, "crop_wheat", 15);
+                EnsureMinimumInventory(player, "crop_herb", 15);
+                EnsureMinimumInventory(player, "crop_strawberry", 12);
+                EnsureMinimumInventory(player, "crop_pumpkin", 8);
+                EnsureMinimumInventory(player, "crop_crystal_lotus", 4);
+                EnsureMinimumInventory(player, "fish_river", 6);
+                EnsureMinimumInventory(player, "fish_rain_carp", 5);
+                EnsureMinimumInventory(player, "fish_golden_koi", 4);
+                EnsureMinimumInventory(player, "ore_iron", 10);
+                EnsureMinimumInventory(player, "ore_gold", 6);
+                EnsureMinimumInventory(player, "ore_ancient_crystal", 6);
+                EnsureMinimumInventory(player, "gem_ruby", 2);
+                EnsureMinimumInventory(player, "gem_emerald", 2);
+                EnsureMinimumInventory(player, "gem_citrine", 2);
+            }
+            else if (kit == DevTestKitType.CookingAlchemyUnlockAllMax)
+            {
+                player.Gold = Math.Max(player.Gold, 8000L);
+                var cookProf = player.Professions.FirstOrDefault(p => p.ProfessionType == ProfessionType.CookingAlchemy);
+                if (cookProf != null && cookProf.Level < 10)
+                {
+                    cookProf.Level = 10;
+                    cookProf.Xp = Math.Max(cookProf.Xp, 4500);
+                }
+
+                var cap = DeserializeCookingAlchemyProgress(player.CookingAlchemyProgressJson);
+                cap.Rank = 5;
+                cap.FlaskTier = 5;
+                cap.TotalCraftedCount = Math.Max(cap.TotalCraftedCount, 30);
+                cap.MasterpieceCount = Math.Max(cap.MasterpieceCount, 12);
+                for (int i = 0; i < GameCatalog.CulinaryAlmanac.Count; i++)
+                {
+                    var rid = GameCatalog.CulinaryAlmanac[i].RecipeId;
+                    if (!cap.DiscoveredRecipeIds.Contains(rid)) cap.DiscoveredRecipeIds.Add(rid);
+                    if (CookingAlchemyMath.GetRecipeCraftCount(cap, rid) < 5)
+                    {
+                        CookingAlchemyMath.IncrementRecipeCraftCount(cap, rid, 5 - CookingAlchemyMath.GetRecipeCraftCount(cap, rid));
+                    }
+                }
+                if (!cap.ClaimedAlmanacMilestones.Contains(1)) cap.ClaimedAlmanacMilestones.Add(1);
+                if (!cap.ClaimedAlmanacMilestones.Contains(2)) cap.ClaimedAlmanacMilestones.Add(2);
+                if (!cap.ClaimedAlmanacMilestones.Contains(3)) cap.ClaimedAlmanacMilestones.Add(3);
+                player.CookingAlchemyProgressJson = JsonSerializer.Serialize(cap, BackendJsonOptions.Default);
+
+                EnsureMinimumInventory(player, "food_dragon_sovereign_feast", 3);
+                EnsureMinimumInventory(player, "elixir_crit_fury", 3);
+                EnsureMinimumInventory(player, "elixir_forge_blessing", 3);
+                EnsureMinimumInventory(player, "elixir_farm_mutation", 3);
+                EnsureMinimumInventory(player, "crop_herb", 20);
+                EnsureMinimumInventory(player, "fish_leviathan_king", 3);
+                EnsureMinimumInventory(player, "crop_crystal_lotus", 6);
+                EnsureMinimumInventory(player, "ore_ancient_crystal", 10);
+            }
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -1099,6 +1170,7 @@ namespace AF.Backend.Services
                 EquippedSkinId = equippedSkin,
                 UnlockedSkinIds = unlockedSkins,
                 ActiveBuff = activeBuff,
+                ActiveElixir = DeserializeActiveElixir(player.ActiveElixirJson, utcNow),
                 Professions = MapProfessions(player.Professions),
                 Inventory = MapInventory(player.InventoryStacks),
                 Equipment = player.EquipmentInstances
@@ -1106,8 +1178,60 @@ namespace AF.Backend.Services
                     .Select(MapEquipment)
                     .ToList(),
                 FishingProgress = DeserializeFishingProgress(player.FishingProgressJson),
-                MiningBlacksmithProgress = DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson)
+                MiningBlacksmithProgress = DeserializeMiningBlacksmithProgress(player.MiningBlacksmithProgressJson),
+                CookingAlchemyProgress = DeserializeCookingAlchemyProgress(player.CookingAlchemyProgressJson)
             };
+        }
+
+        public static ActiveElixirBuffDto DeserializeActiveElixir(string json, DateTime utcNow)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<ActiveElixirBuffDto>(json, BackendJsonOptions.Default);
+                if (parsed != null)
+                {
+                    parsed.ExpiresAtUtc = DateTimeUtcHelper.EnsureUtc(parsed.ExpiresAtUtc);
+                    if (parsed.ExpiresAtUtc > utcNow)
+                    {
+                        return parsed;
+                    }
+                }
+            }
+            catch
+            {
+                // ignore malformed json
+            }
+            return null;
+        }
+
+        public static CookingAlchemyProgressDto DeserializeCookingAlchemyProgress(string json)
+        {
+            CookingAlchemyProgressDto p = null;
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                try
+                {
+                    p = JsonSerializer.Deserialize<CookingAlchemyProgressDto>(json, BackendJsonOptions.Default);
+                }
+                catch
+                {
+                    p = null;
+                }
+            }
+            return EnsureNormalizedCookingAlchemyProgress(p);
+        }
+
+        public static CookingAlchemyProgressDto EnsureNormalizedCookingAlchemyProgress(CookingAlchemyProgressDto p)
+        {
+            p ??= new CookingAlchemyProgressDto();
+            p.Rank = Math.Clamp(p.Rank, 1, CookingAlchemyMath.MaxCookingRank);
+            p.FlaskTier = Math.Clamp(p.FlaskTier, 1, CookingAlchemyMath.MaxFlaskTier);
+            p.RecipeCraftCounts ??= new List<RecipeCraftCountDto>();
+            p.DiscoveredRecipeIds ??= new List<string>();
+            p.ClaimedAlmanacMilestones ??= new List<int>();
+            p.QualityReserve ??= new List<ConsumableQualityReserveDto>();
+            return p;
         }
 
         public static MiningBlacksmithProgressDto DeserializeMiningBlacksmithProgress(string json)

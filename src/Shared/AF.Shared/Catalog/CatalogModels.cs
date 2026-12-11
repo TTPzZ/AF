@@ -165,4 +165,36 @@ namespace AF.Shared.Catalog
         public FishRarity Rarity { get; set; } = FishRarity.Common;
         public int BaseSellPrice { get; set; } = 20;
     }
+
+    public class ElixirDefinition
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public ElixirEffectKind EffectKind { get; set; } = ElixirEffectKind.None;
+        public float PrimaryValue { get; set; }
+        public float SecondaryValue { get; set; }
+        public int DurationSeconds { get; set; } = 600;
+        public int RequiredCookingRank { get; set; } = 1;
+        public int SellPrice { get; set; } = 180;
+        public string ColorHex { get; set; } = "#4FC3F7";
+    }
+
+    public class FlaskUpgradeDefinition
+    {
+        public int Tier { get; set; } = 1;
+        public int MaxCharges { get; set; } = 3;
+        public int HealAmount { get; set; } = 35;
+        public int StaminaRestore { get; set; }
+        public int RequiredCookingRank { get; set; } = 1;
+        public int GoldCost { get; set; }
+        public List<RecipeIngredient> Ingredients { get; set; } = new List<RecipeIngredient>();
+    }
+
+    public class CulinaryAlmanacEntry
+    {
+        public string RecipeId { get; set; } = string.Empty;
+        public string OutputItemId { get; set; } = string.Empty;
+        public bool IsElixir { get; set; }
+        public int RequiredCookingRank { get; set; } = 1;
+        public FishRarity Rarity { get; set; } = FishRarity.Common;
+    }
 }

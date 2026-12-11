@@ -93,6 +93,7 @@ namespace AF.Client.Editor
             var matSoil = CreateOrUpdateMaterial("Mat_Soil", new Color(0.42f, 0.28f, 0.18f), 0.12f);
             var matCrop = CreateOrUpdateMaterial("Mat_Crop", new Color(0.25f, 0.80f, 0.30f), 0.22f);
             var matCooking = CreateOrUpdateMaterial("Mat_CookingStation", new Color(0.82f, 0.40f, 0.18f), 0.25f);
+            var matAlchemyCauldron = CreateOrUpdateMaterial("Mat_AlchemyCauldron", new Color(0.24f, 0.72f, 0.52f), 0.50f, metallic: 0.35f, emissionColor: new Color(0.10f, 0.32f, 0.22f));
             var matWater = CreateOrUpdateMaterial("Mat_FishingWater", new Color(0.14f, 0.48f, 0.82f), 0.75f);
             var matOreIron = CreateOrUpdateMaterial("Mat_OreIron", new Color(0.55f, 0.58f, 0.62f), 0.35f, metallic: 0.35f);
             var matOreCoal = CreateOrUpdateMaterial("Mat_OreCoal", new Color(0.18f, 0.18f, 0.20f), 0.20f);
@@ -145,7 +146,8 @@ namespace AF.Client.Editor
                 matOreGold,
                 matOreMythril,
                 matOreAncient,
-                matOreGeode);
+                matOreGeode,
+                matAlchemyCauldron);
 
             BuildBossArenaScene(
                 bossArenaScenePath,
@@ -827,6 +829,8 @@ namespace AF.Client.Editor
             uiRoot.AddComponent<FishingHubModalUI>();
             uiRoot.AddComponent<ForgeMinigameUI>();
             uiRoot.AddComponent<ForgeHubModalUI>();
+            uiRoot.AddComponent<CookingMinigameUI>();
+            uiRoot.AddComponent<CookingHubModalUI>();
             uiRoot.AddComponent<SignalRWebSocketClient>();
             uiRoot.AddComponent<BackendTerminalUI>();
 
@@ -856,7 +860,8 @@ namespace AF.Client.Editor
             Material matOreGold,
             Material matOreMythril,
             Material matOreAncient,
-            Material matOreGeode)
+            Material matOreGeode,
+            Material matAlchemyCauldron)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(6f, 1f, 6f), out var coopManager);
@@ -976,6 +981,15 @@ namespace AF.Client.Editor
                 matWood,
                 new Vector3(0f, 0.95f, 0f),
                 new Vector3(1.75f, 1.90f, 1.85f));
+
+            CreateHomesteadStation<AlchemyCauldronInteractable>(
+                "AlchemyCauldronStation",
+                new Vector3(4.5f, 0f, -22.0f),
+                Vector3.zero,
+                meshes["Mesh_AlchemyCauldron"],
+                matAlchemyCauldron,
+                new Vector3(0f, 0.55f, 0f),
+                new Vector3(1.40f, 1.15f, 1.40f));
 
             // Harvestable low-poly pine trees & boulders outside [-20, +20]
             Vector3[] treePositions =

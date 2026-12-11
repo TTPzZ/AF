@@ -89,6 +89,8 @@ namespace AF.Client.UI
                 if (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen) return;
                 if (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen) return;
                 if (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen) return;
+                if (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen) return;
+                if (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive) return;
                 Toggle();
             }
             else if (IsOpen && kb.escapeKey.wasPressedThisFrame)

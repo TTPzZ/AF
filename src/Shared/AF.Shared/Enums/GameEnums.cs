@@ -25,7 +25,28 @@ namespace AF.Shared.Enums
         Gem,
         Rune,
         Geode,
-        ProtectionCharm
+        ProtectionCharm,
+        Elixir
+    }
+
+    public enum CookingQuality
+    {
+        Normal = 0,
+        Delicious = 1,
+        Masterpiece = 2
+    }
+
+    public enum ElixirEffectKind
+    {
+        None = 0,
+        CritFury = 1,
+        ParryFocus = 2,
+        Vampiric = 3,
+        IronSkin = 4,
+        FarmMutation = 5,
+        FishingLuck = 6,
+        MiningFortune = 7,
+        ForgeBlessing = 8
     }
 
     public enum CropQuality
@@ -70,7 +91,9 @@ namespace AF.Shared.Enums
         FishingStarterKit = 8,
         FishingUnlockAllMax = 9,
         MiningBlacksmithStarterKit = 10,
-        MiningBlacksmithUnlockAllMax = 11
+        MiningBlacksmithUnlockAllMax = 11,
+        CookingAlchemyStarterKit = 12,
+        CookingAlchemyUnlockAllMax = 13
     }
 
     public enum PickaxeTier
@@ -233,6 +256,7 @@ namespace AF.Shared.Enums
         GardenArch = 9,
         Fountain = 10,
         BedCottage = 11,
-        GloryMonument = 12
+        GloryMonument = 12,
+        AlchemyCauldron = 13
     }
 }

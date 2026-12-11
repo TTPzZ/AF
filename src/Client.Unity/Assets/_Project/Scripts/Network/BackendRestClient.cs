@@ -439,6 +439,32 @@ namespace AF.Client.Network
         public Task<BackendApiResult<MonsterDropResponseDto>> ClaimMonsterDropAsync(bool isBoss, bool isNightmare, CancellationToken ct = default) =>
             SendAsync<MonsterDropRequest, MonsterDropResponseDto>("POST", "/api/smithing/monster/drop", new MonsterDropRequest { IsBoss = isBoss, IsNightmare = isNightmare }, includeAuth: true, ct);
 
+        // Milestone 9: Cooking & Alchemy 2.0
+        public Task<BackendApiResult<CookCraftV2ResponseDto>> CraftCookingV2Async(CookCraftV2Request request, CancellationToken ct = default) =>
+            SendAsync<CookCraftV2Request, CookCraftV2ResponseDto>("POST", "/api/cooking/craft", request, includeAuth: true, ct);
+
+        public Task<BackendApiResult<ConsumeConsumableResponseDto>> ConsumeConsumableAsync(string itemId, CookingQuality? preferredQuality = null, CancellationToken ct = default) =>
+            SendAsync<ConsumeConsumableRequest, ConsumeConsumableResponseDto>(
+                "POST",
+                "/api/cooking/consume",
+                new ConsumeConsumableRequest { ItemId = itemId, PreferredQuality = preferredQuality },
+                includeAuth: true,
+                ct);
+
+        public Task<BackendApiResult<UpgradeFlaskResponseDto>> UpgradeFlaskAsync(CancellationToken ct = default) =>
+            SendAsync<object, UpgradeFlaskResponseDto>("POST", "/api/cooking/flask/upgrade", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<CookingRankUpResponseDto>> RankUpCookingAsync(CancellationToken ct = default) =>
+            SendAsync<object, CookingRankUpResponseDto>("POST", "/api/cooking/rank-up", null, includeAuth: true, ct);
+
+        public Task<BackendApiResult<ClaimCulinaryAlmanacResponseDto>> ClaimCulinaryAlmanacAsync(int milestone, CancellationToken ct = default) =>
+            SendAsync<ClaimCulinaryAlmanacRequest, ClaimCulinaryAlmanacResponseDto>(
+                "POST",
+                "/api/cooking/almanac/claim",
+                new ClaimCulinaryAlmanacRequest { Milestone = milestone },
+                includeAuth: true,
+                ct);
+
         private async Task<BackendApiResult<TResponse>> SendAsync<TRequest, TResponse>(
             string method,
             string path,

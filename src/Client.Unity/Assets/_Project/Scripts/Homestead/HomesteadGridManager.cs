@@ -446,6 +446,15 @@ namespace AF.Client.Homestead
                     col.size = new Vector3(1.75f, 2.50f, 1.75f);
                     root.AddComponent<GloryMonumentInteractable>();
                     break;
+
+                case HomesteadStructureType.AlchemyCauldron:
+                    root.tag = "Interactable";
+                    mf.sharedMesh = GetMesh("Mesh_AlchemyCauldron");
+                    mr.sharedMaterial = GetMaterial("Struct_AlchemyCauldron", new Color(0.28f, 0.78f, 0.58f), emissive: true);
+                    col.center = new Vector3(0f, 0.55f, 0f);
+                    col.size = new Vector3(1.40f, 1.15f, 1.40f);
+                    root.AddComponent<AlchemyCauldronInteractable>();
+                    break;
             }
 
             _spawnedStructures[s.Id] = root;

@@ -171,6 +171,8 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devFishWhirlpoolLabel;
         private TextMeshProUGUI _devM8StarterLabel;
         private TextMeshProUGUI _devM8MaxLabel;
+        private TextMeshProUGUI _devM9StarterLabel;
+        private TextMeshProUGUI _devM9MaxLabel;
 
         private string _backendUrl = "http://localhost:8080";
         private string _username = "hero1";
@@ -328,6 +330,11 @@ namespace AF.Client.UI
             }
             if ((ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
                 || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen))
+            {
+                return;
+            }
+            if ((CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
+                || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive))
             {
                 return;
             }
@@ -878,6 +885,10 @@ namespace AF.Client.UI
             var devRow10 = CreateHorizontalRow(devCard, "DevKitRow10", 38f);
             (_, _devM8StarterLabel, _) = AFUiTheme.CreateButton(devRow10, "DevM8StarterBtn", "Mine & Forge Starter", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.MiningBlacksmithStarterKit), height: 36f);
             (_, _devM8MaxLabel, _) = AFUiTheme.CreateButton(devRow10, "DevM8MaxBtn", "Mine & Forge Rank 5", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.MiningBlacksmithUnlockAllMax), height: 36f);
+
+            var devRow11 = CreateHorizontalRow(devCard, "DevKitRow11", 38f);
+            (_, _devM9StarterLabel, _) = AFUiTheme.CreateButton(devRow11, "DevM9StarterBtn", "Cook & Alch Starter", AFUiTheme.ButtonSuccess, () => _ = GrantDevKitAsync(DevTestKitType.CookingAlchemyStarterKit), height: 36f);
+            (_, _devM9MaxLabel, _) = AFUiTheme.CreateButton(devRow11, "DevM9MaxBtn", "Cook & Alch Rank 5", AFUiTheme.ButtonActive, () => _ = GrantDevKitAsync(DevTestKitType.CookingAlchemyUnlockAllMax), height: 36f);
         }
 
         private RectTransform CreateHorizontalRow(Transform parent, string name, float height)
@@ -1034,6 +1045,8 @@ namespace AF.Client.UI
             if (_devFishWhirlpoolLabel != null) _devFishWhirlpoolLabel.text = LocalizationManager.Get("ui.dev_fish_whirlpool");
             if (_devM8StarterLabel != null) _devM8StarterLabel.text = LocalizationManager.Get("ui.dev_m8_starter");
             if (_devM8MaxLabel != null) _devM8MaxLabel.text = LocalizationManager.Get("ui.dev_m8_max");
+            if (_devM9StarterLabel != null) _devM9StarterLabel.text = LocalizationManager.Get("ui.dev_m9_starter");
+            if (_devM9MaxLabel != null) _devM9MaxLabel.text = LocalizationManager.Get("ui.dev_m9_max");
         }
 
         private void SetTabLabel(RpgTab tab, string key)
@@ -1921,6 +1934,8 @@ namespace AF.Client.UI
                 DevTestKitType.FishingUnlockAllMax => "status.DEV_KIT_FISH_MAX",
                 DevTestKitType.MiningBlacksmithStarterKit => "status.DEV_KIT_M8_STARTER",
                 DevTestKitType.MiningBlacksmithUnlockAllMax => "status.DEV_KIT_M8_MAX",
+                DevTestKitType.CookingAlchemyStarterKit => "status.DEV_KIT_M9_STARTER",
+                DevTestKitType.CookingAlchemyUnlockAllMax => "status.DEV_KIT_M9_MAX",
                 _ => "status.DEV_KIT_WEAPONS"
             };
             string msg = LocalizationManager.Get(statusKey);

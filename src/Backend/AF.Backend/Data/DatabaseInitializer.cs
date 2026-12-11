@@ -28,7 +28,8 @@ namespace AF.Backend.Data
                     await ApplyMilestone6V2SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone7SchemaAndBackfillAsync(db, cancellationToken);
                     await ApplyMilestone8SchemaAndBackfillAsync(db, cancellationToken);
-                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6/M7/M8 schema migrations.");
+                    await ApplyMilestone9SchemaAndBackfillAsync(db, cancellationToken);
+                    logger.LogInformation("Database initialized cleanly via EnsureCreatedAsync + M2/M3/M6/M7/M8/M9 schema migrations.");
                     return;
                 }
                 catch (Exception ex) when (attempt < maxAttempts && !cancellationToken.IsCancellationRequested)
@@ -147,6 +148,15 @@ namespace AF.Backend.Data
                 ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""RuneId"" varchar(64) NOT NULL DEFAULT '';
                 ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""SocketedGemsJson"" text NOT NULL DEFAULT '[]';
                 ALTER TABLE ""EquipmentInstances"" ADD COLUMN IF NOT EXISTS ""IsMonsterDrop"" boolean NOT NULL DEFAULT FALSE;";
+
+            await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
+        }
+
+        private static async Task ApplyMilestone9SchemaAndBackfillAsync(AFDbContext db, CancellationToken cancellationToken)
+        {
+            const string ddl = @"
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""CookingAlchemyProgressJson"" text NOT NULL DEFAULT '{{}}';
+                ALTER TABLE ""Players"" ADD COLUMN IF NOT EXISTS ""ActiveElixirJson"" text NULL;";
 
             await db.Database.ExecuteSqlRawAsync(ddl, cancellationToken);
         }

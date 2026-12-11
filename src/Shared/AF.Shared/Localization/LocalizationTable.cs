@@ -533,6 +533,45 @@ namespace AF.Shared.Localization
             Add("ui.dev_m8_starter", "Mỏ & Rèn 2.0: +Cuốc, Geode, Ngọc, Phù Chú & Bùa", "Mine & Forge 2.0: +Pickaxe, Geodes, Gems, Runes & Charms");
             Add("ui.dev_m8_max", "Mỏ & Rèn 2.0: Full Hạng 5 + Cuốc Hư Không + Đủ Đá", "Mine & Forge 2.0: Rank 5 + Void Pickaxe + Full Gems/Mats");
             Add("ui.equip_meta_detail", "Cường hóa +{0} • Xịt: {1}/3 • Đại TC: +{2}% • Phù chú: {3} • Ngọc ({4}/2): {5}", "Enhance +{0} • Fails: {1}/3 • Great: +{2}% • Rune: {3} • Gems ({4}/2): {5}");
+
+            // Milestone 9: Cooking & Alchemy 2.0 UI
+            Add("ui.cook_hub_btn", "Bếp & Thuốc [J]", "Cook & Alch [J]");
+            Add("ui.cook_hub_title", "BẾP NẤU & VẠC GIẢ KIM 2.0", "CULINARY & ALCHEMY HUB 2.0");
+            Add("ui.cook_tab_cooking", "Bếp Nấu Ăn", "Cooking Pot");
+            Add("ui.cook_tab_alchemy", "Vạc Giả Kim (Thuốc)", "Alchemy Cauldron");
+            Add("ui.cook_tab_flask", "Bình Máu [F] & Buff", "Flask [F] & Buffs");
+            Add("ui.cook_tab_rank", "Hạng Đầu Bếp & Giả Kim", "Chef & Alchemist Rank");
+            Add("ui.cook_tab_almanac", "Sổ Tay Ẩm Thực & Dược", "Culinary Almanac");
+            Add("ui.cook_minigame_title", "CANH NHIỆT & KHUẤY VẠC • NHỊP {0}/{1}", "HEAT & STIR RHYTHM • BEAT {0}/{1}");
+            Add("ui.cook_minigame_hint", "Canh thanh trượt vào vùng Vàng Nhiệt Lý Tưởng rồi bấm [Space] / Khuấy Nhiệt!", "Stop the needle inside the Gold Ideal Heat zone with [Space] / Stir Now!");
+            Add("ui.cook_minigame_btn", "Khuấy / Canh Lửa! [Space]", "Stir / Control Heat! [Space]");
+            Add("ui.cook_quality_Normal", "Thường", "Normal");
+            Add("ui.cook_quality_Delicious", "Ngon (+25%)", "Delicious (+25%)");
+            Add("ui.cook_quality_Masterpiece", "Tuyệt Phẩm (+50%)", "Masterpiece (+50%)");
+            Add("ui.cook_consume_now_toggle", "Chế xong dùng buff ngay (tắt = cất vào Túi đồ để mang đi đánh Boss / bán)", "Auto-consume on craft (off = store in Bag for Boss fights or trading)");
+            Add("ui.cook_craft_minigame", "Nấu / Pha (Mini-game)", "Craft (Minigame)");
+            Add("ui.cook_quick_craft", "Nấu Nhanh (Đã mở)", "Quick Craft (Unlocked)");
+            Add("ui.cook_quick_locked", "Cần chế {0}/3 lần (hoặc Hạng 4)", "Needs {0}/3 crafts (or Rank 4)");
+            Add("ui.cook_consume_btn", "Dùng Ngay ({0})", "Consume ({0})");
+            Add("ui.cook_elixir_none", "Thuốc Giả Kim: Chưa uống", "Elixir: None");
+            Add("ui.cook_elixir_active", "Thuốc: {0} [{1}] ({2})", "Elixir: {0} [{1}] ({2})");
+            Add("ui.cook_elixir_combat_badge", "CHIẾN ĐẤU", "COMBAT");
+            Add("ui.cook_elixir_lifeskill_badge", "ĐỜI SỐNG", "LIFE-SKILL");
+            Add("ui.cook_flask_current", "Bình Máu [F] Bậc {0}/5  •  Số bình: {1}  •  Hồi: +{2} HP / +{3} Thể lực", "Healing Flask [F] Tier {0}/5  •  Charges: {1}  •  Heal: +{2} HP / +{3} Stamina");
+            Add("ui.cook_flask_upgrade_btn", "Nâng Lên Bậc {0} ({1}g)", "Upgrade to Tier {0} ({1}g)");
+            Add("ui.cook_flask_max", "Bình Máu [F] đã đạt Bậc Tối Thượng (5/5)!", "Healing Flask [F] is at Supreme Tier (5/5)!");
+            Add("ui.cook_rank_header", "Hạng hiện tại: {0}  •  Đã chế: {1} món/thuốc  •  Tuyệt Phẩm: {2}  •  Bình Máu: Bậc {3}/5", "Current Rank: {0}  •  Crafted: {1}  •  Masterpieces: {2}  •  Flask: Tier {3}/5");
+            Add("ui.cook_rank_req", "Lên Hạng {0}: Nghề Cấp {1}/{2} • Đã chế {3}/{4} • Tuyệt Phẩm {5}/{6} • Phí {7}g (Thưởng +{8}g)", "To Rank {0}: Prof Lv {1}/{2} • Crafted {3}/{4} • Masterpieces {5}/{6} • Fee {7}g (Reward +{8}g)");
+            Add("ui.cook_rank_up_btn", "Thăng Hạng {0} (Nhận +{1}g)", "Rank Up to {0} (+{1}g Reward)");
+            Add("ui.cook_almanac_header", "Sổ Tay Ẩm Thực & Dược Điển: {0}/{1} món  •  Nội tại +20% thời gian Buff: {2}", "Culinary & Alchemy Almanac: {0}/{1}  •  +20% Buff Duration Passive: {2}");
+            Add("ui.cook_almanac_claim", "Nhận Mốc {0} ({1}/{2} món)", "Claim Milestone {0} ({1}/{2})");
+            Add("cookrank.1", "Hạng 1 • Bếp Tập Sự & Thảo Dược", "Rank 1 • Hearth Apprentice");
+            Add("cookrank.2", "Hạng 2 • Đầu Bếp & Điều Chế Sơ Cấp", "Rank 2 • Tavern Chef & Brewer");
+            Add("cookrank.3", "Hạng 3 • Nghệ Nhân Hương Vị & Đan Dược", "Rank 3 • Culinary & Potion Artisan");
+            Add("cookrank.4", "Hạng 4 • Đại Sư Ngự Thiện & Giả Kim", "Rank 4 • Royal Master & Alchemist");
+            Add("cookrank.5", "Hạng 5 • Thần Trù & Luyện Đan Tối Thượng", "Rank 5 • Grand Sovereign Alchechef");
+            Add("ui.dev_m9_starter", "Bếp & Giả Kim 2.0: +Nguyên Liệu & Cấp 3", "Cook & Alch 2.0: +Ingredients & Lv.3");
+            Add("ui.dev_m9_max", "Bếp & Giả Kim 2.0: Hạng 5 + Bình 5 + Thuốc Full", "Cook & Alch 2.0: Rank 5 + Flask 5 + Full Elixirs");
         }
 
         private static void RegisterItems()
@@ -632,6 +671,18 @@ namespace AF.Shared.Localization
             Add("item.food_golden_ginger_koi", "Cá Chép Gừng (+ST Tụ Lực)", "Ginger Golden Koi (+Charged DMG)");
             Add("item.food_storm_marlin_steak", "Bít Tết Cá Kiếm Bão (Công & Tụ Lực)", "Storm Marlin Steak (+ATK & Charge)");
             Add("item.food_seagod_hotpot", "Lẩu Thần Biển (Buff Chiến Đấu Toàn Diện)", "Sea-God Hotpot (Full Combat Buff)");
+            Add("item.food_crystal_herb_risotto", "Cơm Thảo Mộc Pha Lê (+40 Máu, +12% Công)", "Crystal Herb Risotto (+40 HP, +12% ATK)");
+            Add("item.food_moonlit_koi_banquet", "Yến Tiệc Cá Chép Trăng (+70 Máu, +0.06s Parry)", "Moonlit Koi Banquet (+70 HP, +0.06s Parry)");
+            Add("item.food_dragon_sovereign_feast", "Đại Yến Long Vương (+110 Máu, +30% Công)", "Dragon Sovereign Feast (+110 HP, +30% ATK)");
+
+            Add("item.elixir_crit_fury", "Linh Dược Bạo Kích (+12% Crit, +25% ST Crit)", "Elixir of Crit Fury (+12% Crit, +25% Crit DMG)");
+            Add("item.elixir_parry_focus", "Linh Dược Phản Đòn (+25% Riposte, +18 TL khi Parry)", "Elixir of Parry Focus (+25% Riposte, +18 Stam on Parry)");
+            Add("item.elixir_vampiric", "Linh Dược Huyết Thực (+8% Hút Máu)", "Vampiric Blood Elixir (+8% Lifesteal)");
+            Add("item.elixir_iron_skin", "Linh Dược Thiết Giáp (-14% ST Nhận, +20% Hồi TL)", "Iron Bastion Elixir (-14% DMG Taken, +20% Stam Regen)");
+            Add("item.elixir_farm_mutation", "Thuốc Đột Biến Thảo Mộc (+15% Đột Biến, +25% Sản Lượng)", "Verdant Mutation Elixir (+15% Farm Mut, +25% Yield)");
+            Add("item.elixir_fishing_luck", "Thuốc May Mắn Hồ Câu (+18% Cá Hiếm, Rộng Thanh Xanh)", "Tidecaller Luck Elixir (+18% Fish Luck, Wider Bar)");
+            Add("item.elixir_mining_fortune", "Thuốc Thấu Thị Quặng Ngọc (+22% Rớt Quặng & Geode)", "Deepvein Fortune Elixir (+22% Mining Drops)");
+            Add("item.elixir_forge_blessing", "Thuốc Khai Lò Thần Công (+8% Tỉ Lệ Cường Hóa)", "Anvil Blessing Elixir (+8% Enhance Success)");
 
             Add("item.equip_iron_blade", "Kiếm Sắt", "Iron Blade");
             Add("item.equip_guardian_mail", "Giáp Hộ Vệ", "Guardian Mail");
@@ -672,6 +723,17 @@ namespace AF.Shared.Localization
             Add("recipe.recipe_legend_sunblade", "[Huyền Thoại] Thần Kiếm Thái Dương", "[Legendary] Solaris Dawnblade");
             Add("recipe.recipe_legend_leviathan_greatsword", "[Huyền Thoại] Đại Kiếm Hải Long", "[Legendary] Leviathan Abyssbreaker");
             Add("recipe.recipe_legend_astral_staff", "[Huyền Thoại] Tinh Tú Nguyệt Trượng", "[Legendary] Astral Moonspire Staff");
+            Add("recipe.recipe_crystal_herb_risotto", "Cơm Thảo Mộc Pha Lê", "Crystal Herb Risotto");
+            Add("recipe.recipe_moonlit_koi_banquet", "Yến Tiệc Cá Chép Trăng", "Moonlit Koi Banquet");
+            Add("recipe.recipe_dragon_sovereign_feast", "Đại Yến Long Vương", "Dragon Sovereign Feast");
+            Add("recipe.recipe_elixir_crit_fury", "Linh Dược Bạo Kích", "Elixir of Crit Fury");
+            Add("recipe.recipe_elixir_parry_focus", "Linh Dược Phản Đòn", "Elixir of Parry Focus");
+            Add("recipe.recipe_elixir_vampiric", "Linh Dược Huyết Thực", "Vampiric Blood Elixir");
+            Add("recipe.recipe_elixir_iron_skin", "Linh Dược Thiết Giáp", "Iron Bastion Elixir");
+            Add("recipe.recipe_elixir_farm_mutation", "Thuốc Đột Biến Thảo Mộc", "Verdant Mutation Elixir");
+            Add("recipe.recipe_elixir_fishing_luck", "Thuốc May Mắn Hồ Câu", "Tidecaller Luck Elixir");
+            Add("recipe.recipe_elixir_mining_fortune", "Thuốc Thấu Thị Quặng Ngọc", "Deepvein Fortune Elixir");
+            Add("recipe.recipe_elixir_forge_blessing", "Thuốc Khai Lò Thần Công", "Anvil Blessing Elixir");
         }
 
         private static void RegisterProfessions()
@@ -707,6 +769,7 @@ namespace AF.Shared.Localization
             Add("struct.Fountain", "Đài phun nước", "Fountain");
             Add("struct.BedCottage", "Chòi giường ngủ", "Farm Cottage Bed");
             Add("struct.GloryMonument", "Đài Vinh Quang", "Glory Monument");
+            Add("struct.AlchemyCauldron", "Vạc Giả Kim", "Alchemy Cauldron");
         }
 
         private static void RegisterSkins()
@@ -738,7 +801,8 @@ namespace AF.Shared.Localization
             Add("prompt.plot_ready", "Thu hoạch {0}", "Harvest {0}");
             Add("prompt.plot_visitor_water", "Tưới giúp bạn ({0})", "Help Water ({0})");
             Add("prompt.plot_visitor_steal", "Trộm vặt hạt giống ({0})", "Steal Seed ({0})");
-            Add("prompt.cooking", "Mở Bếp Nấu", "Use Cooking Station");
+            Add("prompt.cooking", "Mở Bếp Nấu [J]", "Open Cooking Pot [J]");
+            Add("prompt.alchemy_cauldron", "Mở Vạc Giả Kim [J]", "Open Alchemy Cauldron [J]");
             Add("prompt.mining_hits", "Đập quặng ({0}/{1} nhịp)", "Mine Ore ({0}/{1} hits)");
             Add("prompt.mining_depleted", "Mỏ đang hồi phục ({0}s)", "Ore depleted ({0}s)");
             Add("prompt.mining_pickaxe_locked", "Cần {0} để đào {1}", "Requires {0} to mine {1}");
@@ -869,6 +933,16 @@ namespace AF.Shared.Localization
             Add("status.MONSTER_DROP_WEAPON", "QUÁI RỚT VŨ KHÍ CÓ PHÙ CHÚ! {0} [{1}]!", "MONSTER DROPPED RUNE WEAPON! {0} [{1}]!");
             Add("status.DEV_KIT_M8_STARTER", "[Admin] Đã cấp Cuốc Vàng, Geode, 8 loại Ngọc, 6 Phù Chú, Bùa Bảo Hiểm & Quặng!", "[Admin] Granted Gold Pickaxe, Geodes, all 8 Gems, 6 Runes, Charms & Ores!");
             Add("status.DEV_KIT_M8_MAX", "[Admin] Đã mở Thợ Mỏ & Thợ Rèn Hạng 5, Cuốc Hư Không & Khoáng Thạch Huyền Thoại!", "[Admin] Unlocked Mining & Blacksmith Rank 5, Void Pickaxe & Legendary Blanks!");
+
+            // Milestone 9: Cooking & Alchemy 2.0 Statuses
+            Add("status.COOK_V2_ACTIVATED", "Chế xong {0} [{1}] — Đã kích hoạt Buff ngay!", "Crafted {0} [{1}] — Buff activated!");
+            Add("status.COOK_V2_STORED", "Chế xong {0} x{1} [{2}] — Đã cất vào Túi đồ!", "Crafted {0} x{1} [{2}] — Stored in Inventory!");
+            Add("status.CONSUMABLE_USED", "Đã dùng {0} [{1}] — Hiệu ứng đã kích hoạt!", "Consumed {0} [{1}] — Buff active!");
+            Add("status.FLASK_UPGRADED", "Nâng cấp Bình Máu [F] lên Bậc {0} ({1} bình, +{2} HP, +{3} TL)!", "Upgraded Healing Flask [F] to Tier {0} ({1} charges, +{2} HP, +{3} Stamina)!");
+            Add("status.COOK_RANK_UP", "THĂNG HẠNG BẾP & GIẢ KIM: {0} (+{1}g)!", "CHEF & ALCHEMIST PROMOTION: {0} (+{1}g)!");
+            Add("status.CULINARY_ALMANAC_CLAIMED", "Đã nhận Mốc Sổ Tay Ẩm Thực & Dược #{0} (+{1}g)!", "Claimed Culinary Almanac Milestone #{0} (+{1}g)!");
+            Add("status.DEV_KIT_M9_STARTER", "[Admin] Đã cấp nguyên liệu nấu ăn, thảo mộc, đá quý & Cấp 3 Bếp/Giả Kim!", "[Admin] Granted culinary/alchemy mats, gems & Cooking/Alchemy Lv.3!");
+            Add("status.DEV_KIT_M9_MAX", "[Admin] Đã mở Hạng 5 Bếp & Giả Kim, Bình Máu Bậc 5/5, Sổ Tay & Thuốc Cao Cấp!", "[Admin] Unlocked Cook/Alchemy Rank 5, Flask Tier 5/5, Almanac & Elixirs!");
         }
 
         private static void RegisterErrors()
@@ -999,6 +1073,15 @@ namespace AF.Shared.Localization
             Add("err.GEM_SLOTS_FULL", "Trang bị đã kín tối đa 2 lỗ ngọc (hãy phân rã để thu hồi ngọc).", "Equipment gem slots are full (max 2; dismantle to recover gems).");
             Add("err.INVALID_GEM", "Loại ngọc khảm không hợp lệ.", "Invalid gem item.");
             Add("err.ALREADY_FULL_DURABILITY", "Trang bị đã đầy độ bền rồi.", "Equipment is already at full durability.");
+
+            // Milestone 9: Cooking & Alchemy 2.0 Errors
+            Add("err.COOK_RANK_REQUIRED", "Hạng Đầu Bếp & Giả Kim chưa đủ cho mục này.", "Your Chef & Alchemist Rank is too low for this.");
+            Add("err.QUICK_CRAFT_LOCKED", "Cần tự chế công thức này ít nhất 3 lần (hoặc đạt Hạng 4) để mở Nấu Nhanh.", "Craft this recipe 3 times via minigame (or reach Rank 4) to unlock Quick Craft.");
+            Add("err.ITEM_NOT_CONSUMABLE", "Vật phẩm này không phải món ăn hay thuốc giả kim để uống.", "This item is not a consumable dish or elixir.");
+            Add("err.FLASK_MAX_TIER", "Bình Máu [F] đã đạt bậc tối đa (5/5).", "Healing Flask [F] is already at maximum tier (5/5).");
+            Add("err.CULINARY_RANK_CONDITIONS_NOT_MET", "Chưa đủ cấp nghề, số món đã chế hoặc số Tuyệt Phẩm để Thăng Hạng.", "Required profession level, total crafts, or Masterpieces not met yet.");
+            Add("err.CULINARY_MILESTONE_LOCKED", "Chưa khám phá đủ món trong Sổ Tay để nhận mốc này.", "Discover more dishes/elixirs in the Almanac to claim this milestone.");
+            Add("err.CULINARY_MILESTONE_CLAIMED", "Bạn đã nhận mốc Sổ Tay Ẩm Thực & Dược này rồi.", "Culinary Almanac milestone already claimed.");
         }
     }
 }

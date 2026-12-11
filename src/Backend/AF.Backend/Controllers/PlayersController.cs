@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AF.Backend.Data;
 using AF.Backend.Services;
 using AF.Shared.Dtos;
 using AF.Shared.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -20,12 +24,24 @@ namespace AF.Backend.Controllers
         private readonly AuthAndPlayerService _service;
         private readonly IHostEnvironment _env;
         private readonly IConfiguration _config;
+        private readonly OnlinePlayerTracker _onlineTracker;
+        private readonly AFDbContext _db;
+        private readonly TimeProvider _timeProvider;
 
-        public PlayersController(AuthAndPlayerService service, IHostEnvironment env, IConfiguration config)
+        public PlayersController(
+            AuthAndPlayerService service,
+            IHostEnvironment env,
+            IConfiguration config,
+            OnlinePlayerTracker onlineTracker,
+            AFDbContext db,
+            TimeProvider timeProvider)
         {
             _service = service;
             _env = env;
             _config = config;
+            _onlineTracker = onlineTracker;
+            _db = db;
+            _timeProvider = timeProvider;
         }
 
         [HttpGet("me")]
@@ -33,6 +49,71 @@ namespace AF.Backend.Controllers
         {
             var result = await _service.GetProfileAsync(User.GetPlayerId(), ct);
             return result.ToActionResult(Request);
+        }
+
+        [HttpGet("online")]
+        public async Task<IActionResult> Online(CancellationToken ct)
+        {
+            var callerId = User.GetPlayerId();
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+
+            var callerInfo = await _db.Players
+                .AsNoTracking()
+                .Where(p => p.Id == callerId)
+                .Select(p => new { p.Username, p.DisplayName })
+                .FirstOrDefaultAsync(ct);
+
+            if (callerInfo != null)
+            {
+                _onlineTracker.TouchPlayer(callerId, callerInfo.Username, callerInfo.DisplayName, now);
+            }
+
+            var snapshot = _onlineTracker.GetSnapshot(now, TimeSpan.FromMinutes(15));
+            var trackedIds = snapshot.Select(s => s.PlayerId).ToList();
+            var validIds = await _db.Players
+                .AsNoTracking()
+                .Where(p => trackedIds.Contains(p.Id))
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+            var validSet = new HashSet<Guid>(validIds);
+
+            var openLobbies = await _db.Lobbies
+                .AsNoTracking()
+                .Include(l => l.Members)
+                .Where(l => l.Status != LobbyStatus.Closed)
+                .OrderByDescending(l => l.CreatedAtUtc)
+                .ToListAsync(ct);
+
+            var lobbyByPlayer = new Dictionary<Guid, (Guid LobbyId, string Name)>();
+            foreach (var l in openLobbies)
+            {
+                foreach (var m in l.Members)
+                {
+                    if (!lobbyByPlayer.ContainsKey(m.PlayerId))
+                    {
+                        lobbyByPlayer[m.PlayerId] = (l.Id, l.Name);
+                    }
+                }
+            }
+
+            var result = new List<OnlinePlayerDto>();
+            foreach (var entry in snapshot)
+            {
+                if (!validSet.Contains(entry.PlayerId)) continue;
+                lobbyByPlayer.TryGetValue(entry.PlayerId, out var lob);
+                result.Add(new OnlinePlayerDto
+                {
+                    PlayerId = entry.PlayerId,
+                    Username = entry.Username,
+                    DisplayName = entry.DisplayName,
+                    IsOnline = entry.IsOnline,
+                    ActiveLobbyId = lob.LobbyId != Guid.Empty ? lob.LobbyId : (Guid?)null,
+                    ActiveLobbyName = lob.Name ?? string.Empty,
+                    LastSeenUtc = entry.LastSeenUtc
+                });
+            }
+
+            return Ok(result);
         }
 
         [HttpPost("me/gather")]

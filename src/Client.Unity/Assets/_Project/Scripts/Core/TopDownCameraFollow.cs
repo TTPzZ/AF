@@ -79,10 +79,22 @@ namespace AF.Client.Core
         {
             if (target == null)
             {
-                var playerObj = GameObject.FindWithTag("Player");
-                if (playerObj != null)
+                var players = FindObjectsByType<PlayerCombatController>(FindObjectsSortMode.None);
+                for (int i = 0; i < players.Length; i++)
                 {
-                    target = playerObj.transform;
+                    if (players[i] != null && players[i].IsLocalControlActive)
+                    {
+                        target = players[i].transform;
+                        break;
+                    }
+                }
+                if (target == null)
+                {
+                    var playerObj = GameObject.FindWithTag("Player");
+                    if (playerObj != null)
+                    {
+                        target = playerObj.transform;
+                    }
                 }
             }
 

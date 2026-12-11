@@ -1,11 +1,15 @@
 using System;
+using System.Collections;
 using System.Threading.Tasks;
+using AF.Client.Combat;
+using AF.Client.Core;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.Relay;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace AF.Client.Network
 {
@@ -122,18 +126,75 @@ namespace AF.Client.Network
         [SerializeField] private Vector3 soloSpawnPosition = new Vector3(0f, 1f, -5.5f);
 
         private GameObject _spawnedSoloPlayer;
+        private bool _sceneHooked;
+        private NetworkManager _hookedNm;
+        private bool _localInitiatedShutdown;
+        private Coroutine _respawnCoroutine;
 
+        public static Vector3? LastLocalPlayerPosition { get; private set; }
         public string ActiveJoinCode { get; private set; } = string.Empty;
         public string ActiveTransportMode { get; private set; } = "DirectIp";
+
+        public static void RecordLastLocalPlayerPosition(Vector3 pos) => LastLocalPlayerPosition = pos;
+        public static void ClearLastLocalPlayerPosition() => LastLocalPlayerPosition = null;
 
         private void Awake()
         {
             EnsureReferences();
+            HookLifecycleCallbacks();
         }
 
         private void Start()
         {
             SpawnSoloAvatarIfOffline();
+        }
+
+        private void OnDestroy()
+        {
+            if (_sceneHooked)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                _sceneHooked = false;
+            }
+            if (_hookedNm != null)
+            {
+                _hookedNm.OnServerStopped -= OnServerStoppedCallback;
+                _hookedNm.OnClientStopped -= OnClientStoppedCallback;
+                _hookedNm = null;
+            }
+        }
+
+        private void HookLifecycleCallbacks()
+        {
+            if (!_sceneHooked)
+            {
+                SceneManager.sceneLoaded += OnSceneLoaded;
+                _sceneHooked = true;
+            }
+            if (networkManager != null && _hookedNm != networkManager)
+            {
+                if (_hookedNm != null)
+                {
+                    _hookedNm.OnServerStopped -= OnServerStoppedCallback;
+                    _hookedNm.OnClientStopped -= OnClientStoppedCallback;
+                }
+                _hookedNm = networkManager;
+                _hookedNm.OnServerStopped += OnServerStoppedCallback;
+                _hookedNm.OnClientStopped += OnClientStoppedCallback;
+            }
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            var spawnPoint = GameObject.Find("PlayerSpawnPoint");
+            if (spawnPoint != null)
+            {
+                soloSpawnPosition = spawnPoint.transform.position;
+            }
+            if (networkManager == null || !networkManager.IsListening)
+            {
+                SpawnSoloAvatarIfOffline();
+            }
         }
 
         public void ConfigureSoloSpawn(GameObject prefab, Vector3 spawnPosition)
@@ -144,15 +205,33 @@ namespace AF.Client.Network
 
         public void SpawnSoloAvatarIfOffline()
         {
-            if (soloPlayerPrefab == null) return;
-            if (networkManager != null && networkManager.IsListening) return;
-            if (_spawnedSoloPlayer != null) return;
+            SpawnSoloAvatarAt(null);
+        }
+
+        public GameObject SpawnSoloAvatarAt(Vector3? positionOverride = null)
+        {
+            if (soloPlayerPrefab == null) return null;
+            if (networkManager != null && networkManager.IsListening) return null;
+            if (_spawnedSoloPlayer != null) return _spawnedSoloPlayer;
 
             var existingPlayer = GameObject.FindWithTag("Player");
-            if (existingPlayer != null) return;
+            if (existingPlayer != null)
+            {
+                _spawnedSoloPlayer = existingPlayer;
+                return existingPlayer;
+            }
 
-            _spawnedSoloPlayer = Instantiate(soloPlayerPrefab, soloSpawnPosition, Quaternion.identity);
+            Vector3 spawnPos = positionOverride ?? soloSpawnPosition;
+            spawnPos.y = Mathf.Max(1f, spawnPos.y);
+            _spawnedSoloPlayer = Instantiate(soloPlayerPrefab, spawnPos, Quaternion.identity);
             _spawnedSoloPlayer.name = "LocalSoloPlayer";
+
+            var cam = Camera.main != null ? Camera.main.GetComponent<TopDownCameraFollow>() : TopDownCameraFollow.Instance;
+            if (cam != null)
+            {
+                cam.Target = _spawnedSoloPlayer.transform;
+            }
+            return _spawnedSoloPlayer;
         }
 
         public void DestroySoloAvatar()
@@ -212,9 +291,15 @@ namespace AF.Client.Network
             };
         }
 
-        public async Task<bool> StartHostCoopAsync(int maxPlayers = MaxCoopPlayers, INetworkTransportAdapter adapter = null)
+        public async Task<bool> StartHostCoopAsync(
+            int maxPlayers = MaxCoopPlayers,
+            INetworkTransportAdapter adapter = null,
+            string hostAddressOverride = null,
+            ushort portOverride = 0)
         {
             EnsureReferences();
+            HookLifecycleCallbacks();
+            _localInitiatedShutdown = false;
             if (networkManager == null || unityTransport == null)
             {
                 Debug.LogError("CoopSessionManager missing NetworkManager or UnityTransport.");
@@ -224,6 +309,9 @@ namespace AF.Client.Network
             adapter ??= CreateDefaultTransportAdapter();
             ActiveTransportMode = adapter.ModeName;
 
+            string effectiveHost = string.IsNullOrWhiteSpace(hostAddressOverride) ? defaultHostAddress : hostAddressOverride.Trim();
+            ushort effectivePort = portOverride > 0 ? portOverride : defaultPort;
+
             networkManager.NetworkConfig.ConnectionApproval = true;
             networkManager.ConnectionApprovalCallback = (req, res) =>
             {
@@ -232,22 +320,29 @@ namespace AF.Client.Network
                 res.Approved = decision.Approved;
                 res.CreatePlayerObject = decision.CreatePlayerObject;
                 res.Reason = decision.Reason;
-                res.Position = new Vector3(currentCount * 2f, 1f, -3f);
+                float offsetX = currentCount == 0
+                    ? 0f
+                    : (currentCount % 2 == 1 ? -1f : 1f) * ((currentCount + 1) / 2) * 1.8f;
+                res.Position = soloSpawnPosition + new Vector3(offsetX, 0f, 0f);
                 res.Rotation = Quaternion.identity;
             };
 
             try
             {
-                ActiveJoinCode = await adapter.ConfigureHostAsync(unityTransport, defaultHostAddress, defaultPort, maxPlayers);
+                ActiveJoinCode = await adapter.ConfigureHostAsync(unityTransport, effectiveHost, effectivePort, maxPlayers);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"Transport adapter '{adapter.ModeName}' failed ({ex.Message}); falling back to DirectIp.");
                 var fallback = new DirectIpTransportAdapter();
                 ActiveTransportMode = fallback.ModeName;
-                ActiveJoinCode = await fallback.ConfigureHostAsync(unityTransport, defaultHostAddress, defaultPort, maxPlayers);
+                ActiveJoinCode = await fallback.ConfigureHostAsync(unityTransport, effectiveHost, effectivePort, maxPlayers);
             }
 
+            if (_spawnedSoloPlayer != null)
+            {
+                RecordLastLocalPlayerPosition(_spawnedSoloPlayer.transform.position);
+            }
             DestroySoloAvatar();
             return networkManager.StartHost();
         }
@@ -255,6 +350,8 @@ namespace AF.Client.Network
         public async Task<bool> StartClientCoopAsync(string hostAddress = null, ushort port = 0, string relayJoinCode = null, INetworkTransportAdapter adapter = null)
         {
             EnsureReferences();
+            HookLifecycleCallbacks();
+            _localInitiatedShutdown = false;
             if (networkManager == null || unityTransport == null)
             {
                 return false;
@@ -274,6 +371,10 @@ namespace AF.Client.Network
                 return false;
             }
 
+            if (_spawnedSoloPlayer != null)
+            {
+                RecordLastLocalPlayerPosition(_spawnedSoloPlayer.transform.position);
+            }
             DestroySoloAvatar();
             return networkManager.StartClient();
         }
@@ -281,10 +382,114 @@ namespace AF.Client.Network
         public void ShutdownCoop()
         {
             EnsureReferences();
+            HookLifecycleCallbacks();
+            if (TryGetLocalPlayerPosition(out var pos))
+            {
+                RecordLastLocalPlayerPosition(pos);
+            }
+
             if (networkManager != null && networkManager.IsListening)
             {
+                _localInitiatedShutdown = true;
                 networkManager.Shutdown();
+                ScheduleSoloRespawnAfterDisconnect(wasRemoteHostClose: false);
             }
+            else
+            {
+                SpawnSoloAvatarAt(LastLocalPlayerPosition);
+            }
+        }
+
+        private bool TryGetLocalPlayerPosition(out Vector3 pos)
+        {
+            var localPlayerObj = networkManager?.LocalClient?.PlayerObject;
+            if (localPlayerObj != null)
+            {
+                pos = localPlayerObj.transform.position;
+                return true;
+            }
+
+            var players = FindObjectsByType<PlayerCombatController>(FindObjectsSortMode.None);
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (players[i] != null && players[i].IsLocalControlActive)
+                {
+                    pos = players[i].transform.position;
+                    return true;
+                }
+            }
+
+            if (_spawnedSoloPlayer != null)
+            {
+                pos = _spawnedSoloPlayer.transform.position;
+                return true;
+            }
+
+            pos = soloSpawnPosition;
+            return false;
+        }
+
+        private void OnServerStoppedCallback(bool _) => HandleNetworkStopped(isServerStop: true);
+        private void OnClientStoppedCallback(bool _) => HandleNetworkStopped(isServerStop: false);
+
+        private void HandleNetworkStopped(bool isServerStop)
+        {
+            if (TryGetLocalPlayerPosition(out var pos))
+            {
+                RecordLastLocalPlayerPosition(pos);
+            }
+            bool wasRemoteHostClose = !isServerStop && !_localInitiatedShutdown;
+            ScheduleSoloRespawnAfterDisconnect(wasRemoteHostClose);
+        }
+
+        private void ScheduleSoloRespawnAfterDisconnect(bool wasRemoteHostClose)
+        {
+            if (!gameObject.activeInHierarchy) return;
+            if (_respawnCoroutine != null)
+            {
+                if (wasRemoteHostClose)
+                {
+                    StopCoroutine(_respawnCoroutine);
+                    _respawnCoroutine = StartCoroutine(RespawnSoloAfterDisconnectCoroutine(true));
+                }
+                return;
+            }
+            _respawnCoroutine = StartCoroutine(RespawnSoloAfterDisconnectCoroutine(wasRemoteHostClose));
+        }
+
+        private IEnumerator RespawnSoloAfterDisconnectCoroutine(bool wasRemoteHostClose)
+        {
+            yield return null;
+            int safety = 0;
+            while (networkManager != null && networkManager.IsListening && safety < 60)
+            {
+                safety++;
+                yield return null;
+            }
+
+            _localInitiatedShutdown = false;
+            SpawnSoloAvatarAt(LastLocalPlayerPosition);
+
+            if (wasRemoteHostClose)
+            {
+                var session = GameSessionState.Instance;
+                if (session != null)
+                {
+                    var active = session.ActiveLobby;
+                    session.ActiveLobby = null;
+                    if (active != null && session.IsAuthenticated)
+                    {
+                        var client = new BackendRestClient(session.BackendBaseUrl);
+                        client.SetAuthToken(session.JwtToken);
+                        _ = client.LeaveLobbyAsync(active.Id);
+                    }
+                    string msg = LocalizationManager.Get("status.HOST_CLOSED_COOP");
+                    session.SetStatus(msg);
+                    session.PushToast(msg);
+                }
+            }
+
+            _respawnCoroutine = null;
         }
     }
 }

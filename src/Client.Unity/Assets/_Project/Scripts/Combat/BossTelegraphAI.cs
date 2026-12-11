@@ -1,5 +1,6 @@
 using System.Collections;
 using AF.Client.Core;
+using AF.Shared.Math;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -51,6 +52,21 @@ namespace AF.Client.Combat
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public NetworkVariable<bool> NetworkHasInitialPose = new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public NetworkVariable<Vector3> NetworkPosition = new NetworkVariable<Vector3>(
+            Vector3.zero,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public NetworkVariable<float> NetworkYaw = new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
         public BossStateModel Model { get; private set; }
 
         private BossAnimationDriver _animDriver;
@@ -70,6 +86,8 @@ namespace AF.Client.Combat
         private Vector3 _spawnPosition;
         private bool _spawnRecorded;
         private Coroutine _barrageCoroutine;
+        private float _baseEncounterMaxHp;
+        private int _scaledPlayerCount = 1;
 
         private void Awake()
         {
@@ -79,6 +97,7 @@ namespace AF.Client.Combat
                 _spawnRecorded = true;
             }
 
+            _baseEncounterMaxHp = bossMaxHp;
             Model = new BossStateModel(bossMaxHp)
             {
                 EnableAdvancedMoveset = true
@@ -107,7 +126,42 @@ namespace AF.Client.Combat
             base.OnNetworkSpawn();
             if (IsServer)
             {
+                ApplyCoopHpScalingIfNeeded(pushToast: false);
                 SyncNetworkVariables();
+            }
+            else if (NetworkHasInitialPose.Value)
+            {
+                transform.SetPositionAndRotation(NetworkPosition.Value, Quaternion.Euler(0f, NetworkYaw.Value, 0f));
+            }
+        }
+
+        private static int GetCoopPlayerCount()
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm != null && nm.IsListening && nm.ConnectedClientsIds != null)
+            {
+                return Mathf.Clamp(nm.ConnectedClientsIds.Count, 1, 4);
+            }
+            return 1;
+        }
+
+        private void ApplyCoopHpScalingIfNeeded(bool pushToast)
+        {
+            if (_baseEncounterMaxHp <= 0f) _baseEncounterMaxHp = Model != null ? Model.MaxHp : bossMaxHp;
+            int count = GetCoopPlayerCount();
+            if (count <= _scaledPlayerCount) return;
+
+            _scaledPlayerCount = count;
+            float scaledHp = CombatMath.ComputeCoopBossMaxHp(_baseEncounterMaxHp, count);
+            Model.ScaleMaxHpKeepingRatio(scaledHp);
+            bossMaxHp = scaledHp;
+            SyncNetworkVariables();
+
+            if (pushToast)
+            {
+                string msg = LocalizationManager.Format("status.COOP_BOSS_SCALED", count, $"{scaledHp:0}");
+                GameSessionState.Instance.SetStatus(msg);
+                GameSessionState.Instance.PushToast(msg);
             }
         }
 
@@ -121,6 +175,9 @@ namespace AF.Client.Combat
             NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
             NetworkPhaseProgress.Value = Model.PhaseProgress;
             NetworkIsDelayedFinisher.Value = Model.IsCurrentStrikeDelayedFinisher;
+            NetworkPosition.Value = transform.position;
+            NetworkYaw.Value = transform.eulerAngles.y;
+            NetworkHasInitialPose.Value = true;
         }
 
         public void ResetEncounter(bool nightmareMode)
@@ -131,7 +188,9 @@ namespace AF.Client.Combat
                 _barrageCoroutine = null;
             }
 
-            float targetHp = nightmareMode ? 1350f : 950f;
+            _baseEncounterMaxHp = nightmareMode ? 1350f : 950f;
+            _scaledPlayerCount = GetCoopPlayerCount();
+            float targetHp = CombatMath.ComputeCoopBossMaxHp(_baseEncounterMaxHp, _scaledPlayerCount);
             bossMaxHp = targetHp;
             Model.ConfigureEncounter(targetHp, nightmareMode);
             _lootGranted = false;
@@ -169,6 +228,10 @@ namespace AF.Client.Combat
             bool runSimulation = !IsSpawned || IsServer;
             if (runSimulation && !Model.IsDefeated)
             {
+                if (IsSpawned && IsServer)
+                {
+                    ApplyCoopHpScalingIfNeeded(pushToast: true);
+                }
                 var target = FindClosestPlayer();
                 bool inAttackRange = false;
                 float targetDist = 999f;
@@ -295,6 +358,22 @@ namespace AF.Client.Combat
             bool displayDelayed = (IsSpawned && !IsServer)
                 ? NetworkIsDelayedFinisher.Value
                 : Model.IsCurrentStrikeDelayedFinisher;
+
+            if (IsSpawned && !IsServer && NetworkHasInitialPose.Value)
+            {
+                Vector3 targetPos = NetworkPosition.Value;
+                Quaternion targetRot = Quaternion.Euler(0f, NetworkYaw.Value, 0f);
+                if (Vector3.SqrMagnitude(targetPos - transform.position) > 64f)
+                {
+                    transform.SetPositionAndRotation(targetPos, targetRot);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(16f * Time.deltaTime);
+                    transform.position = Vector3.Lerp(transform.position, targetPos, t);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, t);
+                }
+            }
 
             UpdateAnimationAndTelegraphCues(displayPhase, displayKind, displayProgress, displayPhaseTwo, displayDelayed);
         }

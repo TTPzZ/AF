@@ -66,6 +66,23 @@ namespace AF.Client.UI
         // Bottom-Left Hotkeys Legend
         private TextMeshProUGUI _hotkeysText;
 
+        // Bottom-Center MOBA Circular Skill Bar
+        private struct SkillSlotWidget
+        {
+            public RectTransform Root;
+            public Image FillBg;
+            public Image CooldownOverlay;
+            public Image Rim;
+            public TextMeshProUGUI KeyBadge;
+            public TextMeshProUGUI SubLabel;
+            public TextMeshProUGUI ChargeBadge;
+        }
+
+        private RectTransform _skillBarRect;
+        private readonly SkillSlotWidget[] _skillSlots = new SkillSlotWidget[6];
+        private static Sprite _circleFillSprite;
+        private static Sprite _circleRingSprite;
+
         private readonly List<ToastEntry> _toasts = new List<ToastEntry>(6);
         private readonly Collider[] _overlapBuffer = new Collider[32];
         private SignalRWebSocketClient _cachedSignalR;
@@ -130,7 +147,7 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null && _skillBarRect != null)
                 {
                     return;
                 }
@@ -147,6 +164,7 @@ namespace AF.Client.UI
             BuildBottomCenterInteractPrompt();
             BuildTopRightStatusFeed();
             BuildBottomLeftHotkeys();
+            BuildBottomCenterSkillBar();
             RefreshLocalization();
         }
 
@@ -226,6 +244,25 @@ namespace AF.Client.UI
             _toastFeedText = _hudRoot.Find("StatusFeedPanel/ToastFeed")?.GetComponent<TextMeshProUGUI>();
 
             _hotkeysText = _hudRoot.Find("HotkeysLegendPanel/HotkeysLabel")?.GetComponent<TextMeshProUGUI>();
+            _skillBarRect = _hudRoot.Find("ActionSkillBar") as RectTransform;
+            if (_skillBarRect != null)
+            {
+                for (int i = 0; i < _skillSlots.Length; i++)
+                {
+                    var slotRt = _skillBarRect.Find($"SkillSlot_{i}") as RectTransform;
+                    if (slotRt == null) continue;
+                    _skillSlots[i] = new SkillSlotWidget
+                    {
+                        Root = slotRt,
+                        FillBg = slotRt.Find("CircleBg")?.GetComponent<Image>(),
+                        CooldownOverlay = slotRt.Find("CooldownOverlay")?.GetComponent<Image>(),
+                        Rim = slotRt.Find("Rim")?.GetComponent<Image>(),
+                        KeyBadge = slotRt.Find("KeyBadge/Label")?.GetComponent<TextMeshProUGUI>(),
+                        SubLabel = slotRt.Find("SubLabel")?.GetComponent<TextMeshProUGUI>(),
+                        ChargeBadge = slotRt.Find("ChargeBadge/Label")?.GetComponent<TextMeshProUGUI>()
+                    };
+                }
+            }
         }
 
         private void BuildTopLeftPanel()
@@ -431,10 +468,169 @@ namespace AF.Client.UI
             panel.anchorMax = new Vector2(0f, 0f);
             panel.pivot = new Vector2(0f, 0f);
             panel.anchoredPosition = new Vector2(16f, 16f);
-            panel.sizeDelta = new Vector2(760f, 34f);
+            panel.sizeDelta = new Vector2(620f, 32f);
 
-            _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 13f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
-            AFUiTheme.Stretch(_hotkeysText.rectTransform, 12f, 12f, 2f, 2f);
+            _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 12f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
+            AFUiTheme.Stretch(_hotkeysText.rectTransform, 10f, 10f, 2f, 2f);
+        }
+
+        private void BuildBottomCenterSkillBar()
+        {
+            EnsureCircleSprites();
+
+            var bar = AFUiTheme.CreatePanel(_hudRoot, "ActionSkillBar", new Color(0.05f, 0.07f, 0.11f, 0.82f), true, AFUiTheme.BorderGold);
+            _skillBarRect = bar;
+            bar.anchorMin = new Vector2(0.5f, 0f);
+            bar.anchorMax = new Vector2(0.5f, 0f);
+            bar.pivot = new Vector2(0.5f, 0f);
+            bar.anchoredPosition = new Vector2(0f, 22f);
+            bar.sizeDelta = new Vector2(468f, 84f);
+
+            var hlg = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(14, 14, 6, 16);
+            hlg.spacing = 14f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+
+            (string key, Color col, Action onClick, bool hasCharge)[] defs =
+            {
+                ("LMB", new Color(0.20f, 0.56f, 0.84f, 0.96f), () => _cachedPlayer?.TriggerAttack(false), false),
+                ("RMB", new Color(0.56f, 0.42f, 0.22f, 0.96f), () => _cachedPlayer?.TriggerParry(), false),
+                ("SPC", new Color(0.18f, 0.52f, 0.62f, 0.96f), () => _cachedPlayer?.TriggerDodge(), false),
+                ("F", new Color(0.18f, 0.60f, 0.32f, 0.96f), () => _cachedPlayer?.TriggerFlask(), true),
+                ("Q", new Color(0.42f, 0.28f, 0.68f, 0.96f), () => _cachedPlayer?.TriggerSwapWeapon(), false),
+                ("SHF", new Color(0.54f, 0.46f, 0.20f, 0.96f), null, false)
+            };
+
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var def = defs[i];
+                var slotRt = AFUiTheme.CreateRect(bar, $"SkillSlot_{i}");
+                slotRt.sizeDelta = new Vector2(60f, 60f);
+
+                var circleGo = new GameObject("CircleBg");
+                circleGo.transform.SetParent(slotRt, false);
+                var bgImg = circleGo.AddComponent<Image>();
+                bgImg.sprite = _circleFillSprite;
+                bgImg.color = def.col;
+                AFUiTheme.Stretch(bgImg.rectTransform);
+
+                var cdGo = new GameObject("CooldownOverlay");
+                cdGo.transform.SetParent(slotRt, false);
+                var cdImg = cdGo.AddComponent<Image>();
+                cdImg.sprite = _circleFillSprite;
+                cdImg.color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
+                cdImg.type = Image.Type.Filled;
+                cdImg.fillMethod = Image.FillMethod.Radial360;
+                cdImg.fillOrigin = (int)Image.Origin360.Top;
+                cdImg.fillClockwise = false;
+                cdImg.fillAmount = 0f;
+                cdImg.raycastTarget = false;
+                AFUiTheme.Stretch(cdImg.rectTransform);
+
+                var rimGo = new GameObject("Rim");
+                rimGo.transform.SetParent(slotRt, false);
+                var rimImg = rimGo.AddComponent<Image>();
+                rimImg.sprite = _circleRingSprite;
+                rimImg.color = new Color(0.82f, 0.74f, 0.48f, 0.95f);
+                rimImg.raycastTarget = false;
+                AFUiTheme.Stretch(rimImg.rectTransform);
+
+                var keyBadge = AFUiTheme.CreatePanel(slotRt, "KeyBadge", new Color(0.08f, 0.10f, 0.16f, 0.95f), true, AFUiTheme.BorderSubtle);
+                keyBadge.anchorMin = new Vector2(0.5f, 0f);
+                keyBadge.anchorMax = new Vector2(0.5f, 0f);
+                keyBadge.pivot = new Vector2(0.5f, 0.5f);
+                keyBadge.anchoredPosition = new Vector2(0f, 4f);
+                keyBadge.sizeDelta = new Vector2(36f, 16f);
+                var keyLbl = AFUiTheme.CreateText(keyBadge, "Label", def.key, 10f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
+                AFUiTheme.Stretch(keyLbl.rectTransform);
+
+                var subLbl = AFUiTheme.CreateText(slotRt, "SubLabel", string.Empty, 10.5f, true, Color.white, TextAlignmentOptions.Center);
+                subLbl.rectTransform.anchorMin = new Vector2(0f, 0.25f);
+                subLbl.rectTransform.anchorMax = new Vector2(1f, 0.85f);
+                subLbl.rectTransform.offsetMin = new Vector2(2f, 0f);
+                subLbl.rectTransform.offsetMax = new Vector2(-2f, 0f);
+
+                TextMeshProUGUI chargeLbl = null;
+                if (def.hasCharge)
+                {
+                    var badge = AFUiTheme.CreatePanel(slotRt, "ChargeBadge", new Color(0.12f, 0.48f, 0.24f, 0.98f), true, AFUiTheme.BorderGold);
+                    badge.anchorMin = new Vector2(1f, 1f);
+                    badge.anchorMax = new Vector2(1f, 1f);
+                    badge.pivot = new Vector2(0.5f, 0.5f);
+                    badge.anchoredPosition = new Vector2(-6f, -6f);
+                    badge.sizeDelta = new Vector2(20f, 20f);
+                    chargeLbl = AFUiTheme.CreateText(badge, "Label", "3", 11f, true, Color.white, TextAlignmentOptions.Center);
+                    AFUiTheme.Stretch(chargeLbl.rectTransform);
+                }
+
+                if (def.onClick != null)
+                {
+                    var btn = slotRt.gameObject.AddComponent<Button>();
+                    btn.targetGraphic = bgImg;
+                    var captured = def.onClick;
+                    btn.onClick.AddListener(() => captured());
+                }
+
+                _skillSlots[i] = new SkillSlotWidget
+                {
+                    Root = slotRt,
+                    FillBg = bgImg,
+                    CooldownOverlay = cdImg,
+                    Rim = rimImg,
+                    KeyBadge = keyLbl,
+                    SubLabel = subLbl,
+                    ChargeBadge = chargeLbl
+                };
+            }
+        }
+
+        private static void EnsureCircleSprites()
+        {
+            if (_circleFillSprite != null && _circleRingSprite != null) return;
+            const int size = 64;
+
+            if (_circleFillSprite == null)
+            {
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = ((float)y / (size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = ((float)x / (size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float a = 1f - Mathf.SmoothStep(0.90f, 0.98f, r);
+                        px[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                _circleFillSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            }
+
+            if (_circleRingSprite == null)
+            {
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = ((float)y / (size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = ((float)x / (size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float outer = 1f - Mathf.SmoothStep(0.92f, 0.99f, r);
+                        float inner = Mathf.SmoothStep(0.78f, 0.85f, r);
+                        px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(outer * inner));
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                _circleRingSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            }
         }
 
         private void OnOpenRpgClicked()
@@ -535,6 +731,14 @@ namespace AF.Client.UI
             if (_bossNameText != null)
             {
                 _bossNameText.text = LocalizationManager.Get("ui.boss_name");
+            }
+            string[] skillKeys = { "ui.skill_attack", "ui.skill_parry", "ui.skill_dodge", "ui.skill_flask", "ui.skill_swap", "ui.skill_sprint" };
+            for (int i = 0; i < skillKeys.Length && i < _skillSlots.Length; i++)
+            {
+                if (_skillSlots[i].SubLabel != null)
+                {
+                    _skillSlots[i].SubLabel.text = LocalizationManager.Get(skillKeys[i]);
+                }
             }
         }
 
@@ -758,6 +962,74 @@ namespace AF.Client.UI
 
             UpdateBossHud(sceneName);
             UpdateVisitorBanner(session);
+            UpdateSkillActionBar(sceneName);
+        }
+
+        private void UpdateSkillActionBar(string sceneName)
+        {
+            if (_skillBarRect == null) return;
+
+            // Keep clear above bottom-right FarmSeedQuickbar when in HomesteadScene
+            float targetY = sceneName == AFSceneNames.HomesteadScene ? 104f : 22f;
+            if (Mathf.Abs(_skillBarRect.anchoredPosition.y - targetY) > 0.5f)
+            {
+                _skillBarRect.anchoredPosition = new Vector2(0f, targetY);
+            }
+
+            if (_cachedPlayer == null) return;
+            var cm = _cachedPlayer.CombatModel;
+
+            // 0: Attack
+            if (_skillSlots[0].CooldownOverlay != null)
+            {
+                float maxCd = Mathf.Max(0.15f, CombatMath.GetWeaponProfile(cm.ActiveArchetype).AttackCooldownSec);
+                _skillSlots[0].CooldownOverlay.fillAmount = Mathf.Clamp01(cm.AttackCooldownTimer / maxCd);
+                _skillSlots[0].Rim.color = cm.IsChargeReady
+                    ? new Color(1.0f, 0.90f, 0.25f, 1f)
+                    : (cm.IsCharging ? new Color(1.0f, 0.62f, 0.18f, 1f) : AFUiTheme.BorderGold);
+            }
+
+            // 1: Parry
+            if (_skillSlots[1].CooldownOverlay != null)
+            {
+                _skillSlots[1].CooldownOverlay.fillAmount = cm.IsParrying ? 0f : (cm.IsInParryRecovery ? 0.65f : 0f);
+                _skillSlots[1].Rim.color = cm.IsParrying ? new Color(1.0f, 0.88f, 0.25f, 1f) : AFUiTheme.BorderGold;
+            }
+
+            // 2: Dodge
+            if (_skillSlots[2].CooldownOverlay != null)
+            {
+                bool enoughStam = cm.CurrentStamina >= CombatMath.DodgeStaminaCost;
+                _skillSlots[2].CooldownOverlay.fillAmount = enoughStam ? 0f : Mathf.Clamp01(1f - cm.CurrentStamina / CombatMath.DodgeStaminaCost);
+                _skillSlots[2].Rim.color = cm.IsInvulnerable ? new Color(0.35f, 0.95f, 1.0f, 1f) : AFUiTheme.BorderGold;
+            }
+
+            // 3: Flask
+            if (_skillSlots[3].ChargeBadge != null)
+            {
+                _skillSlots[3].ChargeBadge.text = cm.FlaskCharges.ToString();
+            }
+            if (_skillSlots[3].CooldownOverlay != null)
+            {
+                _skillSlots[3].CooldownOverlay.fillAmount = cm.FlaskCharges <= 0 ? 1f : (cm.IsDrinkingFlask ? 0.5f : 0f);
+            }
+
+            // 4: Weapon Swap
+            if (_skillSlots[4].FillBg != null)
+            {
+                _skillSlots[4].FillBg.color = cm.ActiveArchetype switch
+                {
+                    WeaponArchetype.HeavyGreatsword => new Color(0.68f, 0.44f, 0.16f, 0.96f),
+                    WeaponArchetype.RangedBowStaff => new Color(0.18f, 0.56f, 0.72f, 0.96f),
+                    _ => new Color(0.32f, 0.42f, 0.72f, 0.96f)
+                };
+            }
+
+            // 5: Sprint
+            if (_skillSlots[5].Rim != null)
+            {
+                _skillSlots[5].Rim.color = cm.IsSprinting ? new Color(0.45f, 0.95f, 0.48f, 1f) : AFUiTheme.BorderGold;
+            }
         }
 
         private void UpdateBossHud(string sceneName)

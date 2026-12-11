@@ -430,6 +430,10 @@ namespace AF.Client.Combat
                         bool heavy = archetype == WeaponArchetype.HeavyGreatsword || isCharged;
                         Color slashCol = heavy ? new Color(1.0f, 0.56f, 0.18f, 0.88f) : new Color(0.85f, 0.95f, 1.0f, 0.84f);
                         CombatFeedbackManager.SpawnSlashArc(transform.position, transform.forward, profile.Range, slashCol, heavy, comboIndex == 1);
+                        if (comboIndex == 2 || isCharged)
+                        {
+                            CombatFeedbackManager.SpawnWhirlwindSpin(transform.position, profile.Range * 0.95f, slashCol);
+                        }
                     }
                     break;
                 case 2:
@@ -493,6 +497,11 @@ namespace AF.Client.Combat
 
         private void UpdateWeaponVisual(WeaponArchetype archetype)
         {
+            if (TryGetComponent<AF.Client.Visuals.HaonAvatarController>(out var haonAvatar))
+            {
+                haonAvatar.SetWeaponArchetype(archetype);
+            }
+
             if (_swordVisualTransform == null) return;
 
             switch (archetype)
@@ -1116,6 +1125,10 @@ namespace AF.Client.Combat
                 slashCol,
                 heavyVisual,
                 reverseSweep: CombatModel.LastAttackComboIndex == 1);
+            if (CombatModel.LastAttackComboIndex == 2 || CombatModel.LastAttackWasCharged)
+            {
+                CombatFeedbackManager.SpawnWhirlwindSpin(transform.position, profile.Range * 0.95f, slashCol);
+            }
             if (heavyVisual)
             {
                 AudioSettingsManager.PlayHeavySwing();

@@ -160,6 +160,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _musicToggleLabel;
         private Image _musicToggleBg;
         private TextMeshProUGUI _musicToggleBtnLabel;
+        private TextMeshProUGUI _groundIndicatorLabel;
+        private Image _groundIndicatorBg;
+        private TextMeshProUGUI _groundIndicatorBtnLabel;
         private TextMeshProUGUI _devAdminTitle;
         private TextMeshProUGUI _devAdminHint;
         private TextMeshProUGUI _devKitWeaponsLabel;
@@ -387,6 +390,7 @@ namespace AF.Client.UI
             if (existing != null)
             {
                 bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null
+                                         && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/GroundIndicatorRow") != null
                                          && existing.transform.Find("Window/Body/Content_LobbyHomestead/LobbyHomesteadScroll/Viewport/Content/LobbyCard/HostIpRow") != null;
                 if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
@@ -871,6 +875,18 @@ namespace AF.Client.UI
             }, width: 160f, height: 34f, fontSize: 14f);
             RefreshMusicToggleVisual();
 
+            var indicatorRow = CreateHorizontalRow(audioCard, "GroundIndicatorRow", 36f);
+            _groundIndicatorLabel = AFUiTheme.CreateText(indicatorRow, "GroundIndicatorLabel", "Ground Range Indicator", 15f, true, AFUiTheme.TextPrimary);
+            _groundIndicatorLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            (_, _groundIndicatorBtnLabel, _groundIndicatorBg) = AFUiTheme.CreateButton(indicatorRow, "GroundIndicatorToggleBtn", "ON", AFUiTheme.ButtonSuccess, () =>
+            {
+                bool next = !ClientRuntimeConfig.LoadShowGroundIndicator();
+                ClientRuntimeConfig.SaveShowGroundIndicator(next);
+                AudioSettingsManager.PlayClick();
+                RefreshGroundIndicatorToggleVisual();
+            }, width: 160f, height: 34f, fontSize: 14f);
+            RefreshGroundIndicatorToggleVisual();
+
             var devCard = AFUiTheme.CreatePanel(content, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
@@ -1068,6 +1084,8 @@ namespace AF.Client.UI
             if (_sfxVolLabel != null) _sfxVolLabel.text = LocalizationManager.Get("ui.sfx_volume");
             if (_musicToggleLabel != null) _musicToggleLabel.text = LocalizationManager.Get("ui.chill_music_toggle");
             RefreshMusicToggleVisual();
+            if (_groundIndicatorLabel != null) _groundIndicatorLabel.text = LocalizationManager.Get("ui.ground_indicator_label");
+            RefreshGroundIndicatorToggleVisual();
             if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
             if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
             if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");
@@ -1968,6 +1986,20 @@ namespace AF.Client.UI
             if (_musicToggleBg != null)
             {
                 _musicToggleBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
+            }
+        }
+
+        private void RefreshGroundIndicatorToggleVisual()
+        {
+            bool enabled = ClientRuntimeConfig.LoadShowGroundIndicator();
+            if (_groundIndicatorBtnLabel != null)
+            {
+                bool vi = LocalizationManager.CurrentLanguage == GameLanguage.Vietnamese;
+                _groundIndicatorBtnLabel.text = vi ? (enabled ? "Đang Bật ✓" : "Đang Tắt") : (enabled ? "ON ✓" : "OFF");
+            }
+            if (_groundIndicatorBg != null)
+            {
+                _groundIndicatorBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
             }
         }
 

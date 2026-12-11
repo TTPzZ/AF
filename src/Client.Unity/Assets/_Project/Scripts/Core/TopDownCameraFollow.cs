@@ -9,7 +9,7 @@ namespace AF.Client.Core
         public static TopDownCameraFollow Instance { get; private set; }
 
         [SerializeField] private Transform target;
-        [SerializeField] private Vector3 offset = new Vector3(0f, 15.5f, -11.5f);
+        [SerializeField] private Vector3 offset = new Vector3(0f, 18.5f, -13.5f);
         [SerializeField] private float followSpeed = 9f;
         [SerializeField] private float cursorLookAheadMax = 2.0f;
         [SerializeField] private float bossFramingBias = 0.24f;
@@ -33,6 +33,10 @@ namespace AF.Client.Core
         private void Awake()
         {
             if (Instance == null) Instance = this;
+            if (TryGetComponent<Camera>(out var cam))
+            {
+                cam.fieldOfView = 36f;
+            }
         }
 
         private void OnDestroy()

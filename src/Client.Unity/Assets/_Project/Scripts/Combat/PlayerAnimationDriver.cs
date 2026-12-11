@@ -1,3 +1,4 @@
+using AF.Client.Visuals;
 using AF.Shared.Enums;
 using UnityEngine;
 
@@ -10,6 +11,8 @@ namespace AF.Client.Combat
         private static readonly int ParryHash = Animator.StringToHash("Parry");
         private static readonly int DodgeHash = Animator.StringToHash("Dodge");
         private static readonly int IsDeadHash = Animator.StringToHash("IsDead");
+        private static readonly int WeaponKindHash = Animator.StringToHash("WeaponKind");
+        private static readonly int ComboIndexHash = Animator.StringToHash("ComboIndex");
 
         private Animator _animator;
         private Transform _hips;
@@ -104,6 +107,11 @@ namespace AF.Client.Combat
             EnsureResolved();
             if (_animator != null)
             {
+                int weaponKind = archetype == WeaponArchetype.HeavyGreatsword
+                    ? 1
+                    : (archetype == WeaponArchetype.RangedBowStaff ? 2 : 0);
+                _animator.SetInteger(WeaponKindHash, weaponKind);
+                _animator.SetInteger(ComboIndexHash, _comboIndex);
                 _animator.SetTrigger(AttackHash);
             }
         }
@@ -131,6 +139,10 @@ namespace AF.Client.Combat
         public void SetFishingAnimMode(int mode)
         {
             _fishingAnimMode = Mathf.Clamp(mode, 0, 4);
+            if (TryGetComponent<HaonAvatarController>(out var haon))
+            {
+                haon.SetPersistentTool(_fishingAnimMode > 0 ? HaonToolKind.FishingRod : HaonToolKind.None);
+            }
         }
 
         public void TriggerDodge()
@@ -145,10 +157,21 @@ namespace AF.Client.Combat
 
         public void TriggerFarmAction(int actionType)
         {
-            _farmActionType = Mathf.Clamp(actionType, 0, 3);
+            _farmActionType = Mathf.Clamp(actionType, 0, 4);
             _farmActionDuration = _farmActionType == 1 ? 0.36f : 0.28f;
             _farmActionTimer = _farmActionDuration;
             EnsureResolved();
+
+            if (TryGetComponent<HaonAvatarController>(out var haon))
+            {
+                HaonToolKind tool = _farmActionType switch
+                {
+                    3 => HaonToolKind.Axe,
+                    4 => HaonToolKind.Pickaxe,
+                    _ => HaonToolKind.Shovel
+                };
+                haon.ShowTemporaryTool(tool, 0.70f);
+            }
         }
 
         public void SetDead(bool isDead)

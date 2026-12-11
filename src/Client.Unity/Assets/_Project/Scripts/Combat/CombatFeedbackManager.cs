@@ -38,7 +38,9 @@ namespace AF.Client.Combat
         private static CombatFeedbackManager _instance;
         private static Mesh _crescentLightMesh;
         private static Mesh _crescentHeavyMesh;
+        private static Mesh _whirlwindMesh;
         private static Mesh _sparkQuadMesh;
+        private static Texture2D _slashEnergyTex;
 
         public static CombatFeedbackManager Instance
         {
@@ -194,6 +196,51 @@ namespace AF.Client.Combat
             return _crescentLightMesh;
         }
 
+        private static Mesh GetWhirlwindMesh()
+        {
+            if (_whirlwindMesh == null) _whirlwindMesh = BuildCrescentArcMesh(0.40f, 1.0f, 218f, 26);
+            return _whirlwindMesh;
+        }
+
+        private static Texture2D GetSlashEnergyTexture()
+        {
+            if (_slashEnergyTex != null) return _slashEnergyTex;
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
+            var pixels = new Color[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                float ny = (float)y / s;
+                float core = Mathf.Sin(ny * Mathf.PI);
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = (float)x / s;
+                    float streak = Mathf.PerlinNoise(nx * 3.5f + 2.1f, ny * 10f + 5.7f);
+                    float a = Mathf.Clamp01(core * (0.45f + 0.55f * streak));
+                    pixels[y * s + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            _slashEnergyTex = tex;
+            return _slashEnergyTex;
+        }
+
+        private static Material CreateGlowingSlashMaterial(Color color, float glowIntensity)
+        {
+            Shader glowShader = Shader.Find("AF/GlowingSlashVfx");
+            if (glowShader != null)
+            {
+                var mat = new Material(glowShader);
+                mat.SetTexture("_MainTex", GetSlashEnergyTexture());
+                mat.SetColor("_Color", color);
+                mat.SetVector("_ScrollSpeed", new Vector4(-2.4f, 0.35f, 0f, 0f));
+                mat.SetFloat("_GlowIntensity", glowIntensity);
+                return mat;
+            }
+            return null;
+        }
+
         private static Mesh GetSparkShardMesh()
         {
             if (_sparkQuadMesh != null) return _sparkQuadMesh;
@@ -240,16 +287,59 @@ namespace AF.Client.Combat
             go.transform.position = origin + Vector3.up * 0.92f;
             go.transform.rotation = Quaternion.Euler(0f, startYaw, reverseSweep ? 14f : -12f);
 
-            float arcScale = Mathf.Max(1.4f, radius * 0.92f);
+            var glowMat = CreateGlowingSlashMaterial(color, heavy ? 2.6f : 2.1f);
+            if (glowMat != null)
+            {
+                mr.sharedMaterial = glowMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            float arcScale = Mathf.Max(1.45f, radius * 0.98f);
             mgr.RegisterVfx(
                 go,
                 mr,
                 color,
                 new Vector3(arcScale * 0.85f, 1f, arcScale * 0.85f),
-                new Vector3(arcScale * 1.15f, 1f, arcScale * 1.15f),
-                heavy ? 0.21f : 0.14f,
+                new Vector3(arcScale * 1.18f, 1f, arcScale * 1.18f),
+                heavy ? 0.22f : 0.15f,
                 startYaw,
                 endYaw);
+        }
+
+        public static void SpawnWhirlwindSpin(Vector3 origin, float radius, Color color, float duration = 0.28f)
+        {
+            if (!Application.isPlaying) return;
+            var mgr = Instance;
+            if (mgr == null) return;
+
+            for (int ring = 0; ring < 2; ring++)
+            {
+                var go = new GameObject("VFX_WhirlwindSpin");
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = GetWhirlwindMesh();
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+
+                var glowMat = CreateGlowingSlashMaterial(color, 2.75f);
+                if (glowMat != null) mr.sharedMaterial = glowMat;
+
+                float startYaw = ring * 180f;
+                go.transform.position = origin + Vector3.up * (0.88f + ring * 0.12f);
+                go.transform.rotation = Quaternion.Euler(0f, startYaw, ring == 0 ? 8f : -8f);
+
+                float scale = Mathf.Max(1.8f, radius * 1.12f);
+                mgr.RegisterVfx(
+                    go,
+                    mr,
+                    color,
+                    new Vector3(scale * 0.85f, 1f, scale * 0.85f),
+                    new Vector3(scale * 1.25f, 1f, scale * 1.25f),
+                    duration,
+                    startYaw,
+                    startYaw + 310f);
+            }
         }
 
         public static void SpawnSparkBurst(Vector3 pos, Vector3 direction, Color color, int count = 10, float speed = 8.5f, float duration = 0.26f)

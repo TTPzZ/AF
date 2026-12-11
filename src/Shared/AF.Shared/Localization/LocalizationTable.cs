@@ -586,6 +586,16 @@ namespace AF.Shared.Localization
             Add("ui.you_tag", "(Bạn)", "(You)");
             Add("ui.online_badge", "Online", "Online");
             Add("ui.recent_badge", "Vừa hoạt động", "Recent");
+
+            // Milestone 11: Stylized Chibi Graphics & MOBA HUD
+            Add("ui.ground_indicator_label", "Chỉ báo tầm đánh trên đất", "Ground Range Indicator");
+            Add("ui.skill_attack", "Đánh", "Attack");
+            Add("ui.skill_parry", "Đỡ đòn", "Parry");
+            Add("ui.skill_dodge", "Lướt né", "Dodge");
+            Add("ui.skill_flask", "Bình máu", "Flask");
+            Add("ui.skill_swap", "Đổi vũ khí", "Swap");
+            Add("ui.skill_sprint", "Chạy", "Sprint");
+            Add("ui.hp_lv_prefix", "Cấp", "Lv");
         }
 
         private static void RegisterItems()

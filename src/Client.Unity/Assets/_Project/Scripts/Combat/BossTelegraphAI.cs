@@ -119,6 +119,11 @@ namespace AF.Client.Combat
             {
                 telegraphRingTransform.gameObject.SetActive(false);
             }
+
+            if (GetComponent<BossOverheadNameplate>() == null)
+            {
+                gameObject.AddComponent<BossOverheadNameplate>();
+            }
         }
 
         public override void OnNetworkSpawn()

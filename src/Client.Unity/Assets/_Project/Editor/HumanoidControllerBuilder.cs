@@ -9,17 +9,33 @@ namespace AF.Client.Editor
     {
         public const string AnimationsDir = "Assets/_Project/Animations";
         public const string ControllerPath = AnimationsDir + "/HumanoidCombatController.controller";
+        private const string HaonAnimRoot = "Assets/Haons SD series Pack/Animation";
 
         public static RuntimeAnimatorController EnsureController()
         {
             EnsureFolder("Assets/_Project", "Animations");
 
-            var idleClip = CreateOrUpdateClip("Anim_Idle", 1.2f, loop: true, yOffsetPeak: 0.02f);
-            var runClip = CreateOrUpdateClip("Anim_Run", 0.5f, loop: true, yOffsetPeak: 0.06f);
-            var attackClip = CreateOrUpdateClip("Anim_Attack", 0.35f, loop: false, yOffsetPeak: -0.04f);
-            var parryClip = CreateOrUpdateClip("Anim_Parry", 0.4f, loop: true, yOffsetPeak: -0.03f);
-            var dodgeClip = CreateOrUpdateClip("Anim_Dodge", 0.35f, loop: false, yOffsetPeak: -0.10f);
-            var deathClip = CreateOrUpdateClip("Anim_Death", 0.6f, loop: false, yOffsetPeak: -0.65f);
+            // Fallback procedural clips
+            var fallbackIdle = CreateOrUpdateClip("Anim_Idle", 1.2f, loop: true, yOffsetPeak: 0.02f);
+            var fallbackRun = CreateOrUpdateClip("Anim_Run", 0.5f, loop: true, yOffsetPeak: 0.06f);
+            var fallbackAttack = CreateOrUpdateClip("Anim_Attack", 0.35f, loop: false, yOffsetPeak: -0.04f);
+            var fallbackParry = CreateOrUpdateClip("Anim_Parry", 0.4f, loop: true, yOffsetPeak: -0.03f);
+            var fallbackDodge = CreateOrUpdateClip("Anim_Dodge", 0.35f, loop: false, yOffsetPeak: -0.10f);
+            var fallbackDeath = CreateOrUpdateClip("Anim_Death", 0.6f, loop: false, yOffsetPeak: -0.65f);
+
+            // Real Haon SD Humanoid AnimationClips
+            var idleClip = LoadFbxClip($"{HaonAnimRoot}/Common/StandA.FBX", "StandA@loop") ?? fallbackIdle;
+            var runClip = LoadFbxClip($"{HaonAnimRoot}/Common/RunA_Front.FBX", "RunA_front@loop") ?? fallbackRun;
+            var parryClip = LoadFbxClip($"{HaonAnimRoot}/Common/StandB.FBX", "StandB@Loop") ?? fallbackParry;
+            var dodgeClip = LoadFbxClip($"{HaonAnimRoot}/Action Adventure(Adv)/Jump_One-cycle-Type(root).FBX", "Jump_Small root") ?? fallbackDodge;
+
+            var wtdA1 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA1 np") ?? fallbackAttack;
+            var wtdA2 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA2 np") ?? wtdA1;
+            var wtdA3 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA3 np") ?? wtdA1;
+
+            var wgsA1 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA1") ?? fallbackAttack;
+            var wgsA2 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA2") ?? wgsA1;
+            var wgsA3 = LoadFbxClip($"{HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA3") ?? wgsA1;
 
             if (File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", ControllerPath))))
             {
@@ -32,6 +48,8 @@ namespace AF.Client.Editor
             controller.AddParameter("Parry", AnimatorControllerParameterType.Bool);
             controller.AddParameter("Dodge", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("IsDead", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("WeaponKind", AnimatorControllerParameterType.Int);
+            controller.AddParameter("ComboIndex", AnimatorControllerParameterType.Int);
 
             var sm = controller.layers[0].stateMachine;
 
@@ -39,43 +57,52 @@ namespace AF.Client.Editor
             idleState.motion = idleClip;
             sm.defaultState = idleState;
 
-            var runState = sm.AddState("Run", new Vector3(520, 40, 0));
+            var runState = sm.AddState("Run", new Vector3(540, 40, 0));
             runState.motion = runClip;
 
-            var attackState = sm.AddState("Attack", new Vector3(260, 170, 0));
-            attackState.motion = attackClip;
-
-            var parryState = sm.AddState("Parry", new Vector3(520, 170, 0));
+            var parryState = sm.AddState("Parry", new Vector3(540, 150, 0));
             parryState.motion = parryClip;
 
-            var dodgeState = sm.AddState("Dodge", new Vector3(260, 270, 0));
+            var dodgeState = sm.AddState("Dodge", new Vector3(260, 260, 0));
             dodgeState.motion = dodgeClip;
 
-            var deathState = sm.AddState("Death", new Vector3(520, 270, 0));
-            deathState.motion = deathClip;
+            var deathState = sm.AddState("Death", new Vector3(540, 260, 0));
+            deathState.motion = fallbackDeath;
+
+            // Dual Dagger / Light Attacks (combo 0, 1, 2)
+            var atkLight0 = sm.AddState("AttackLight0", new Vector3(40, 360, 0));
+            atkLight0.motion = wtdA1;
+            var atkLight1 = sm.AddState("AttackLight1", new Vector3(260, 360, 0));
+            atkLight1.motion = wtdA2;
+            var atkLight2 = sm.AddState("AttackLight2", new Vector3(480, 360, 0));
+            atkLight2.motion = wtdA3;
+
+            // Greatsword Attacks (combo 0, 1, 2)
+            var atkHeavy0 = sm.AddState("AttackHeavy0", new Vector3(40, 450, 0));
+            atkHeavy0.motion = wgsA1;
+            var atkHeavy1 = sm.AddState("AttackHeavy1", new Vector3(260, 450, 0));
+            atkHeavy1.motion = wgsA2;
+            var atkHeavy2 = sm.AddState("AttackHeavy2", new Vector3(480, 450, 0));
+            atkHeavy2.motion = wgsA3;
 
             // Idle <-> Run
             var toRun = idleState.AddTransition(runState);
             toRun.hasExitTime = false;
-            toRun.duration = 0.1f;
+            toRun.duration = 0.08f;
             toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
 
             var toIdle = runState.AddTransition(idleState);
             toIdle.hasExitTime = false;
-            toIdle.duration = 0.1f;
+            toIdle.duration = 0.10f;
             toIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
 
-            // Attack
-            var anyToAttack = sm.AddAnyStateTransition(attackState);
-            anyToAttack.hasExitTime = false;
-            anyToAttack.duration = 0.05f;
-            anyToAttack.canTransitionToSelf = false;
-            anyToAttack.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
-
-            var attackToIdle = attackState.AddTransition(idleState);
-            attackToIdle.hasExitTime = true;
-            attackToIdle.exitTime = 0.85f;
-            attackToIdle.duration = 0.1f;
+            // Attack transitions (WeaponKind != 1 -> Light/Ranged, WeaponKind == 1 -> Heavy Greatsword)
+            AddAttackTransition(sm, atkLight0, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 0);
+            AddAttackTransition(sm, atkLight1, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 1);
+            AddAttackTransition(sm, atkLight2, idleState, weaponEquals: null, weaponNotEqual: 1, comboIdx: 2);
+            AddAttackTransition(sm, atkHeavy0, idleState, weaponEquals: 1, weaponNotEqual: null, comboIdx: 0);
+            AddAttackTransition(sm, atkHeavy1, idleState, weaponEquals: 1, weaponNotEqual: null, comboIdx: 1);
+            AddAttackTransition(sm, atkHeavy2, idleState, weaponEquals: 1, weaponNotEqual: null, comboIdx: 2);
 
             // Parry
             var anyToParry = sm.AddAnyStateTransition(parryState);
@@ -98,8 +125,8 @@ namespace AF.Client.Editor
 
             var dodgeToIdle = dodgeState.AddTransition(idleState);
             dodgeToIdle.hasExitTime = true;
-            dodgeToIdle.exitTime = 0.85f;
-            dodgeToIdle.duration = 0.1f;
+            dodgeToIdle.exitTime = 0.82f;
+            dodgeToIdle.duration = 0.08f;
 
             // Death
             var anyToDeath = sm.AddAnyStateTransition(deathState);
@@ -116,6 +143,55 @@ namespace AF.Client.Editor
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             return controller;
+        }
+
+        private static void AddAttackTransition(
+            AnimatorStateMachine sm,
+            AnimatorState atkState,
+            AnimatorState idleState,
+            int? weaponEquals,
+            int? weaponNotEqual,
+            int comboIdx)
+        {
+            var t = sm.AddAnyStateTransition(atkState);
+            t.hasExitTime = false;
+            t.duration = 0.04f;
+            t.canTransitionToSelf = true;
+            t.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+            if (weaponEquals.HasValue)
+            {
+                t.AddCondition(AnimatorConditionMode.Equals, weaponEquals.Value, "WeaponKind");
+            }
+            if (weaponNotEqual.HasValue)
+            {
+                t.AddCondition(AnimatorConditionMode.NotEqual, weaponNotEqual.Value, "WeaponKind");
+            }
+            t.AddCondition(AnimatorConditionMode.Equals, comboIdx, "ComboIndex");
+
+            var back = atkState.AddTransition(idleState);
+            back.hasExitTime = true;
+            back.exitTime = 0.84f;
+            back.duration = 0.08f;
+        }
+
+        private static AnimationClip LoadFbxClip(string fbxPath, string preferredName)
+        {
+            var assets = AssetDatabase.LoadAllAssetsAtPath(fbxPath);
+            if (assets == null) return null;
+
+            AnimationClip fallback = null;
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
+                {
+                    if (fallback == null) fallback = clip;
+                    if (string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        return clip;
+                    }
+                }
+            }
+            return fallback;
         }
 
         private static AnimationClip CreateOrUpdateClip(string clipName, float duration, bool loop, float yOffsetPeak)

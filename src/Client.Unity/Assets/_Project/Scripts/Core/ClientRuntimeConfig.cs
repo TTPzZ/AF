@@ -19,7 +19,10 @@ namespace AF.Client.Core
         public const string DefaultHostAddress = "127.0.0.1";
         private const string PrefBackendUrl = "af_backend_url";
         private const string PrefHostAddress = "af_host_address";
+        private const string PrefGroundIndicator = "af_show_ground_indicator";
         public const string ConfigFileName = "af-config.json";
+
+        public static event Action<bool> GroundIndicatorSettingChanged;
 
         public static string LoadBackendUrl()
         {
@@ -88,6 +91,32 @@ namespace AF.Client.Core
             string trimmed = string.IsNullOrWhiteSpace(hostIp) ? DefaultHostAddress : hostIp.Trim();
             PlayerPrefs.SetString(PrefHostAddress, trimmed);
             PlayerPrefs.Save();
+        }
+
+        public static bool LoadShowGroundIndicator()
+        {
+            try
+            {
+                return PlayerPrefs.GetInt(PrefGroundIndicator, 1) != 0;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        public static void SaveShowGroundIndicator(bool show)
+        {
+            try
+            {
+                PlayerPrefs.SetInt(PrefGroundIndicator, show ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignore if unavailable outside Unity lifecycle
+            }
+            GroundIndicatorSettingChanged?.Invoke(show);
         }
 
         public static string NormalizeUrl(string url)

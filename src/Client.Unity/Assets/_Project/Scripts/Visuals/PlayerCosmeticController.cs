@@ -105,6 +105,11 @@ namespace AF.Client.Visuals
                     _hatRenderer.sharedMaterial = GetOrCreateMaterial($"Skin_{skin.Id}_Hat", hatColor);
                 }
             }
+
+            if (TryGetComponent<HaonAvatarController>(out var haonAvatar))
+            {
+                haonAvatar.ApplySkin(skin.Id);
+            }
         }
 
         private void EnsureHatObject()

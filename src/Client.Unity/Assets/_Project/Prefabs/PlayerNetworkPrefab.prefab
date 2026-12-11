@@ -46,7 +46,9 @@ GameObject:
   - component: {fileID: 1832326894095115584}
   - component: {fileID: 3189385063979260453}
   - component: {fileID: 7132754702043913333}
+  - component: {fileID: 6294086869748297127}
   - component: {fileID: 465605577576176436}
+  - component: {fileID: 8616665554945201339}
   m_Layer: 0
   m_Name: PlayerNetworkPrefab
   m_TagString: Player
@@ -180,6 +182,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ca63dfa4a2f3d0940b3c5b340e53e9d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &6294086869748297127
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1164805331088747255}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 82b9c79034593e34da880bb3f95e4e20, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!114 &465605577576176436
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -192,6 +206,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e7b8745b70de95d438c087a2d20131df, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &8616665554945201339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1164805331088747255}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 58cc670abf8d56a47869e53d2bb6d3f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  utcDefaultPrefab: {fileID: 5131495029731022068, guid: 9d4dd85afa58a17438e34b09e8d15f77, type: 3}
+  yukoGardenPrefab: {fileID: 8062157943529065004, guid: b2dfadfada0fd634ebbfc36909e42c1c, type: 3}
+  misakiChefPrefab: {fileID: 5362025121097832189, guid: 0da59bd1f7117f84a8b59d383effdaef, type: 3}
+  utcKnightPrefab: {fileID: 3827790471458649198, guid: 3ce5f30162abffb4cb663f89f504ae9e, type: 3}
+  yukoMasterPrefab: {fileID: 2005794047703482788, guid: 2b530a6fa5657a341950a3628aadffda, type: 3}
+  greatSwordPrefab: {fileID: 4826168374097883952, guid: 3f5c2f3308223ea4cab367b9b1138998, type: 3}
+  twinDaggerRightPrefab: {fileID: 5149197688643915035, guid: 2ac73b15156e1bc4fb0bc81c81f69bd1, type: 3}
+  twinDaggerLeftPrefab: {fileID: 7451789558071136467, guid: 4630a0fc38ee5e24e95898b7c6c8aead, type: 3}
+  fishingRodPrefab: {fileID: 4291238313386746839, guid: 92b80b17269ecf74eb0a9e724eec6d36, type: 3}
+  pickaxePrefab: {fileID: 4291238313386746839, guid: ff929204a571f8e459edf0e46609fb31, type: 3}
+  axePrefab: {fileID: 4291238313386746839, guid: 21a6852fe80ab2e4e9e489c9fcd620c1, type: 3}
+  shovelPrefab: {fileID: 4291238313386746839, guid: b1816a5aa0f9c3543b7ed0b950f69934, type: 3}
+  humanoidController: {fileID: 9100000, guid: 84125f58d90d0df4ab816185bb891f60, type: 2}
+  blobShadowMaterial: {fileID: 2100000, guid: 8b935218d2742bb4a80c230a89b9b188, type: 2}
+  avatarScale: 1.32
 --- !u!1 &2385260057754263883
 GameObject:
   m_ObjectHideFlags: 0

@@ -73,39 +73,47 @@ namespace AF.Client.Editor
             EnsureUrpPipeline();
             var volumeProfile = EnsureVolumeProfile();
 
-            // 2. Generate and persist all 3D Low-Poly Stylized Meshes
+            // 2. Generate and persist all 3D Low-Poly Stylized Meshes & Hand-Painted Textures
             var meshes = EnsureLowPolyMeshes();
+            var textures = AFStylizedTextureFactory.EnsureAllStylizedTextures();
 
-            // 3. Generate Mixamo-ready Humanoid Animator Controller & Clips
+            // 3. Generate Mixamo/Haon-ready Humanoid Animator Controller & Clips
             var humanoidController = HumanoidControllerBuilder.EnsureController();
 
-            // 4. Create URP Lit materials
-            var matGroundGrass = CreateOrUpdateMaterial("Mat_GroundGrass", new Color(0.28f, 0.48f, 0.24f), 0.15f);
-            var matGroundArena = CreateOrUpdateMaterial("Mat_GroundArena", new Color(0.22f, 0.20f, 0.25f), 0.20f);
-            var matPlayer = CreateOrUpdateMaterial("Mat_Player", new Color(0.24f, 0.56f, 0.88f), 0.28f);
-            var matPlayerSkin = CreateOrUpdateMaterial("Mat_PlayerSkin", new Color(0.91f, 0.72f, 0.58f), 0.20f);
+            // 4. Create Stylized Toon & URP Lit materials
+            var matGroundGrass = CreateOrUpdateStylizedToonMaterial("Mat_GroundGrass", Color.white, textures["Tex_StylizedGrass"], new Vector2(10f, 10f), shadowColor: new Color(0.45f, 0.52f, 0.68f), rimStrength: 0.08f, gradBottom: new Color(0.92f, 0.94f, 0.96f));
+            var matGroundArena = CreateOrUpdateStylizedToonMaterial("Mat_GroundArena", Color.white, textures["Tex_StylizedArenaFloor"], Vector2.one, shadowColor: new Color(0.42f, 0.46f, 0.62f), rimStrength: 0.06f, gradBottom: new Color(0.95f, 0.95f, 0.98f));
+            var matStoneRoad = CreateOrUpdateStylizedToonMaterial("Mat_StoneRoad", Color.white, textures["Tex_StylizedStoneRoad"], new Vector2(2f, 12f), shadowColor: new Color(0.40f, 0.44f, 0.60f), rimStrength: 0.12f, gradBottom: new Color(0.92f, 0.92f, 0.95f));
+            var matGrassTuft = CreateOrUpdateStylizedToonMaterial("Mat_GrassTuft", new Color(0.24f, 0.60f, 0.28f), null, Vector2.one, shadowColor: new Color(0.26f, 0.42f, 0.44f), rimStrength: 0.35f, gradBottom: new Color(0.55f, 0.72f, 0.58f));
+            var matBlobShadow = CreateOrUpdateBlobShadowMaterial("Mat_BlobShadow", textures["Tex_SoftBlobShadow"]);
+
+            var matPlayer = CreateOrUpdateStylizedToonMaterial("Mat_Player", new Color(0.24f, 0.56f, 0.88f), null, Vector2.one, rimStrength: 0.42f);
+            var matPlayerSkin = CreateOrUpdateStylizedToonMaterial("Mat_PlayerSkin", new Color(0.94f, 0.78f, 0.66f), null, Vector2.one, rimStrength: 0.28f);
             var matPlayerMetal = CreateOrUpdateMaterial("Mat_PlayerMetal", new Color(0.75f, 0.80f, 0.86f), 0.55f, metallic: 0.65f);
-            var matWood = CreateOrUpdateMaterial("Mat_Wood", new Color(0.48f, 0.31f, 0.18f), 0.20f);
-            var matBoss = CreateOrUpdateMaterial("Mat_Boss", new Color(0.46f, 0.16f, 0.58f), 0.42f, metallic: 0.35f);
-            var matBossWeapon = CreateOrUpdateMaterial("Mat_BossWeapon", new Color(0.25f, 0.12f, 0.20f), 0.50f, metallic: 0.55f);
-            var matTelegraph = CreateOrUpdateTransparentMaterial("Mat_TelegraphRing", new Color(1.0f, 0.55f, 0.08f, 0.65f));
-            var matLootBag = CreateOrUpdateMaterial("Mat_LootBag", new Color(0.88f, 0.68f, 0.20f), 0.25f);
-            var matSoil = CreateOrUpdateMaterial("Mat_Soil", new Color(0.42f, 0.28f, 0.18f), 0.12f);
-            var matCrop = CreateOrUpdateMaterial("Mat_Crop", new Color(0.25f, 0.80f, 0.30f), 0.22f);
-            var matCooking = CreateOrUpdateMaterial("Mat_CookingStation", new Color(0.82f, 0.40f, 0.18f), 0.25f);
-            var matAlchemyCauldron = CreateOrUpdateMaterial("Mat_AlchemyCauldron", new Color(0.24f, 0.72f, 0.52f), 0.50f, metallic: 0.35f, emissionColor: new Color(0.10f, 0.32f, 0.22f));
-            var matWater = CreateOrUpdateMaterial("Mat_FishingWater", new Color(0.14f, 0.48f, 0.82f), 0.75f);
+            var matWood = CreateOrUpdateStylizedToonMaterial("Mat_Wood", new Color(0.56f, 0.36f, 0.22f), null, Vector2.one, rimStrength: 0.22f);
+            var matBoss = CreateOrUpdateStylizedToonMaterial("Mat_Boss", new Color(0.24f, 0.25f, 0.38f), null, Vector2.one, shadowColor: new Color(0.20f, 0.18f, 0.34f), rimColor: new Color(0.88f, 0.55f, 1.0f), rimStrength: 0.55f);
+            var matBossGoldTrim = CreateOrUpdateStylizedToonMaterial("Mat_BossGoldTrim", new Color(0.96f, 0.76f, 0.28f), null, Vector2.one, shadowColor: new Color(0.52f, 0.36f, 0.22f), rimStrength: 0.50f);
+            var matBossCape = CreateOrUpdateStylizedToonMaterial("Mat_BossCape", new Color(0.76f, 0.16f, 0.24f), null, Vector2.one, shadowColor: new Color(0.38f, 0.12f, 0.28f), rimStrength: 0.36f);
+            var matBossWeapon = CreateOrUpdateStylizedToonMaterial("Mat_BossWeapon", new Color(0.32f, 0.18f, 0.30f), null, Vector2.one, rimColor: new Color(1.0f, 0.52f, 0.25f), rimStrength: 0.52f, emissionColor: new Color(0.32f, 0.08f, 0.10f));
+            var matTelegraph = CreateOrUpdateTransparentMaterial("Mat_TelegraphRing", new Color(1.0f, 0.42f, 0.12f, 0.85f));
+            var matBossGlowCore = CreateOrUpdateMaterial("Mat_BossGlowCore", new Color(1.0f, 0.45f, 0.15f), 0.35f, emissionColor: new Color(2.4f, 0.72f, 0.22f));
+            var matLootBag = CreateOrUpdateStylizedToonMaterial("Mat_LootBag", new Color(0.92f, 0.72f, 0.24f), null, Vector2.one, rimStrength: 0.45f);
+            var matSoil = CreateOrUpdateStylizedToonMaterial("Mat_Soil", Color.white, textures["Tex_StylizedSoil"], Vector2.one, rimStrength: 0.10f);
+            var matCrop = CreateOrUpdateStylizedToonMaterial("Mat_Crop", new Color(0.28f, 0.84f, 0.34f), null, Vector2.one, rimStrength: 0.32f);
+            var matCooking = CreateOrUpdateStylizedToonMaterial("Mat_CookingStation", new Color(0.84f, 0.42f, 0.20f), null, Vector2.one, rimStrength: 0.28f);
+            var matAlchemyCauldron = CreateOrUpdateMaterial("Mat_AlchemyCauldron", new Color(0.24f, 0.72f, 0.52f), 0.50f, metallic: 0.35f, emissionColor: new Color(0.18f, 0.58f, 0.40f));
+            var matWater = CreateOrUpdateMaterial("Mat_FishingWater", new Color(0.16f, 0.56f, 0.90f), 0.80f);
             var matOreIron = CreateOrUpdateMaterial("Mat_OreIron", new Color(0.55f, 0.58f, 0.62f), 0.35f, metallic: 0.35f);
             var matOreCoal = CreateOrUpdateMaterial("Mat_OreCoal", new Color(0.18f, 0.18f, 0.20f), 0.20f);
             var matOreGold = CreateOrUpdateMaterial("Mat_OreGold", new Color(0.95f, 0.76f, 0.18f), 0.55f, metallic: 0.60f);
-            var matOreMythril = CreateOrUpdateMaterial("Mat_OreMythril", new Color(0.24f, 0.86f, 0.92f), 0.55f, metallic: 0.40f);
-            var matOreAncient = CreateOrUpdateMaterial("Mat_OreAncientCrystal", new Color(0.32f, 0.78f, 0.96f), 0.72f, metallic: 0.35f, emissionColor: new Color(0.14f, 0.38f, 0.56f));
-            var matOreGeode = CreateOrUpdateMaterial("Mat_OreGeode", new Color(0.54f, 0.32f, 0.78f), 0.60f, metallic: 0.25f, emissionColor: new Color(0.18f, 0.08f, 0.32f));
-            var matArenaGuard = CreateOrUpdateMaterial("Mat_ArenaGuard", new Color(0.34f, 0.20f, 0.22f), 0.45f, metallic: 0.45f);
-            var matPortal = CreateOrUpdateMaterial("Mat_Portal", new Color(0.56f, 0.24f, 0.88f), 0.45f, emissionColor: new Color(0.32f, 0.12f, 0.55f));
-            var matTerminal = CreateOrUpdateMaterial("Mat_Terminal", new Color(0.18f, 0.72f, 0.64f), 0.30f);
-            var matPineFoliage = CreateOrUpdateMaterial("Mat_PineFoliage", new Color(0.17f, 0.38f, 0.20f), 0.15f);
-            var matRock = CreateOrUpdateMaterial("Mat_Rock", new Color(0.42f, 0.44f, 0.47f), 0.15f);
+            var matOreMythril = CreateOrUpdateMaterial("Mat_OreMythril", new Color(0.24f, 0.86f, 0.92f), 0.55f, metallic: 0.40f, emissionColor: new Color(0.10f, 0.38f, 0.45f));
+            var matOreAncient = CreateOrUpdateMaterial("Mat_OreAncientCrystal", new Color(0.32f, 0.78f, 0.96f), 0.72f, metallic: 0.35f, emissionColor: new Color(0.25f, 0.68f, 0.95f));
+            var matOreGeode = CreateOrUpdateMaterial("Mat_OreGeode", new Color(0.54f, 0.32f, 0.78f), 0.60f, metallic: 0.25f, emissionColor: new Color(0.28f, 0.12f, 0.52f));
+            var matArenaGuard = CreateOrUpdateStylizedToonMaterial("Mat_ArenaGuard", new Color(0.36f, 0.22f, 0.26f), null, Vector2.one, rimStrength: 0.45f);
+            var matPortal = CreateOrUpdateMaterial("Mat_Portal", new Color(0.56f, 0.24f, 0.88f), 0.45f, emissionColor: new Color(0.55f, 0.22f, 0.95f));
+            var matTerminal = CreateOrUpdateStylizedToonMaterial("Mat_Terminal", new Color(0.18f, 0.72f, 0.64f), null, Vector2.one, rimStrength: 0.30f);
+            var matPineFoliage = CreateOrUpdateStylizedToonMaterial("Mat_PineFoliage", new Color(0.19f, 0.46f, 0.24f), null, Vector2.one, shadowColor: new Color(0.22f, 0.34f, 0.44f), rimStrength: 0.32f);
+            var matRock = CreateOrUpdateStylizedToonMaterial("Mat_Rock", new Color(0.48f, 0.48f, 0.54f), null, Vector2.one, shadowColor: new Color(0.30f, 0.32f, 0.46f), rimStrength: 0.22f);
 
             // 5. Generate InputActions
             var inputAsset = EnsureInputActionsAsset();
@@ -118,9 +126,10 @@ namespace AF.Client.Editor
                 matPlayerSkin,
                 matPlayerMetal,
                 matWood,
+                matBlobShadow,
                 inputAsset);
 
-            var bossPrefab = CreateBossPrefab(meshes, matBoss, matBossWeapon, matTelegraph);
+            var bossPrefab = CreateBossPrefab(meshes, matBoss, matBossWeapon, matBossGlowCore, matBossGoldTrim, matBossCape, matTelegraph, matBlobShadow);
             var lootBagPrefab = CreateLootBagPrefab(meshes, matLootBag);
             var networkPrefabsList = EnsureNetworkPrefabsList(playerPrefab, bossPrefab, lootBagPrefab);
 
@@ -135,6 +144,8 @@ namespace AF.Client.Editor
                 volumeProfile,
                 meshes,
                 matGroundGrass,
+                matStoneRoad,
+                matGrassTuft,
                 matWood,
                 matWater,
                 matPortal,
@@ -158,6 +169,8 @@ namespace AF.Client.Editor
                 volumeProfile,
                 meshes,
                 matGroundArena,
+                matStoneRoad,
+                matGrassTuft,
                 matOreIron,
                 matOreCoal,
                 matOreGold,
@@ -313,9 +326,9 @@ namespace AF.Client.Editor
 
             ConfigureVolumeOverride(profile, volumeProfileType, "UnityEngine.Rendering.Universal.Bloom, Unity.RenderPipelines.Universal.Runtime", comp =>
             {
-                SetVolumeParam(comp, "threshold", 0.95f);
-                SetVolumeParam(comp, "intensity", 0.35f);
-                SetVolumeParam(comp, "scatter", 0.60f);
+                SetVolumeParam(comp, "threshold", 0.78f);
+                SetVolumeParam(comp, "intensity", 0.62f);
+                SetVolumeParam(comp, "scatter", 0.68f);
             });
 
             var tonemappingModeType = Type.GetType("UnityEngine.Rendering.Universal.TonemappingMode, Unity.RenderPipelines.Universal.Runtime");
@@ -323,6 +336,13 @@ namespace AF.Client.Editor
             ConfigureVolumeOverride(profile, volumeProfileType, "UnityEngine.Rendering.Universal.Tonemapping, Unity.RenderPipelines.Universal.Runtime", comp =>
             {
                 SetVolumeParam(comp, "mode", acesMode);
+            });
+
+            ConfigureVolumeOverride(profile, volumeProfileType, "UnityEngine.Rendering.Universal.ColorAdjustments, Unity.RenderPipelines.Universal.Runtime", comp =>
+            {
+                SetVolumeParam(comp, "postExposure", 0.12f);
+                SetVolumeParam(comp, "contrast", 8f);
+                SetVolumeParam(comp, "saturation", 14f);
             });
 
             EditorUtility.SetDirty(profile);
@@ -457,6 +477,74 @@ namespace AF.Client.Editor
             return mat;
         }
 
+        private static Material CreateOrUpdateStylizedToonMaterial(
+            string matName,
+            Color color,
+            Texture2D baseMap,
+            Vector2 tileScale,
+            Color? shadowColor = null,
+            Color? rimColor = null,
+            float rimStrength = 0.35f,
+            Color? gradBottom = null,
+            Color? emissionColor = null)
+        {
+            string path = $"{MaterialsDir}/{matName}.mat";
+            Shader shader = Shader.Find("AF/StylizedToon") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader && shader != null)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", baseMap);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            mat.color = color;
+            if (mat.HasProperty("_TileScale")) mat.SetVector("_TileScale", new Vector4(tileScale.x, tileScale.y, 0f, 0f));
+            if (mat.HasProperty("_ShadowColor")) mat.SetColor("_ShadowColor", shadowColor ?? new Color(0.36f, 0.38f, 0.58f, 1f));
+            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", rimColor ?? new Color(0.95f, 0.98f, 1.0f, 1f));
+            if (mat.HasProperty("_RimPower")) mat.SetFloat("_RimPower", 3.2f);
+            if (mat.HasProperty("_RimStrength")) mat.SetFloat("_RimStrength", rimStrength);
+            if (mat.HasProperty("_GradientBottom")) mat.SetColor("_GradientBottom", gradBottom ?? new Color(0.76f, 0.74f, 0.84f, 1f));
+            if (mat.HasProperty("_GradientHeight")) mat.SetFloat("_GradientHeight", 2.0f);
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emissionColor ?? Color.black);
+
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrUpdateBlobShadowMaterial(string matName, Texture2D shadowTex)
+        {
+            string path = $"{MaterialsDir}/{matName}.mat";
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader && shader != null)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", shadowTex);
+            mat.mainTexture = shadowTex;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = 2980;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         private static InputActionAsset EnsureInputActionsAsset()
         {
             string fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", InputActionsPath));
@@ -536,6 +624,7 @@ namespace AF.Client.Editor
             Material matSkin,
             Material matMetal,
             Material matWood,
+            Material matBlobShadow,
             InputActionAsset inputAsset)
         {
             string path = PrefabsDir + "/PlayerNetworkPrefab.prefab";
@@ -552,7 +641,25 @@ namespace AF.Client.Editor
             combat.SetInputActionAsset(inputAsset);
             root.AddComponent<PlayerAnimationDriver>();
             root.AddComponent<DiegeticCombatRing>();
+            root.AddComponent<GroundSkillIndicator>();
             root.AddComponent<PlayerCosmeticController>();
+            var haonAvatar = root.AddComponent<HaonAvatarController>();
+            const string haonRoot = "Assets/Haons SD series Pack/Prefab";
+            haonAvatar.ConfigureAssets(
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume02 UTC.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume02 Yuko.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume02 Misaki.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume03 Unity-Chan.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume03 Yuko.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_GreatSword1.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_TwinDagger1.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_L_TwinDagger1.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_FishingRod0_Dummy.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_Pickax0_v1_dummy.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_Axe0_v1_dummy.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/Prop_AttachToHand/prf_Prop_R_Shovel0_v1_dummy.prefab"),
+                humanoidController,
+                matBlobShadow);
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
@@ -600,7 +707,11 @@ namespace AF.Client.Editor
             Dictionary<string, Mesh> meshes,
             Material matBoss,
             Material matBossWeapon,
-            Material matTelegraph)
+            Material matBossGlowCore,
+            Material matBossGoldTrim,
+            Material matBossCape,
+            Material matTelegraph,
+            Material matBlobShadow)
         {
             string path = PrefabsDir + "/BossNetworkPrefab.prefab";
             var root = new GameObject("BossNetworkPrefab");
@@ -619,35 +730,76 @@ namespace AF.Client.Editor
             var bossCore = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bossCore.name = "BossCore";
             bossCore.transform.SetParent(bossTorso.transform, false);
-            bossCore.transform.localPosition = new Vector3(0f, 0.12f, 0.72f);
-            bossCore.transform.localScale = new Vector3(0.42f, 0.42f, 0.28f);
-            bossCore.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            bossCore.transform.localPosition = new Vector3(0f, 0.14f, 0.72f);
+            bossCore.transform.localScale = new Vector3(0.46f, 0.46f, 0.28f);
+            bossCore.GetComponent<Renderer>().sharedMaterial = matBossGlowCore;
             UnityEngine.Object.DestroyImmediate(bossCore.GetComponent<Collider>());
 
+            // Crimson royal battle cape & armored shoulder pauldrons
+            var bossCape = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bossCape.name = "BossCape";
+            bossCape.transform.SetParent(bossTorso.transform, false);
+            bossCape.transform.localPosition = new Vector3(0f, 0.15f, -0.68f);
+            bossCape.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            bossCape.transform.localScale = new Vector3(1.25f, 1.55f, 0.12f);
+            bossCape.GetComponent<Renderer>().sharedMaterial = matBossCape;
+            UnityEngine.Object.DestroyImmediate(bossCape.GetComponent<Collider>());
+
             var bossHead = CreateMeshPart("BossHead", bossTorso.transform, meshes["Mesh_Hero_Head"], matBoss, new Vector3(0f, 1.15f, 0.10f));
-            bossHead.transform.localScale = new Vector3(1.25f, 1.25f, 1.25f);
+            bossHead.transform.localScale = new Vector3(1.28f, 1.28f, 1.28f);
+
+            // Horned gold crown crest
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var horn = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                horn.name = side < 0 ? "BossHelmCrestL" : "BossHelmCrestR";
+                horn.transform.SetParent(bossHead.transform, false);
+                horn.transform.localPosition = new Vector3(side * 0.26f, 0.28f, 0.04f);
+                horn.transform.localRotation = Quaternion.Euler(0f, 0f, side * -28f);
+                horn.transform.localScale = new Vector3(0.12f, 0.44f, 0.12f);
+                horn.GetComponent<Renderer>().sharedMaterial = matBossGoldTrim;
+                UnityEngine.Object.DestroyImmediate(horn.GetComponent<Collider>());
+            }
 
             var eyeL = GameObject.CreatePrimitive(PrimitiveType.Cube);
             eyeL.name = "BossEyeL";
             eyeL.transform.SetParent(bossHead.transform, false);
             eyeL.transform.localPosition = new Vector3(-0.16f, 0.05f, 0.24f);
-            eyeL.transform.localScale = new Vector3(0.11f, 0.06f, 0.08f);
-            eyeL.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            eyeL.transform.localScale = new Vector3(0.12f, 0.07f, 0.08f);
+            eyeL.GetComponent<Renderer>().sharedMaterial = matBossGlowCore;
             UnityEngine.Object.DestroyImmediate(eyeL.GetComponent<Collider>());
 
             var eyeR = GameObject.CreatePrimitive(PrimitiveType.Cube);
             eyeR.name = "BossEyeR";
             eyeR.transform.SetParent(bossHead.transform, false);
             eyeR.transform.localPosition = new Vector3(0.16f, 0.05f, 0.24f);
-            eyeR.transform.localScale = new Vector3(0.11f, 0.06f, 0.08f);
-            eyeR.GetComponent<Renderer>().sharedMaterial = matTelegraph;
+            eyeR.transform.localScale = new Vector3(0.12f, 0.07f, 0.08f);
+            eyeR.GetComponent<Renderer>().sharedMaterial = matBossGlowCore;
             UnityEngine.Object.DestroyImmediate(eyeR.GetComponent<Collider>());
 
-            var leftArm = CreateMeshPart("BossLeftArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(-0.88f, 0.58f, 0.05f));
+            var leftArm = CreateMeshPart("BossLeftArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(-0.90f, 0.58f, 0.05f));
             leftArm.transform.localScale = new Vector3(1.55f, 1.45f, 1.55f);
 
-            var rightArm = CreateMeshPart("BossRightArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(0.88f, 0.58f, 0.05f));
+            var pauldronL = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pauldronL.name = "BossPauldronL";
+            pauldronL.transform.SetParent(leftArm.transform, false);
+            pauldronL.transform.localPosition = new Vector3(-0.08f, 0.22f, 0f);
+            pauldronL.transform.localRotation = Quaternion.Euler(0f, 0f, 14f);
+            pauldronL.transform.localScale = new Vector3(0.48f, 0.34f, 0.48f);
+            pauldronL.GetComponent<Renderer>().sharedMaterial = matBossGoldTrim;
+            UnityEngine.Object.DestroyImmediate(pauldronL.GetComponent<Collider>());
+
+            var rightArm = CreateMeshPart("BossRightArm", bossTorso.transform, meshes["Mesh_Hero_Limb"], matBoss, new Vector3(0.90f, 0.58f, 0.05f));
             rightArm.transform.localScale = new Vector3(1.55f, 1.45f, 1.55f);
+
+            var pauldronR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pauldronR.name = "BossPauldronR";
+            pauldronR.transform.SetParent(rightArm.transform, false);
+            pauldronR.transform.localPosition = new Vector3(0.08f, 0.22f, 0f);
+            pauldronR.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+            pauldronR.transform.localScale = new Vector3(0.48f, 0.34f, 0.48f);
+            pauldronR.GetComponent<Renderer>().sharedMaterial = matBossGoldTrim;
+            UnityEngine.Object.DestroyImmediate(pauldronR.GetComponent<Collider>());
 
             var weaponPivot = new GameObject("BossWeaponPivot");
             weaponPivot.transform.SetParent(rightArm.transform, false);
@@ -655,11 +807,20 @@ namespace AF.Client.Editor
             weaponPivot.transform.localRotation = Quaternion.Euler(68f, 0f, -8f);
 
             var greatblade = CreateMeshPart("BossGreatblade", weaponPivot.transform, meshes["Mesh_Boss_SentinelWeapon"], matBossWeapon, Vector3.zero);
-            greatblade.transform.localScale = new Vector3(1.15f, 1.25f, 1.15f);
+            greatblade.transform.localScale = new Vector3(1.18f, 1.28f, 1.18f);
 
             var weaponTip = new GameObject("WeaponTip");
             weaponTip.transform.SetParent(weaponPivot.transform, false);
             weaponTip.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+
+            var bossShadow = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            bossShadow.name = "BossBlobShadow";
+            bossShadow.transform.SetParent(root.transform, false);
+            bossShadow.transform.localPosition = new Vector3(0f, -1.14f, 0f);
+            bossShadow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            bossShadow.transform.localScale = new Vector3(3.1f, 3.1f, 1f);
+            bossShadow.GetComponent<Renderer>().sharedMaterial = matBlobShadow;
+            UnityEngine.Object.DestroyImmediate(bossShadow.GetComponent<Collider>());
 
             // Inactive compatibility ring (pure-animation telegraphs disable floor circles at runtime)
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -740,38 +901,39 @@ namespace AF.Client.Editor
             Vector3 groundScale,
             out CoopSessionManager coopManager)
         {
-            // Camera
+            // Camera (narrow FOV + steep miniature diorama angle for Chibi clarity)
             var camObj = new GameObject("Main Camera");
             camObj.tag = "MainCamera";
             var cam = camObj.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.Skybox;
+            cam.fieldOfView = 36f;
             camObj.AddComponent<AudioListener>();
             var urpCam = camObj.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
             camObj.AddComponent<TopDownCameraFollow>();
-            camObj.transform.position = new Vector3(0f, 14f, -10f);
+            camObj.transform.position = new Vector3(0f, 18.5f, -13.5f);
             camObj.transform.LookAt(Vector3.zero);
 
             // Light
             var lightObj = new GameObject("Directional Light");
             var light = lightObj.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.25f;
-            light.color = new Color(1.0f, 0.96f, 0.88f);
+            light.intensity = 1.32f;
+            light.color = new Color(1.0f, 0.95f, 0.85f);
             light.shadows = LightShadows.Soft;
-            light.shadowStrength = 0.78f;
-            lightObj.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            light.shadowStrength = 0.72f;
+            lightObj.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
 
-            // Ambient & Atmospheric Fog
+            // Stylized Cool Blue-Violet Ambient Shadows & Atmospheric Fog
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.84f);
-            RenderSettings.ambientEquatorColor = new Color(0.46f, 0.50f, 0.45f);
-            RenderSettings.ambientGroundColor = new Color(0.24f, 0.22f, 0.18f);
+            RenderSettings.ambientSkyColor = new Color(0.56f, 0.64f, 0.88f);
+            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.48f, 0.62f);
+            RenderSettings.ambientGroundColor = new Color(0.26f, 0.24f, 0.36f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.70f, 0.78f, 0.86f);
-            RenderSettings.fogStartDistance = 38f;
-            RenderSettings.fogEndDistance = 105f;
+            RenderSettings.fogColor = new Color(0.68f, 0.76f, 0.88f);
+            RenderSettings.fogStartDistance = 42f;
+            RenderSettings.fogEndDistance = 115f;
 
             // Global Post-Processing Volume
             var volumeType = Type.GetType("UnityEngine.Rendering.Volume, Unity.RenderPipelines.Core.Runtime");
@@ -849,6 +1011,8 @@ namespace AF.Client.Editor
             ScriptableObject volumeProfile,
             Dictionary<string, Mesh> meshes,
             Material matGround,
+            Material matStoneRoad,
+            Material matGrassTuft,
             Material matWood,
             Material matWater,
             Material matPortal,
@@ -865,6 +1029,22 @@ namespace AF.Client.Editor
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(6f, 1f, 6f), out var coopManager);
+
+            // Stylized cobblestone path linking Spawn -> Portal (visual only, no collider)
+            var road = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            road.name = "CobblestoneRoad";
+            road.transform.position = new Vector3(0f, 0.008f, 0.5f);
+            road.transform.localScale = new Vector3(0.44f, 1f, 5.0f);
+            road.GetComponent<Renderer>().sharedMaterial = matStoneRoad;
+            UnityEngine.Object.DestroyImmediate(road.GetComponent<Collider>());
+
+            // Perimeter stylized foliage grass tufts around outer banks
+            for (int g = 0; g < 16; g++)
+            {
+                float a = (g / 16f) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * 26.5f, 0.18f, Mathf.Sin(a) * 26.5f);
+                CreateGrassTuft($"GrassTuft_{g}", pos, matGrassTuft, 0.9f + (g % 3) * 0.25f);
+            }
 
             // Homestead 20x20 Grid & Free-Build Controller (grid occupies [-20, +20] on X and Z)
             var homesteadMgrObj = new GameObject("HomesteadManager");
@@ -1064,6 +1244,8 @@ namespace AF.Client.Editor
             ScriptableObject volumeProfile,
             Dictionary<string, Mesh> meshes,
             Material matGround,
+            Material matStoneRoad,
+            Material matGrassTuft,
             Material matOreIron,
             Material matOreCoal,
             Material matOreGold,
@@ -1075,6 +1257,25 @@ namespace AF.Client.Editor
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(9f, 1f, 9f), out var coopManager);
+
+            // Stylized stone lane curbs flanking the central carved sword lane
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var curb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                curb.name = side < 0 ? "ArenaLaneCurbL" : "ArenaLaneCurbR";
+                curb.transform.position = new Vector3(side * 15.2f, 0.09f, 0f);
+                curb.transform.localScale = new Vector3(1.1f, 0.18f, 76f);
+                curb.GetComponent<Renderer>().sharedMaterial = matRock;
+                UnityEngine.Object.DestroyImmediate(curb.GetComponent<Collider>());
+            }
+
+            for (int g = 0; g < 18; g++)
+            {
+                float a = (g / 18f) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * 24f, 0.22f, Mathf.Sin(a) * 24f + 2f);
+                CreateGrassTuft($"ArenaGrassTuft_{g}", pos, matGrassTuft, 1.05f + (g % 3) * 0.22f);
+            }
+            _ = matStoneRoad;
 
             // Softcore Survival System
             var survivalObj = new GameObject("SoftcoreSurvivalSystem");
@@ -1216,6 +1417,24 @@ namespace AF.Client.Editor
 
             var ai = go.AddComponent<ArenaGuardAI>();
             ai.Configure(elite, hp);
+        }
+
+        private static void CreateGrassTuft(string tuftName, Vector3 position, Material mat, float scale)
+        {
+            var root = new GameObject(tuftName);
+            root.transform.position = position;
+            for (int b = 0; b < 3; b++)
+            {
+                var blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blade.name = $"Blade_{b}";
+                blade.transform.SetParent(root.transform, false);
+                float angle = (b - 1) * 26f;
+                blade.transform.localPosition = new Vector3((b - 1) * 0.18f * scale, 0.22f * scale, (b % 2) * 0.10f * scale);
+                blade.transform.localRotation = Quaternion.Euler(10f * (b - 1), b * 35f, angle);
+                blade.transform.localScale = new Vector3(0.26f * scale, 0.65f * scale, 0.16f * scale);
+                blade.GetComponent<Renderer>().sharedMaterial = mat;
+                UnityEngine.Object.DestroyImmediate(blade.GetComponent<Collider>());
+            }
         }
 
         private static void CreateHomesteadStation<T>(

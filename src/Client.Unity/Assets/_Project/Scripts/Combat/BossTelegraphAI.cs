@@ -52,6 +52,21 @@ namespace AF.Client.Combat
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public NetworkVariable<bool> NetworkHasInitialPose = new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public NetworkVariable<Vector3> NetworkPosition = new NetworkVariable<Vector3>(
+            Vector3.zero,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public NetworkVariable<float> NetworkYaw = new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
         public BossStateModel Model { get; private set; }
 
         private BossAnimationDriver _animDriver;
@@ -114,6 +129,10 @@ namespace AF.Client.Combat
                 ApplyCoopHpScalingIfNeeded(pushToast: false);
                 SyncNetworkVariables();
             }
+            else if (NetworkHasInitialPose.Value)
+            {
+                transform.SetPositionAndRotation(NetworkPosition.Value, Quaternion.Euler(0f, NetworkYaw.Value, 0f));
+            }
         }
 
         private static int GetCoopPlayerCount()
@@ -156,6 +175,9 @@ namespace AF.Client.Combat
             NetworkIsPhaseTwo.Value = Model.HasEnteredPhaseTwo;
             NetworkPhaseProgress.Value = Model.PhaseProgress;
             NetworkIsDelayedFinisher.Value = Model.IsCurrentStrikeDelayedFinisher;
+            NetworkPosition.Value = transform.position;
+            NetworkYaw.Value = transform.eulerAngles.y;
+            NetworkHasInitialPose.Value = true;
         }
 
         public void ResetEncounter(bool nightmareMode)
@@ -336,6 +358,22 @@ namespace AF.Client.Combat
             bool displayDelayed = (IsSpawned && !IsServer)
                 ? NetworkIsDelayedFinisher.Value
                 : Model.IsCurrentStrikeDelayedFinisher;
+
+            if (IsSpawned && !IsServer && NetworkHasInitialPose.Value)
+            {
+                Vector3 targetPos = NetworkPosition.Value;
+                Quaternion targetRot = Quaternion.Euler(0f, NetworkYaw.Value, 0f);
+                if (Vector3.SqrMagnitude(targetPos - transform.position) > 64f)
+                {
+                    transform.SetPositionAndRotation(targetPos, targetRot);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(16f * Time.deltaTime);
+                    transform.position = Vector3.Lerp(transform.position, targetPos, t);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, t);
+                }
+            }
 
             UpdateAnimationAndTelegraphCues(displayPhase, displayKind, displayProgress, displayPhaseTwo, displayDelayed);
         }

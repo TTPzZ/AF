@@ -2471,6 +2471,10 @@ namespace AF.Client.UI
         {
             EnsureNetworkRefs();
             _coop?.ShutdownCoop();
+            if (GameSessionState.Instance != null && GameSessionState.Instance.ActiveLobby != null)
+            {
+                _ = LeaveActiveLobbyAsync();
+            }
             GameSessionState.Instance.SetStatus(LocalizationManager.Get("status.NETWORK_STOPPED"));
         }
 

@@ -52,6 +52,8 @@ namespace AF.Client.Tests.EditMode
             Assert.Contains("ui.host_ip_lan_btn", viKeys);
             Assert.Contains("ui.quick_login_p1", enKeys);
             Assert.Contains("status.COOP_BOSS_SCALED", enKeys);
+            Assert.Contains("status.HOST_CLOSED_COOP", viKeys);
+            Assert.Contains("status.HOST_CLOSED_COOP", enKeys);
         }
     }
 }

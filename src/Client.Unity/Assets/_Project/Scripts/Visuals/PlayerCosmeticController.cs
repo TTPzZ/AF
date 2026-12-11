@@ -58,6 +58,10 @@ namespace AF.Client.Visuals
 
         public void ApplyCurrentSkin()
         {
+            if (TryGetComponent<AF.Client.Combat.PlayerCombatController>(out var combat) && combat.IsSpawned && !combat.IsOwner)
+            {
+                return;
+            }
             if (!_partsResolved) ResolveParts();
             string skinId = GameSessionState.Instance?.Profile?.EquippedSkinId;
             if (string.IsNullOrEmpty(skinId) || !GameCatalog.Skins.ContainsKey(skinId))

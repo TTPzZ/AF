@@ -654,6 +654,12 @@ MonoBehaviour:
     m_InternalValue: 0
   NetworkIsDelayedFinisher:
     m_InternalValue: 0
+  NetworkHasInitialPose:
+    m_InternalValue: 0
+  NetworkPosition:
+    m_InternalValue: {x: 0, y: 0, z: 0}
+  NetworkYaw:
+    m_InternalValue: 0
 --- !u!1 &8307859977279309444
 GameObject:
   m_ObjectHideFlags: 0

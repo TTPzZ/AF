@@ -142,6 +142,20 @@ MonoBehaviour:
     m_InternalValue: 0
   NetworkIsParrying:
     m_InternalValue: 0
+  NetworkHasInitialPose:
+    m_InternalValue: 0
+  NetworkPosition:
+    m_InternalValue: {x: 0, y: 0, z: 0}
+  NetworkYaw:
+    m_InternalValue: 0
+  NetworkMoveSpeed:
+    m_InternalValue: 0
+  NetworkStateFlags:
+    m_InternalValue: 0
+  NetworkWeaponArchetype:
+    m_InternalValue: 0
+  NetworkActionEvent:
+    m_InternalValue: 0
 --- !u!114 &3189385063979260453
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -961,6 +961,7 @@ namespace AF.Shared.Localization
             // Milestone 10: Multiplayer UX Statuses
             Add("status.QUICK_LOGIN_OK", "Đã vào nhanh tài khoản {0}!", "Quick-signed in as {0}!");
             Add("status.COOP_BOSS_SCALED", "Đấu trường Co-op ({0} người): Máu Boss tăng lên {1} HP!", "Co-op Arena ({0} players): Boss HP scaled to {1}!");
+            Add("status.HOST_CLOSED_COOP", "Chủ phòng đã đóng phòng Co-op — đã chuyển về chế độ Solo.", "Co-op host closed the session — returned to Solo mode.");
         }
 
         private static void RegisterErrors()

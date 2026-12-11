@@ -58,6 +58,46 @@ namespace AF.Client.Combat
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
 
+        public NetworkVariable<bool> NetworkHasInitialPose = new NetworkVariable<bool>(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<Vector3> NetworkPosition = new NetworkVariable<Vector3>(
+            Vector3.zero,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<float> NetworkYaw = new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<float> NetworkMoveSpeed = new NetworkVariable<float>(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<byte> NetworkStateFlags = new NetworkVariable<byte>(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<int> NetworkWeaponArchetype = new NetworkVariable<int>(
+            (int)WeaponArchetype.LightSword,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<CoopPlayerLabel> NetworkSkinId = new NetworkVariable<CoopPlayerLabel>(
+            default,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<int> NetworkActionEvent = new NetworkVariable<int>(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
         public CombatStateModel CombatModel { get; } = new CombatStateModel();
 
         private CharacterController _cc;
@@ -97,6 +137,13 @@ namespace AF.Client.Combat
         private Vector3 _knockbackVelocity;
         private bool _bossCollisionsIgnored;
         private readonly List<Collider> _ignoredBossColliders = new List<Collider>();
+        private AF.Client.Visuals.PlayerCosmeticController _cosmeticController;
+        private bool _remotePoseInitialized;
+        private int _actionSeq;
+        private int _lastAppliedActionEvent;
+        private Vector3 _lastSentPos;
+        private float _lastSentYaw;
+        private float _lastSyncTime = -10f;
 
         public Vector3 AimDirection => _facingDirection;
         public bool IsLocalControlActive => !IsSpawned || IsOwner;
@@ -114,9 +161,10 @@ namespace AF.Client.Combat
             {
                 gameObject.AddComponent<DiegeticCombatRing>();
             }
-            if (GetComponent<AF.Client.Visuals.PlayerCosmeticController>() == null)
+            _cosmeticController = GetComponent<AF.Client.Visuals.PlayerCosmeticController>();
+            if (_cosmeticController == null)
             {
-                gameObject.AddComponent<AF.Client.Visuals.PlayerCosmeticController>();
+                _cosmeticController = gameObject.AddComponent<AF.Client.Visuals.PlayerCosmeticController>();
             }
             if (GetComponent<PlayerOverheadNameplate>() == null)
             {
@@ -162,14 +210,57 @@ namespace AF.Client.Combat
             base.OnNetworkSpawn();
             if (IsOwner)
             {
+                _lastSentPos = transform.position;
+                _lastSentYaw = transform.eulerAngles.y;
+                _lastSyncTime = Time.unscaledTime;
+                NetworkPosition.Value = transform.position;
+                NetworkYaw.Value = transform.eulerAngles.y;
+                NetworkMoveSpeed.Value = 0f;
+                NetworkStateFlags.Value = 0;
+                NetworkHasInitialPose.Value = true;
                 NetworkHp.Value = CombatModel.CurrentHp;
                 SyncNetworkDisplayName();
+                SyncNetworkSkinAndWeapon();
                 var cam = Camera.main != null ? Camera.main.GetComponent<TopDownCameraFollow>() : null;
                 if (cam != null)
                 {
                     cam.Target = transform;
                 }
             }
+            else
+            {
+                if (_cc != null) _cc.enabled = false;
+                _remotePoseInitialized = false;
+                _lastAppliedActionEvent = NetworkActionEvent.Value;
+                if (NetworkHasInitialPose.Value)
+                {
+                    transform.SetPositionAndRotation(NetworkPosition.Value, Quaternion.Euler(0f, NetworkYaw.Value, 0f));
+                    _remotePoseInitialized = true;
+                }
+                ApplyRemoteWeapon(NetworkWeaponArchetype.Value);
+                ApplyRemoteSkin(NetworkSkinId.Value);
+
+                NetworkWeaponArchetype.OnValueChanged += OnRemoteWeaponChanged;
+                NetworkSkinId.OnValueChanged += OnRemoteSkinChanged;
+                NetworkActionEvent.OnValueChanged += OnRemoteActionEventChanged;
+            }
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            NetworkWeaponArchetype.OnValueChanged -= OnRemoteWeaponChanged;
+            NetworkSkinId.OnValueChanged -= OnRemoteSkinChanged;
+            NetworkActionEvent.OnValueChanged -= OnRemoteActionEventChanged;
+
+            if (IsOwner)
+            {
+                AF.Client.Network.CoopSessionManager.RecordLastLocalPlayerPosition(transform.position);
+            }
+            else if (_cc != null)
+            {
+                _cc.enabled = true;
+            }
+            base.OnNetworkDespawn();
         }
 
         public void SetInputActionAsset(InputActionAsset asset)
@@ -246,8 +337,10 @@ namespace AF.Client.Combat
 
         private void OnProfileUpdated()
         {
+            if (IsSpawned && !IsOwner) return;
             RefreshStatsFromSession(resetVitals: false);
             SyncNetworkDisplayName();
+            SyncNetworkSkinAndWeapon();
         }
 
         private void SyncNetworkDisplayName()
@@ -266,8 +359,92 @@ namespace AF.Client.Combat
             NetworkDisplayName.Value = new CoopPlayerLabel { Value = displayName };
         }
 
+        private void SyncNetworkSkinAndWeapon()
+        {
+            if (!IsSpawned || !IsOwner) return;
+            NetworkWeaponArchetype.Value = (int)CombatModel.ActiveArchetype;
+            string skinId = GameSessionState.Instance?.Profile?.EquippedSkinId;
+            if (string.IsNullOrWhiteSpace(skinId))
+            {
+                skinId = "skin_classic_farmer";
+            }
+            NetworkSkinId.Value = new CoopPlayerLabel { Value = skinId.Trim() };
+        }
+
+        private void PublishNetworkAction(int actionKind, int comboIndex, bool isCharged = false)
+        {
+            if (!IsSpawned || !IsOwner) return;
+            _actionSeq = (_actionSeq + 1) & 0x7FFF;
+            if (_actionSeq == 0) _actionSeq = 1;
+            NetworkStateFlags.Value = isCharged
+                ? (byte)(NetworkStateFlags.Value | 8)
+                : (byte)(NetworkStateFlags.Value & ~8);
+            NetworkActionEvent.Value = (_actionSeq << 8) | ((actionKind & 0xF) << 4) | (comboIndex & 0xF);
+        }
+
+        private void OnRemoteWeaponChanged(int prev, int next) => ApplyRemoteWeapon(next);
+
+        private void ApplyRemoteWeapon(int archetypeVal)
+        {
+            if (!IsSpawned || IsOwner) return;
+            var archetype = System.Enum.IsDefined(typeof(WeaponArchetype), archetypeVal)
+                ? (WeaponArchetype)archetypeVal
+                : WeaponArchetype.LightSword;
+            CombatModel.SetWeaponArchetype(archetype);
+            UpdateWeaponVisual(archetype);
+        }
+
+        private void OnRemoteSkinChanged(CoopPlayerLabel prev, CoopPlayerLabel next) => ApplyRemoteSkin(next);
+
+        private void ApplyRemoteSkin(CoopPlayerLabel label)
+        {
+            if (!IsSpawned || IsOwner) return;
+            string skinId = label.ToString();
+            if (string.IsNullOrWhiteSpace(skinId)) skinId = "skin_classic_farmer";
+            if (_cosmeticController == null)
+            {
+                _cosmeticController = GetComponent<AF.Client.Visuals.PlayerCosmeticController>();
+            }
+            _cosmeticController?.ApplySkinById(skinId);
+        }
+
+        private void OnRemoteActionEventChanged(int prev, int next)
+        {
+            if (!IsSpawned || IsOwner || next == 0 || next == _lastAppliedActionEvent) return;
+            _lastAppliedActionEvent = next;
+
+            int actionKind = (next >> 4) & 0xF;
+            int comboIndex = next & 0xF;
+            var archetype = System.Enum.IsDefined(typeof(WeaponArchetype), NetworkWeaponArchetype.Value)
+                ? (WeaponArchetype)NetworkWeaponArchetype.Value
+                : WeaponArchetype.LightSword;
+            bool isCharged = (NetworkStateFlags.Value & 8) != 0;
+
+            switch (actionKind)
+            {
+                case 1:
+                    _animDriver?.TriggerAttack(comboIndex, archetype, isCharged);
+                    if (archetype != WeaponArchetype.RangedBowStaff)
+                    {
+                        var profile = CombatMath.GetWeaponProfile(archetype);
+                        bool heavy = archetype == WeaponArchetype.HeavyGreatsword || isCharged;
+                        Color slashCol = heavy ? new Color(1.0f, 0.56f, 0.18f, 0.88f) : new Color(0.85f, 0.95f, 1.0f, 0.84f);
+                        CombatFeedbackManager.SpawnSlashArc(transform.position, transform.forward, profile.Range, slashCol, heavy, comboIndex == 1);
+                    }
+                    break;
+                case 2:
+                    _animDriver?.TriggerDodge();
+                    CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.35f, new Color(0.55f, 0.92f, 1.0f, 0.55f), 1.15f, 0.16f);
+                    break;
+                case 3:
+                    _animDriver?.SetParrying(true);
+                    break;
+            }
+        }
+
         private void OnActiveWeaponChanged()
         {
+            if (IsSpawned && !IsOwner) return;
             RefreshStatsFromSession(resetVitals: false);
         }
 
@@ -310,6 +487,7 @@ namespace AF.Client.Combat
             if (IsSpawned && IsOwner)
             {
                 NetworkHp.Value = CombatModel.CurrentHp;
+                SyncNetworkSkinAndWeapon();
             }
         }
 
@@ -346,7 +524,7 @@ namespace AF.Client.Combat
         {
             if (!IsLocalControlActive)
             {
-                UpdateVisualTint(NetworkIsInvulnerable.Value, NetworkIsParrying.Value, false, false);
+                ApplyRemoteTransformAndAnimation();
                 return;
             }
 
@@ -391,6 +569,31 @@ namespace AF.Client.Combat
                 NetworkHp.Value = CombatModel.CurrentHp;
                 NetworkIsInvulnerable.Value = CombatModel.IsInvulnerable;
                 NetworkIsParrying.Value = CombatModel.IsParrying;
+
+                float curYaw = transform.eulerAngles.y;
+                if (Vector3.SqrMagnitude(transform.position - _lastSentPos) > 0.0004f
+                    || Mathf.Abs(Mathf.DeltaAngle(curYaw, _lastSentYaw)) > 0.5f
+                    || Time.unscaledTime - _lastSyncTime >= 0.1f)
+                {
+                    NetworkPosition.Value = transform.position;
+                    NetworkYaw.Value = curYaw;
+                    _lastSentPos = transform.position;
+                    _lastSentYaw = curYaw;
+                    _lastSyncTime = Time.unscaledTime;
+                }
+
+                float netHorizSpeed = CombatModel.IsInvulnerable ? dashStartSpeed : _currentMoveVelocity.magnitude;
+                NetworkMoveSpeed.Value = netHorizSpeed;
+
+                byte newFlags = (byte)(
+                    (CombatModel.IsCharging ? 1 : 0)
+                    | (CombatModel.IsDrinkingFlask ? 2 : 0)
+                    | (CombatModel.IsDead ? 4 : 0)
+                    | (NetworkStateFlags.Value & 8));
+                if (NetworkStateFlags.Value != newFlags)
+                {
+                    NetworkStateFlags.Value = newFlags;
+                }
             }
 
             UpdateVisualTint(CombatModel.IsInvulnerable, CombatModel.IsParrying, CombatModel.IsDrinkingFlask, _hitFlashTimer > 0f);
@@ -789,6 +992,7 @@ namespace AF.Client.Combat
                 _dashAfterimageStage = 0;
 
                 _animDriver?.TriggerDodge();
+                PublishNetworkAction(2, 0);
                 AudioSettingsManager.PlayDodgeWhoosh();
                 CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.35f, new Color(0.55f, 0.92f, 1.0f, 0.55f), 1.15f, 0.16f);
             }
@@ -808,7 +1012,12 @@ namespace AF.Client.Combat
         private bool ExecuteParryInternal()
         {
             transform.forward = _facingDirection;
-            return CombatModel.TryStartParry();
+            bool started = CombatModel.TryStartParry();
+            if (started)
+            {
+                PublishNetworkAction(3, 0);
+            }
+            return started;
         }
 
         public bool TriggerAttack()
@@ -865,6 +1074,7 @@ namespace AF.Client.Combat
             transform.forward = _facingDirection;
             UpdateWeaponVisual(profile.Archetype);
             _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged);
+            PublishNetworkAction(1, CombatModel.LastAttackComboIndex, CombatModel.LastAttackWasCharged);
 
             if (profile.LungeSpeed > 0f)
             {
@@ -1336,9 +1546,46 @@ namespace AF.Client.Combat
             if (IsSpawned && IsOwner)
             {
                 NetworkHp.Value = CombatModel.CurrentHp;
+                SyncNetworkSkinAndWeapon();
             }
 
             return res;
+        }
+
+        private void ApplyRemoteTransformAndAnimation()
+        {
+            if (NetworkHasInitialPose.Value)
+            {
+                Vector3 targetPos = NetworkPosition.Value;
+                Quaternion targetRot = Quaternion.Euler(0f, NetworkYaw.Value, 0f);
+                if (!_remotePoseInitialized || Vector3.SqrMagnitude(targetPos - transform.position) > 36f)
+                {
+                    transform.SetPositionAndRotation(targetPos, targetRot);
+                    _remotePoseInitialized = true;
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(18f * Time.deltaTime);
+                    transform.position = Vector3.Lerp(transform.position, targetPos, t);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, t);
+                }
+            }
+
+            byte flags = NetworkStateFlags.Value;
+            bool isCharging = (flags & 1) != 0;
+            bool isDrinking = (flags & 2) != 0;
+            bool isDead = (flags & 4) != 0;
+
+            if (_animDriver != null)
+            {
+                _animDriver.SetMovementSpeed(NetworkMoveSpeed.Value);
+                _animDriver.SetParrying(NetworkIsParrying.Value);
+                _animDriver.SetCharging(isCharging);
+                _animDriver.SetDrinkingFlask(isDrinking);
+                _animDriver.SetDead(isDead);
+            }
+
+            UpdateVisualTint(NetworkIsInvulnerable.Value, NetworkIsParrying.Value, isDrinking, false);
         }
 
         private void UpdateVisualTint(bool invuln, bool parrying, bool drinking, bool hitFlashing)

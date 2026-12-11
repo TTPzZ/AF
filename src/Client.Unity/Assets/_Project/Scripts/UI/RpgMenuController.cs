@@ -106,6 +106,7 @@ namespace AF.Client.UI
         private TMP_InputField _displayNameInput;
         private TMP_InputField _playerIdCopyInput;
         private TMP_InputField _lobbyNameInput;
+        private TMP_InputField _hostIpInput;
         private TMP_InputField _visitOwnerIdInput;
         private TMP_InputField _stealQuotaInput;
         private TMP_InputField _stealCooldownInput;
@@ -121,8 +122,13 @@ namespace AF.Client.UI
         private TextMeshProUGUI _loginBtnLabel;
         private TextMeshProUGUI _refreshProfBtnLabel;
         private TextMeshProUGUI _logoutBtnLabel;
+        private TextMeshProUGUI _quickP1BtnLabel;
+        private TextMeshProUGUI _quickP2BtnLabel;
         private TextMeshProUGUI _lobbySectionTitle;
         private TextMeshProUGUI _lobbyNameLabel;
+        private TextMeshProUGUI _hostIpLabel;
+        private TextMeshProUGUI _hostIpLocalBtnLabel;
+        private TextMeshProUGUI _hostIpLanBtnLabel;
         private TextMeshProUGUI _createLobbyBtnLabel;
         private TextMeshProUGUI _listLobbiesBtnLabel;
         private TextMeshProUGUI _leaveLobbyBtnLabel;
@@ -137,6 +143,7 @@ namespace AF.Client.UI
         private TextMeshProUGUI _returnHomeBtnLabel;
         private RectTransform _lobbyDynamicContent;
         private List<LobbyDto> _lobbies = new List<LobbyDto>();
+        private List<OnlinePlayerDto> _onlinePlayers = new List<OnlinePlayerDto>();
 
         // Tab 6: Settings
         private TextMeshProUGUI _settingsLangTitle;
@@ -174,7 +181,8 @@ namespace AF.Client.UI
         private TextMeshProUGUI _devM9StarterLabel;
         private TextMeshProUGUI _devM9MaxLabel;
 
-        private string _backendUrl = "http://localhost:8080";
+        private string _backendUrl = ClientRuntimeConfig.DefaultBackendUrl;
+        private string _hostIp = ClientRuntimeConfig.DefaultHostAddress;
         private string _username = "hero1";
         private string _password = "Password123!";
         private string _displayName = "Hero One";
@@ -204,6 +212,7 @@ namespace AF.Client.UI
             {
                 _backendUrl = GameSessionState.Instance.BackendBaseUrl;
             }
+            _hostIp = ClientRuntimeConfig.LoadHostAddress();
 
             EnsureBuilt();
         }
@@ -291,6 +300,10 @@ namespace AF.Client.UI
             if (open)
             {
                 RefreshAll();
+                if (ActiveTab == RpgTab.LobbyHomestead && GameSessionState.Instance != null && GameSessionState.Instance.IsAuthenticated)
+                {
+                    _ = RefreshLobbyAndOnlinePlayersAsync();
+                }
             }
             AudioSettingsManager.PlayClick();
         }
@@ -307,6 +320,10 @@ namespace AF.Client.UI
             else
             {
                 RefreshActiveTab();
+                if (tab == RpgTab.LobbyHomestead && GameSessionState.Instance != null && GameSessionState.Instance.IsAuthenticated)
+                {
+                    _ = RefreshLobbyAndOnlinePlayersAsync();
+                }
             }
         }
 
@@ -369,7 +386,8 @@ namespace AF.Client.UI
             var existing = transform.Find("RpgMenuModal")?.gameObject;
             if (existing != null)
             {
-                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null;
+                bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null
+                                         && existing.transform.Find("Window/Body/Content_LobbyHomestead/LobbyHomesteadScroll/Viewport/Content/LobbyCard/HostIpRow") != null;
                 if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
                     return;
@@ -656,12 +674,13 @@ namespace AF.Client.UI
             var urlRow = CreateHorizontalRow(authCard, "UrlRow", 34f);
             _urlLabel = AFUiTheme.CreateText(urlRow, "UrlLbl", "URL", 13f, false, AFUiTheme.TextSecondary);
             _urlLabel.gameObject.AddComponent<LayoutElement>().minWidth = 140f;
-            _backendUrlInput = RegisterInput(AFUiTheme.CreateInputField(urlRow, "UrlInput", "http://localhost:8080", _backendUrl, height: 34f));
+            _backendUrlInput = RegisterInput(AFUiTheme.CreateInputField(urlRow, "UrlInput", "http://localhost:18080", _backendUrl, height: 34f));
             _backendUrlInput.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
             _backendUrlInput.onValueChanged.AddListener(v =>
             {
                 _backendUrl = v;
-                if (GameSessionState.Instance != null) GameSessionState.Instance.BackendBaseUrl = v;
+                ClientRuntimeConfig.SaveBackendUrl(v);
+                if (GameSessionState.Instance != null) GameSessionState.Instance.BackendBaseUrl = ClientRuntimeConfig.NormalizeUrl(v);
             });
 
             _credsLabel = AFUiTheme.CreateText(authCard, "CredsLbl", "Username / Password / Display Name", 13f, false, AFUiTheme.TextSecondary);
@@ -686,6 +705,10 @@ namespace AF.Client.UI
             (_, _refreshProfBtnLabel, _) = AFUiTheme.CreateButton(authBtnRow, "RefreshProfBtn", "Refresh", AFUiTheme.ButtonDefault, () => _ = RefreshProfileAsync(), height: 34f);
             (_, _logoutBtnLabel, _) = AFUiTheme.CreateButton(authBtnRow, "LogoutBtn", "Sign Out", AFUiTheme.ButtonDanger, OnLogoutClicked, height: 34f);
 
+            var quickLoginRow = CreateHorizontalRow(authCard, "QuickLoginRow", 32f);
+            (_, _quickP1BtnLabel, _) = AFUiTheme.CreateButton(quickLoginRow, "QuickP1Btn", "Quick P1 (hero1)", AFUiTheme.ButtonDefault, () => _ = QuickLoginAsync("hero1", "Hero 1"), height: 32f, fontSize: 13f);
+            (_, _quickP2BtnLabel, _) = AFUiTheme.CreateButton(quickLoginRow, "QuickP2Btn", "Quick P2 (hero2)", AFUiTheme.ButtonDefault, () => _ = QuickLoginAsync("hero2", "Hero 2"), height: 32f, fontSize: 13f);
+
             _playerIdCopyInput = RegisterInput(AFUiTheme.CreateInputField(authCard, "PlayerIdReadOnly", "PlayerId", string.Empty, height: 30f));
             _playerIdCopyInput.readOnly = true;
 
@@ -708,9 +731,22 @@ namespace AF.Client.UI
             _lobbyNameInput.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
             _lobbyNameInput.onValueChanged.AddListener(v => _lobbyName = v);
 
+            var hostIpRow = CreateHorizontalRow(lobbyCard, "HostIpRow", 34f);
+            _hostIpLabel = AFUiTheme.CreateText(hostIpRow, "HostIpLbl", "NGO Host IP", 13f, false, AFUiTheme.TextSecondary);
+            _hostIpLabel.gameObject.AddComponent<LayoutElement>().minWidth = 140f;
+            _hostIpInput = RegisterInput(AFUiTheme.CreateInputField(hostIpRow, "HostIpInput", "127.0.0.1 or LAN IP", _hostIp, height: 34f));
+            _hostIpInput.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            _hostIpInput.onValueChanged.AddListener(v =>
+            {
+                _hostIp = v;
+                ClientRuntimeConfig.SaveHostAddress(v);
+            });
+            (_, _hostIpLocalBtnLabel, _) = AFUiTheme.CreateButton(hostIpRow, "LocalIpBtn", "127.0.0.1", AFUiTheme.ButtonDefault, () => SetHostIpValue("127.0.0.1"), width: 145f, height: 34f, fontSize: 12.5f);
+            (_, _hostIpLanBtnLabel, _) = AFUiTheme.CreateButton(hostIpRow, "AutoLanIpBtn", "Auto LAN IP", AFUiTheme.ButtonActive, () => SetHostIpValue(ClientRuntimeConfig.DetectLocalLanIpv4()), width: 145f, height: 34f, fontSize: 12.5f);
+
             var lobbyBtnRow = CreateHorizontalRow(lobbyCard, "LobbyBtnRow", 34f);
             (_, _createLobbyBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "CreateLobbyBtn", "Create Lobby", AFUiTheme.ButtonActive, () => _ = CreateLobbyAndHostAsync(), height: 34f);
-            (_, _listLobbiesBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "ListLobbyBtn", "Refresh", AFUiTheme.ButtonDefault, () => _ = ListLobbiesAsync(), height: 34f);
+            (_, _listLobbiesBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "ListLobbyBtn", "Refresh", AFUiTheme.ButtonDefault, () => _ = RefreshLobbyAndOnlinePlayersAsync(), height: 34f);
             (_, _leaveLobbyBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "LeaveLobbyBtn", "Leave", AFUiTheme.ButtonMuted, () => _ = LeaveActiveLobbyAsync(), height: 34f);
             (_, _startHostBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "StartHostBtn", "Start NGO Host", AFUiTheme.ButtonSuccess, () => _ = StartLocalHostAsync(), height: 34f);
             (_, _shutdownNetBtnLabel, _) = AFUiTheme.CreateButton(lobbyBtnRow, "ShutdownNetBtn", "Shutdown NGO", AFUiTheme.ButtonDanger, ShutdownNgo, height: 34f);
@@ -997,8 +1033,13 @@ namespace AF.Client.UI
             if (_loginBtnLabel != null) _loginBtnLabel.text = LocalizationManager.Get("ui.login");
             if (_refreshProfBtnLabel != null) _refreshProfBtnLabel.text = LocalizationManager.Get("ui.refresh");
             if (_logoutBtnLabel != null) _logoutBtnLabel.text = LocalizationManager.Get("ui.logout");
+            if (_quickP1BtnLabel != null) _quickP1BtnLabel.text = LocalizationManager.Get("ui.quick_login_p1");
+            if (_quickP2BtnLabel != null) _quickP2BtnLabel.text = LocalizationManager.Get("ui.quick_login_p2");
             if (_lobbySectionTitle != null) _lobbySectionTitle.text = LocalizationManager.Get("ui.tab_lobby");
             if (_lobbyNameLabel != null) _lobbyNameLabel.text = LocalizationManager.Get("ui.lobby_name");
+            if (_hostIpLabel != null) _hostIpLabel.text = LocalizationManager.Get("ui.host_ip_label");
+            if (_hostIpLocalBtnLabel != null) _hostIpLocalBtnLabel.text = LocalizationManager.Get("ui.host_ip_local_btn");
+            if (_hostIpLanBtnLabel != null) _hostIpLanBtnLabel.text = LocalizationManager.Get("ui.host_ip_lan_btn");
             if (_createLobbyBtnLabel != null) _createLobbyBtnLabel.text = LocalizationManager.Get("ui.create_lobby");
             if (_listLobbiesBtnLabel != null) _listLobbiesBtnLabel.text = LocalizationManager.Get("ui.refresh");
             if (_leaveLobbyBtnLabel != null) _leaveLobbyBtnLabel.text = LocalizationManager.Get("ui.leave_lobby");
@@ -1604,6 +1645,47 @@ namespace AF.Client.UI
                     AFUiTheme.CreateButton(row, "JoinBtn", LocalizationManager.Get("ui.join_lobby"), AFUiTheme.ButtonSuccess, () => _ = JoinLobbyAndClientAsync(captured), width: 120f, height: 32f);
                 }
             }
+
+            // Online & Recent Players section (1-click Trade & Visit Homestead)
+            var onlineHdr = AFUiTheme.CreateText(_lobbyDynamicContent, "OnlineHeader", LocalizationManager.Get("ui.online_players_title"), 15f, true, AFUiTheme.TextGold);
+            onlineHdr.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+
+            Guid myId = session?.Profile != null ? session.Profile.Id : Guid.Empty;
+            if (_onlinePlayers == null || _onlinePlayers.Count == 0)
+            {
+                var emptyPl = AFUiTheme.CreateText(_lobbyDynamicContent, "NoOnline", LocalizationManager.Get("ui.online_players_empty"), 13.5f, false, AFUiTheme.TextSecondary);
+                emptyPl.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            }
+            else
+            {
+                for (int i = 0; i < _onlinePlayers.Count; i++)
+                {
+                    var p = _onlinePlayers[i];
+                    if (p == null) continue;
+                    bool isMe = p.PlayerId == myId;
+                    var pRow = AFUiTheme.CreatePanel(_lobbyDynamicContent, $"OnlinePlayer_{i}", AFUiTheme.SubCardBackground, true, isMe ? AFUiTheme.BorderGold : AFUiTheme.BorderSubtle);
+                    pRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
+                    var pHlg = pRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+                    pHlg.padding = new RectOffset(10, 10, 4, 4);
+                    pHlg.spacing = 8f;
+                    pHlg.childControlWidth = true;
+                    pHlg.childControlHeight = true;
+                    pHlg.childForceExpandWidth = false;
+
+                    string statusTag = LocalizationManager.Get(p.IsOnline ? "ui.online_badge" : "ui.recent_badge");
+                    string youTag = isMe ? (" " + LocalizationManager.Get("ui.you_tag")) : string.Empty;
+                    string lobbyTag = !string.IsNullOrWhiteSpace(p.ActiveLobbyName) ? $"  •  [{p.ActiveLobbyName}]" : string.Empty;
+                    var pInfo = AFUiTheme.CreateText(pRow, "PlayerInfo", $"{p.DisplayName}{youTag} (@{p.Username})  •  {statusTag}{lobbyTag}", 13.5f, isMe, p.IsOnline ? AFUiTheme.TextSuccess : AFUiTheme.TextSecondary);
+                    pInfo.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                    if (!isMe)
+                    {
+                        var capturedId = p.PlayerId;
+                        AFUiTheme.CreateButton(pRow, "QuickTradeBtn", LocalizationManager.Get("ui.quick_trade_btn"), AFUiTheme.ButtonActive, () => _ = QuickStartTradeWithPlayerAsync(capturedId), width: 105f, height: 30f, fontSize: 12.5f);
+                        AFUiTheme.CreateButton(pRow, "QuickVisitBtn", LocalizationManager.Get("ui.quick_visit_btn"), AFUiTheme.ButtonSuccess, () => _ = VisitHomesteadByIdAsync(capturedId), width: 105f, height: 30f, fontSize: 12.5f);
+                    }
+                }
+            }
         }
 
         private void RefreshTabSettings()
@@ -1761,6 +1843,7 @@ namespace AF.Client.UI
                 GameSessionState.Instance.SetAuth(res.Data);
                 if (_signalR != null) await _signalR.ConnectAsync(GameSessionState.Instance.BackendBaseUrl, res.Data.Token);
                 await LoadMyHomesteadAsync();
+                await RefreshLobbyAndOnlinePlayersAsync();
                 GameSessionState.Instance.SetStatus(LocalizationManager.Format("status.REGISTERED", res.Data.Player.DisplayName));
             }
             else
@@ -1778,12 +1861,56 @@ namespace AF.Client.UI
                 GameSessionState.Instance.SetAuth(res.Data);
                 if (_signalR != null) await _signalR.ConnectAsync(GameSessionState.Instance.BackendBaseUrl, res.Data.Token);
                 await LoadMyHomesteadAsync();
+                await RefreshLobbyAndOnlinePlayersAsync();
                 GameSessionState.Instance.SetStatus(LocalizationManager.Format("status.LOGGED_IN", res.Data.Player.DisplayName));
             }
             else
             {
                 GameSessionState.Instance.SetStatus(res.Error?.Message ?? "Login failed");
             }
+        }
+
+        public async Task QuickLoginAsync(string username, string displayName)
+        {
+            _username = username;
+            _password = "Password123!";
+            _displayName = displayName;
+            if (_usernameInput != null) _usernameInput.SetTextWithoutNotify(_username);
+            if (_passwordInput != null) _passwordInput.SetTextWithoutNotify(_password);
+            if (_displayNameInput != null) _displayNameInput.SetTextWithoutNotify(_displayName);
+
+            EnsureNetworkRefs();
+            var client = CreateClient();
+            var res = await client.LoginAsync(_username, _password);
+            if (!res.Success)
+            {
+                res = await client.RegisterAsync(_username, _password, _displayName);
+            }
+
+            if (res.Success && res.Data != null)
+            {
+                GameSessionState.Instance.SetAuth(res.Data);
+                if (_signalR != null) await _signalR.ConnectAsync(GameSessionState.Instance.BackendBaseUrl, res.Data.Token);
+                await LoadMyHomesteadAsync();
+                await RefreshLobbyAndOnlinePlayersAsync();
+                string msg = LocalizationManager.Format("status.QUICK_LOGIN_OK", res.Data.Player.DisplayName);
+                GameSessionState.Instance.SetStatus(msg);
+                GameSessionState.Instance.PushToast(msg);
+                AudioSettingsManager.PlayClick();
+                if (IsOpen) RefreshActiveTab();
+            }
+            else
+            {
+                GameSessionState.Instance.SetStatus(res.Error?.Message ?? "Quick login failed");
+            }
+        }
+
+        private void SetHostIpValue(string ip)
+        {
+            _hostIp = string.IsNullOrWhiteSpace(ip) ? ClientRuntimeConfig.DefaultHostAddress : ip.Trim();
+            ClientRuntimeConfig.SaveHostAddress(_hostIp);
+            if (_hostIpInput != null) _hostIpInput.SetTextWithoutNotify(_hostIp);
+            AudioSettingsManager.PlayClick();
         }
 
         private void OnLogoutClicked()
@@ -2228,7 +2355,8 @@ namespace AF.Client.UI
         {
             EnsureNetworkRefs();
             if (_coop == null) return;
-            bool ok = await _coop.StartHostCoopAsync();
+            string effectiveIp = string.IsNullOrWhiteSpace(_hostIp) ? ClientRuntimeConfig.DefaultHostAddress : _hostIp.Trim();
+            bool ok = await _coop.StartHostCoopAsync(hostAddressOverride: effectiveIp, portOverride: 7777);
             GameSessionState.Instance.SetStatus(ok
                 ? LocalizationManager.Format("status.NETWORK_HOSTING", 7777)
                 : "NGO Host failed");
@@ -2237,10 +2365,13 @@ namespace AF.Client.UI
         private async Task CreateLobbyAndHostAsync()
         {
             EnsureNetworkRefs();
+            string effectiveIp = string.IsNullOrWhiteSpace(_hostIp) ? ClientRuntimeConfig.DefaultHostAddress : _hostIp.Trim();
+            ClientRuntimeConfig.SaveHostAddress(effectiveIp);
+
             string joinCode = string.Empty;
             if (_coop != null)
             {
-                await _coop.StartHostCoopAsync();
+                await _coop.StartHostCoopAsync(hostAddressOverride: effectiveIp, portOverride: 7777);
                 joinCode = _coop.ActiveJoinCode;
             }
 
@@ -2248,7 +2379,7 @@ namespace AF.Client.UI
             {
                 Name = _lobbyName,
                 RelayJoinCode = joinCode,
-                HostAddress = "127.0.0.1",
+                HostAddress = effectiveIp,
                 Port = 7777,
                 MaxPlayers = 4
             });
@@ -2256,12 +2387,44 @@ namespace AF.Client.UI
             {
                 GameSessionState.Instance.ActiveLobby = res.Data;
                 if (_signalR != null && _signalR.IsConnected) await _signalR.JoinLobbyGroupAsync(res.Data.Id.ToString());
-                await ListLobbiesAsync();
+                await RefreshLobbyAndOnlinePlayersAsync();
             }
             else
             {
                 GameSessionState.Instance.SetStatus(res.Error?.Message ?? "Create lobby failed");
             }
+        }
+
+        private async Task RefreshLobbyAndOnlinePlayersAsync()
+        {
+            await ListLobbiesAsync();
+            await ListOnlinePlayersAsync();
+        }
+
+        private async Task ListOnlinePlayersAsync()
+        {
+            if (!GameSessionState.Instance.IsAuthenticated) return;
+            var res = await CreateClient().GetOnlinePlayersAsync();
+            if (res.Success && res.Data != null)
+            {
+                _onlinePlayers = res.Data;
+                if (IsOpen && ActiveTab == RpgTab.LobbyHomestead) RefreshTabLobbyHomestead();
+            }
+        }
+
+        private async Task QuickStartTradeWithPlayerAsync(Guid targetPlayerId)
+        {
+            _tradeTargetId = targetPlayerId.ToString();
+            if (_tradeTargetInput != null) _tradeTargetInput.SetTextWithoutNotify(_tradeTargetId);
+            await CreateTradeAsync();
+            OpenTab(RpgTab.Trade);
+        }
+
+        private async Task VisitHomesteadByIdAsync(Guid ownerId)
+        {
+            _visitOwnerId = ownerId.ToString();
+            if (_visitOwnerIdInput != null) _visitOwnerIdInput.SetTextWithoutNotify(_visitOwnerId);
+            await VisitHomesteadAsync();
         }
 
         private async Task ListLobbiesAsync()

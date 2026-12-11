@@ -12,6 +12,20 @@ using UnityEngine.SceneManagement;
 
 namespace AF.Client.Combat
 {
+    public struct CoopPlayerLabel : INetworkSerializable, System.IEquatable<CoopPlayerLabel>
+    {
+        public string Value;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            Value ??= string.Empty;
+            serializer.SerializeValue(ref Value);
+        }
+
+        public bool Equals(CoopPlayerLabel other) => string.Equals(Value, other.Value, System.StringComparison.Ordinal);
+        public override string ToString() => Value ?? string.Empty;
+    }
+
     [RequireComponent(typeof(CharacterController))]
     public class PlayerCombatController : NetworkBehaviour
     {
@@ -36,6 +50,11 @@ namespace AF.Client.Combat
 
         public NetworkVariable<bool> NetworkIsParrying = new NetworkVariable<bool>(
             false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+
+        public NetworkVariable<CoopPlayerLabel> NetworkDisplayName = new NetworkVariable<CoopPlayerLabel>(
+            default,
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
 
@@ -99,6 +118,10 @@ namespace AF.Client.Combat
             {
                 gameObject.AddComponent<AF.Client.Visuals.PlayerCosmeticController>();
             }
+            if (GetComponent<PlayerOverheadNameplate>() == null)
+            {
+                gameObject.AddComponent<PlayerOverheadNameplate>();
+            }
             CacheBodyRenderers();
             RefreshStatsFromSession(resetVitals: true);
             BindInputActions();
@@ -140,6 +163,7 @@ namespace AF.Client.Combat
             if (IsOwner)
             {
                 NetworkHp.Value = CombatModel.CurrentHp;
+                SyncNetworkDisplayName();
                 var cam = Camera.main != null ? Camera.main.GetComponent<TopDownCameraFollow>() : null;
                 if (cam != null)
                 {
@@ -223,6 +247,23 @@ namespace AF.Client.Combat
         private void OnProfileUpdated()
         {
             RefreshStatsFromSession(resetVitals: false);
+            SyncNetworkDisplayName();
+        }
+
+        private void SyncNetworkDisplayName()
+        {
+            if (!IsSpawned || !IsOwner) return;
+            string displayName = GameSessionState.Instance?.Profile?.DisplayName;
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                displayName = "Hero";
+            }
+            displayName = displayName.Trim();
+            while (System.Text.Encoding.UTF8.GetByteCount(displayName) > 60 && displayName.Length > 1)
+            {
+                displayName = displayName.Substring(0, displayName.Length - 1);
+            }
+            NetworkDisplayName.Value = new CoopPlayerLabel { Value = displayName };
         }
 
         private void OnActiveWeaponChanged()

@@ -121,6 +121,9 @@ namespace AF.Client.Network
                 includeAuth: true,
                 ct);
 
+        public Task<BackendApiResult<List<OnlinePlayerDto>>> GetOnlinePlayersAsync(CancellationToken ct = default) =>
+            SendAsync<object, List<OnlinePlayerDto>>("GET", "/api/players/online", null, includeAuth: true, ct);
+
         // Lobby
         public Task<BackendApiResult<LobbyDto>> CreateLobbyAsync(CreateLobbyRequest request, CancellationToken ct = default) =>
             SendAsync<CreateLobbyRequest, LobbyDto>("POST", "/api/lobbies", request, includeAuth: true, ct);

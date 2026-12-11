@@ -27,7 +27,7 @@ namespace AF.Client.Core
             }
         }
 
-        public string BackendBaseUrl { get; set; } = ResolveDefaultBackendUrl();
+        public string BackendBaseUrl { get; set; } = ClientRuntimeConfig.DefaultBackendUrl;
         public string JwtToken { get; private set; } = string.Empty;
         public DateTime TokenExpiresAtUtc { get; private set; }
         public PlayerProfileDto Profile { get; private set; } = new PlayerProfileDto();
@@ -70,13 +70,7 @@ namespace AF.Client.Core
 
         public static string ResolveDefaultBackendUrl()
         {
-            var env = Environment.GetEnvironmentVariable("AF_LIVE_BACKEND_URL");
-            if (!string.IsNullOrWhiteSpace(env))
-            {
-                return env.TrimEnd('/');
-            }
-
-            return "http://localhost:8080";
+            return ClientRuntimeConfig.LoadBackendUrl();
         }
 
         public void SetAuth(AuthResponseDto auth)

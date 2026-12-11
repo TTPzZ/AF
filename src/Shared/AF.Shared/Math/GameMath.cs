@@ -158,6 +158,13 @@ namespace AF.Shared.Math
         public const float GreatswordChargeStaminaCost = 32f;
         public const float ArmorMitigationFactor = 0.65f;
         public const int SoftcoreDurabilityLoss = 10;
+        public const float CoopBossHpScalePerExtraPlayer = 0.55f;
+
+        public static float ComputeCoopBossMaxHp(float baseMaxHp, int playerCount)
+        {
+            int clamped = System.Math.Max(1, System.Math.Min(4, playerCount));
+            return baseMaxHp * (1.0f + (clamped - 1) * CoopBossHpScalePerExtraPlayer);
+        }
 
         public static WeaponProfile GetWeaponProfile(WeaponArchetype archetype)
         {

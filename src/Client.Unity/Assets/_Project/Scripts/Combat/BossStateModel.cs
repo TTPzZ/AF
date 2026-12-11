@@ -126,6 +126,14 @@ namespace AF.Client.Combat
             ResetBoss();
         }
 
+        public void ScaleMaxHpKeepingRatio(float newMaxHp)
+        {
+            float targetMax = Math.Max(1f, newMaxHp);
+            float ratio = MaxHp > 0f ? Math.Clamp(CurrentHp / MaxHp, 0f, 1f) : 1f;
+            MaxHp = targetMax;
+            CurrentHp = Math.Max(1f, targetMax * ratio);
+        }
+
         public void ResetBoss()
         {
             CurrentHp = MaxHp;

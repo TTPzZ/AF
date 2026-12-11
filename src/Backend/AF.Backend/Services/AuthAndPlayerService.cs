@@ -23,19 +23,22 @@ namespace AF.Backend.Services
         private readonly JwtTokenService _jwt;
         private readonly TimeProvider _timeProvider;
         private readonly IConnectionMultiplexer _redis;
+        private readonly OnlinePlayerTracker _onlineTracker;
 
         public AuthAndPlayerService(
             AFDbContext db,
             IPasswordHasher<PlayerEntity> passwordHasher,
             JwtTokenService jwt,
             TimeProvider timeProvider,
-            IConnectionMultiplexer redis = null)
+            IConnectionMultiplexer redis = null,
+            OnlinePlayerTracker onlineTracker = null)
         {
             _db = db;
             _passwordHasher = passwordHasher;
             _jwt = jwt;
             _timeProvider = timeProvider;
             _redis = redis;
+            _onlineTracker = onlineTracker;
         }
 
         public async Task<ServiceResult<AuthResponseDto>> RegisterAsync(AuthRegisterRequest req, CancellationToken ct)
@@ -130,6 +133,7 @@ namespace AF.Backend.Services
                 return ServiceResult<AuthResponseDto>.Fail(StatusCodes.Status409Conflict, "USERNAME_TAKEN", "Username already exists.");
             }
 
+            _onlineTracker?.TouchPlayer(player.Id, player.Username, player.DisplayName, now);
             var (token, expiresAtUtc) = _jwt.GenerateToken(player);
             return ServiceResult<AuthResponseDto>.Created(new AuthResponseDto
             {
@@ -160,6 +164,7 @@ namespace AF.Backend.Services
             }
 
             var now = _timeProvider.GetUtcNow().UtcDateTime;
+            _onlineTracker?.TouchPlayer(player.Id, player.Username, player.DisplayName, DateTimeUtcHelper.EnsureUtc(now));
             var (token, expiresAtUtc) = _jwt.GenerateToken(player);
             return ServiceResult<AuthResponseDto>.Ok(new AuthResponseDto
             {
@@ -177,7 +182,9 @@ namespace AF.Backend.Services
                 return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status404NotFound, "PLAYER_NOT_FOUND", "Player not found.");
             }
 
-            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            _onlineTracker?.TouchPlayer(player.Id, player.Username, player.DisplayName, now);
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, now));
         }
 
         public async Task<ServiceResult<PlayerProfileDto>> GatherAsync(Guid playerId, GatherRequest req, CancellationToken ct)
@@ -229,7 +236,9 @@ namespace AF.Backend.Services
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
-            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            _onlineTracker?.TouchPlayer(player.Id, player.Username, player.DisplayName, now);
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, now));
         }
 
         public async Task<ServiceResult<CookResponseDto>> CookAsync(Guid playerId, CookRequest req, CancellationToken ct)
@@ -562,7 +571,9 @@ namespace AF.Backend.Services
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
-            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, _timeProvider.GetUtcNow().UtcDateTime));
+            var now = DateTimeUtcHelper.EnsureUtc(_timeProvider.GetUtcNow().UtcDateTime);
+            _onlineTracker?.TouchPlayer(player.Id, player.Username, player.DisplayName, now);
+            return ServiceResult<PlayerProfileDto>.Ok(MapProfile(player, now));
         }
 
         private static EquippedSlotKind ResolveEffectiveSlot(EquipmentInstanceEntity eq)

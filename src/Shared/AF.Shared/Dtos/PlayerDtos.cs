@@ -164,4 +164,15 @@ namespace AF.Shared.Dtos
         public bool IsRareCatch { get; set; }
         public PlayerProfileDto Profile { get; set; } = new PlayerProfileDto();
     }
+
+    public class OnlinePlayerDto
+    {
+        public Guid PlayerId { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public bool IsOnline { get; set; }
+        public Guid? ActiveLobbyId { get; set; }
+        public string ActiveLobbyName { get; set; } = string.Empty;
+        public DateTime LastSeenUtc { get; set; }
+    }
 }

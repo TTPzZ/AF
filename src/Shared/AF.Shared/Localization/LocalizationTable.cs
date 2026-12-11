@@ -572,6 +572,20 @@ namespace AF.Shared.Localization
             Add("cookrank.5", "Hạng 5 • Thần Trù & Luyện Đan Tối Thượng", "Rank 5 • Grand Sovereign Alchechef");
             Add("ui.dev_m9_starter", "Bếp & Giả Kim 2.0: +Nguyên Liệu & Cấp 3", "Cook & Alch 2.0: +Ingredients & Lv.3");
             Add("ui.dev_m9_max", "Bếp & Giả Kim 2.0: Hạng 5 + Bình 5 + Thuốc Full", "Cook & Alch 2.0: Rank 5 + Flask 5 + Full Elixirs");
+
+            // Milestone 10: Local 2-Window & LAN Multiplayer UX
+            Add("ui.online_players_title", "Người chơi đang Online / Gần đây", "Online & Recent Players");
+            Add("ui.online_players_empty", "Chưa có người chơi khác đang trực tuyến.", "No other players online right now.");
+            Add("ui.quick_trade_btn", "Giao dịch", "Trade");
+            Add("ui.quick_visit_btn", "Ghé vườn", "Visit Home");
+            Add("ui.host_ip_label", "IP Máy Chủ NGO", "NGO Host IP");
+            Add("ui.host_ip_local_btn", "127.0.0.1 (1 máy)", "127.0.0.1 (Same PC)");
+            Add("ui.host_ip_lan_btn", "Tự lấy IP LAN", "Auto LAN IP");
+            Add("ui.quick_login_p1", "Vào nhanh P1 (hero1)", "Quick Login P1 (hero1)");
+            Add("ui.quick_login_p2", "Vào nhanh P2 (hero2)", "Quick Login P2 (hero2)");
+            Add("ui.you_tag", "(Bạn)", "(You)");
+            Add("ui.online_badge", "Online", "Online");
+            Add("ui.recent_badge", "Vừa hoạt động", "Recent");
         }
 
         private static void RegisterItems()
@@ -943,6 +957,10 @@ namespace AF.Shared.Localization
             Add("status.CULINARY_ALMANAC_CLAIMED", "Đã nhận Mốc Sổ Tay Ẩm Thực & Dược #{0} (+{1}g)!", "Claimed Culinary Almanac Milestone #{0} (+{1}g)!");
             Add("status.DEV_KIT_M9_STARTER", "[Admin] Đã cấp nguyên liệu nấu ăn, thảo mộc, đá quý & Cấp 3 Bếp/Giả Kim!", "[Admin] Granted culinary/alchemy mats, gems & Cooking/Alchemy Lv.3!");
             Add("status.DEV_KIT_M9_MAX", "[Admin] Đã mở Hạng 5 Bếp & Giả Kim, Bình Máu Bậc 5/5, Sổ Tay & Thuốc Cao Cấp!", "[Admin] Unlocked Cook/Alchemy Rank 5, Flask Tier 5/5, Almanac & Elixirs!");
+
+            // Milestone 10: Multiplayer UX Statuses
+            Add("status.QUICK_LOGIN_OK", "Đã vào nhanh tài khoản {0}!", "Quick-signed in as {0}!");
+            Add("status.COOP_BOSS_SCALED", "Đấu trường Co-op ({0} người): Máu Boss tăng lên {1} HP!", "Co-op Arena ({0} players): Boss HP scaled to {1}!");
         }
 
         private static void RegisterErrors()

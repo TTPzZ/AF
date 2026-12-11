@@ -35,6 +35,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     return ConnectionMultiplexer.Connect(config);
 });
 
+builder.Services.AddSingleton<OnlinePlayerTracker>();
 builder.Services.AddScoped<IPasswordHasher<PlayerEntity>, PasswordHasher<PlayerEntity>>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<AuthAndPlayerService>();

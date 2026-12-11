@@ -212,7 +212,11 @@ namespace AF.Client.Network
             };
         }
 
-        public async Task<bool> StartHostCoopAsync(int maxPlayers = MaxCoopPlayers, INetworkTransportAdapter adapter = null)
+        public async Task<bool> StartHostCoopAsync(
+            int maxPlayers = MaxCoopPlayers,
+            INetworkTransportAdapter adapter = null,
+            string hostAddressOverride = null,
+            ushort portOverride = 0)
         {
             EnsureReferences();
             if (networkManager == null || unityTransport == null)
@@ -224,6 +228,9 @@ namespace AF.Client.Network
             adapter ??= CreateDefaultTransportAdapter();
             ActiveTransportMode = adapter.ModeName;
 
+            string effectiveHost = string.IsNullOrWhiteSpace(hostAddressOverride) ? defaultHostAddress : hostAddressOverride.Trim();
+            ushort effectivePort = portOverride > 0 ? portOverride : defaultPort;
+
             networkManager.NetworkConfig.ConnectionApproval = true;
             networkManager.ConnectionApprovalCallback = (req, res) =>
             {
@@ -232,20 +239,23 @@ namespace AF.Client.Network
                 res.Approved = decision.Approved;
                 res.CreatePlayerObject = decision.CreatePlayerObject;
                 res.Reason = decision.Reason;
-                res.Position = new Vector3(currentCount * 2f, 1f, -3f);
+                float offsetX = currentCount == 0
+                    ? 0f
+                    : (currentCount % 2 == 1 ? -1f : 1f) * ((currentCount + 1) / 2) * 1.8f;
+                res.Position = soloSpawnPosition + new Vector3(offsetX, 0f, 0f);
                 res.Rotation = Quaternion.identity;
             };
 
             try
             {
-                ActiveJoinCode = await adapter.ConfigureHostAsync(unityTransport, defaultHostAddress, defaultPort, maxPlayers);
+                ActiveJoinCode = await adapter.ConfigureHostAsync(unityTransport, effectiveHost, effectivePort, maxPlayers);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"Transport adapter '{adapter.ModeName}' failed ({ex.Message}); falling back to DirectIp.");
                 var fallback = new DirectIpTransportAdapter();
                 ActiveTransportMode = fallback.ModeName;
-                ActiveJoinCode = await fallback.ConfigureHostAsync(unityTransport, defaultHostAddress, defaultPort, maxPlayers);
+                ActiveJoinCode = await fallback.ConfigureHostAsync(unityTransport, effectiveHost, effectivePort, maxPlayers);
             }
 
             DestroySoloAvatar();

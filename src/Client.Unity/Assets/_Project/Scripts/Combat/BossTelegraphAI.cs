@@ -1,5 +1,6 @@
 using System.Collections;
 using AF.Client.Core;
+using AF.Shared.Math;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -70,6 +71,8 @@ namespace AF.Client.Combat
         private Vector3 _spawnPosition;
         private bool _spawnRecorded;
         private Coroutine _barrageCoroutine;
+        private float _baseEncounterMaxHp;
+        private int _scaledPlayerCount = 1;
 
         private void Awake()
         {
@@ -79,6 +82,7 @@ namespace AF.Client.Combat
                 _spawnRecorded = true;
             }
 
+            _baseEncounterMaxHp = bossMaxHp;
             Model = new BossStateModel(bossMaxHp)
             {
                 EnableAdvancedMoveset = true
@@ -107,7 +111,38 @@ namespace AF.Client.Combat
             base.OnNetworkSpawn();
             if (IsServer)
             {
+                ApplyCoopHpScalingIfNeeded(pushToast: false);
                 SyncNetworkVariables();
+            }
+        }
+
+        private static int GetCoopPlayerCount()
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm != null && nm.IsListening && nm.ConnectedClientsIds != null)
+            {
+                return Mathf.Clamp(nm.ConnectedClientsIds.Count, 1, 4);
+            }
+            return 1;
+        }
+
+        private void ApplyCoopHpScalingIfNeeded(bool pushToast)
+        {
+            if (_baseEncounterMaxHp <= 0f) _baseEncounterMaxHp = Model != null ? Model.MaxHp : bossMaxHp;
+            int count = GetCoopPlayerCount();
+            if (count <= _scaledPlayerCount) return;
+
+            _scaledPlayerCount = count;
+            float scaledHp = CombatMath.ComputeCoopBossMaxHp(_baseEncounterMaxHp, count);
+            Model.ScaleMaxHpKeepingRatio(scaledHp);
+            bossMaxHp = scaledHp;
+            SyncNetworkVariables();
+
+            if (pushToast)
+            {
+                string msg = LocalizationManager.Format("status.COOP_BOSS_SCALED", count, $"{scaledHp:0}");
+                GameSessionState.Instance.SetStatus(msg);
+                GameSessionState.Instance.PushToast(msg);
             }
         }
 
@@ -131,7 +166,9 @@ namespace AF.Client.Combat
                 _barrageCoroutine = null;
             }
 
-            float targetHp = nightmareMode ? 1350f : 950f;
+            _baseEncounterMaxHp = nightmareMode ? 1350f : 950f;
+            _scaledPlayerCount = GetCoopPlayerCount();
+            float targetHp = CombatMath.ComputeCoopBossMaxHp(_baseEncounterMaxHp, _scaledPlayerCount);
             bossMaxHp = targetHp;
             Model.ConfigureEncounter(targetHp, nightmareMode);
             _lootGranted = false;
@@ -169,6 +206,10 @@ namespace AF.Client.Combat
             bool runSimulation = !IsSpawned || IsServer;
             if (runSimulation && !Model.IsDefeated)
             {
+                if (IsSpawned && IsServer)
+                {
+                    ApplyCoopHpScalingIfNeeded(pushToast: true);
+                }
                 var target = FindClosestPlayer();
                 bool inAttackRange = false;
                 float targetDist = 999f;

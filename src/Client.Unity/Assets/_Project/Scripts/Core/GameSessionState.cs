@@ -13,6 +13,7 @@ namespace AF.Client.Core
     public class GameSessionState : MonoBehaviour
     {
         private static GameSessionState _instance;
+        public static bool HasInstance => _instance != null;
         public static GameSessionState Instance
         {
             get
@@ -37,6 +38,7 @@ namespace AF.Client.Core
         public TradeSessionDto ActiveTrade { get; set; }
         public List<EscrowContractDto> EscrowContracts { get; } = new List<EscrowContractDto>();
         public List<InventoryStackDto> TripLoot { get; } = new List<InventoryStackDto>();
+        private readonly Dictionary<int, string> _equippedModularArmorSlots = new Dictionary<int, string>();
 
         public EquippedSlotKind ActiveWeaponSlot { get; private set; } = EquippedSlotKind.PrimaryWeapon;
         public string SelectedFarmItemId { get; private set; } = "seed_wheat";
@@ -52,6 +54,7 @@ namespace AF.Client.Core
         public event Action ActiveWeaponChanged;
         public event Action SelectedFarmItemChanged;
         public event Action FarmEndingTriggered;
+        public event Action ModularArmorChanged;
 
         public bool IsAuthenticated => !string.IsNullOrEmpty(JwtToken) && Profile != null && Profile.Id != Guid.Empty;
 
@@ -119,6 +122,42 @@ namespace AF.Client.Core
         {
             VisitedHomestead = homestead;
             HomesteadUpdated?.Invoke();
+        }
+
+        public string GetEquippedModularArmorSetId(int slotIndex)
+        {
+            return _equippedModularArmorSlots.TryGetValue(slotIndex, out var setId) ? setId : string.Empty;
+        }
+
+        public IReadOnlyDictionary<int, string> GetEquippedModularArmorSnapshot() => _equippedModularArmorSlots;
+
+        public void SetEquippedModularArmorSlot(int slotIndex, string setId)
+        {
+            if (string.IsNullOrWhiteSpace(setId))
+            {
+                if (_equippedModularArmorSlots.Remove(slotIndex))
+                {
+                    ModularArmorChanged?.Invoke();
+                }
+                return;
+            }
+
+            string normalized = setId.Trim();
+            if (_equippedModularArmorSlots.TryGetValue(slotIndex, out var existing)
+                && string.Equals(existing, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _equippedModularArmorSlots[slotIndex] = normalized;
+            ModularArmorChanged?.Invoke();
+        }
+
+        public void ClearAllEquippedModularArmorSlots()
+        {
+            if (_equippedModularArmorSlots.Count == 0) return;
+            _equippedModularArmorSlots.Clear();
+            ModularArmorChanged?.Invoke();
         }
 
         public void NotifyBuildModeChanged(bool active)

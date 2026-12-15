@@ -228,6 +228,27 @@ MonoBehaviour:
     prefab: {fileID: 919132149155446097, guid: b12905b82f8ecb042a11261eb5ab124e, type: 3}
     targetHeight: 1.58
     fallbackAvatar: {fileID: 0}
+    fallbackBaseMap: {fileID: 0}
+  - skinId: skin_main_male
+    prefab: {fileID: 919132149155446097, guid: 4d3f1c2fdd856ea488b645a85335472d, type: 3}
+    targetHeight: 1.58
+    fallbackAvatar: {fileID: 9000000, guid: 4d3f1c2fdd856ea488b645a85335472d, type: 3}
+    fallbackBaseMap: {fileID: 2800000, guid: 1559cdc475fb4db4e8f858f8072225ab, type: 3}
+  modularArmorSets:
+  - setId: armor_heavy_iron
+    setPrefab: {fileID: 919132149155446097, guid: 003719e97ce11c44f83c4abc802d09ec, type: 3}
+    fallbackBaseMap: {fileID: 2800000, guid: 00de902a3802dc3479541fd210c0cc12, type: 3}
+    pieces:
+    - slot: 0
+      meshName: Heavy_Head
+    - slot: 1
+      meshName: Heavy_Chest
+    - slot: 2
+      meshName: Heavy_Gloves
+    - slot: 3
+      meshName: Heavy_Pants
+    - slot: 4
+      meshName: Heavy_Boots
   greatSwordPrefab: {fileID: 4826168374097883952, guid: 3f5c2f3308223ea4cab367b9b1138998, type: 3}
   twinDaggerRightPrefab: {fileID: 5149197688643915035, guid: 2ac73b15156e1bc4fb0bc81c81f69bd1, type: 3}
   twinDaggerLeftPrefab: {fileID: 7451789558071136467, guid: 4630a0fc38ee5e24e95898b7c6c8aead, type: 3}

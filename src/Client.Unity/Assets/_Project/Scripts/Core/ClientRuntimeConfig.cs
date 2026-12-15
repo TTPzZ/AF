@@ -20,9 +20,12 @@ namespace AF.Client.Core
         private const string PrefBackendUrl = "af_backend_url";
         private const string PrefHostAddress = "af_host_address";
         private const string PrefGroundIndicator = "af_show_ground_indicator";
+        private const string PrefCameraSensitivity = "AF_CameraSensitivity";
+        public const float DefaultCameraSensitivity = 1.0f;
         public const string ConfigFileName = "af-config.json";
 
         public static event Action<bool> GroundIndicatorSettingChanged;
+        public static event Action<float> CameraSensitivityChanged;
 
         public static string LoadBackendUrl()
         {
@@ -117,6 +120,34 @@ namespace AF.Client.Core
                 // Ignore if unavailable outside Unity lifecycle
             }
             GroundIndicatorSettingChanged?.Invoke(show);
+        }
+
+        public static float LoadCameraSensitivity()
+        {
+            try
+            {
+                float saved = PlayerPrefs.GetFloat(PrefCameraSensitivity, DefaultCameraSensitivity);
+                return Mathf.Clamp(saved, 0.25f, 3.0f);
+            }
+            catch
+            {
+                return DefaultCameraSensitivity;
+            }
+        }
+
+        public static void SaveCameraSensitivity(float value)
+        {
+            float clamped = Mathf.Clamp(value, 0.25f, 3.0f);
+            try
+            {
+                PlayerPrefs.SetFloat(PrefCameraSensitivity, clamped);
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignore if unavailable outside Unity lifecycle
+            }
+            CameraSensitivityChanged?.Invoke(clamped);
         }
 
         public static string NormalizeUrl(string url)

@@ -17,6 +17,13 @@ namespace AF.Client.Combat
         private static readonly int FishingModeHash = Animator.StringToHash("FishingMode");
         private static readonly int FarmActionHash = Animator.StringToHash("FarmAction");
         private static readonly int LifeActionKindHash = Animator.StringToHash("LifeActionKind");
+        private static readonly int IsChargedHash = Animator.StringToHash("IsCharged");
+        private static readonly int DodgeBackHash = Animator.StringToHash("DodgeBack");
+        private static readonly int IdleVariantHash = Animator.StringToHash("IdleVariant");
+
+        public const float IdleVariantInitialDelaySec = 5.0f;
+        public const float IdleVariantRestIntervalSec = 10.0f;
+        private const float IdleVariantClipDurationSec = 5.15f;
 
         private Animator _animator;
         private Transform _hips;
@@ -43,6 +50,11 @@ namespace AF.Client.Combat
         private int _fishingAnimMode; // 0=None, 1=CastWindup, 2=WaitHold, 3=ReelStrain, 4=Celebrate
         private float _walkPhase;
         private bool _rigResolved;
+        private float _idleStillTimer;
+        private float _idleNextThreshold = IdleVariantInitialDelaySec;
+        private float _idleVariantPlayTimer;
+
+        public int IdleVariantTriggerCount { get; private set; }
 
         private void Awake()
         {
@@ -71,6 +83,7 @@ namespace AF.Client.Combat
             if (_animator != null)
             {
                 _animator.applyRootMotion = false;
+                _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             }
 
             var modelSlot = transform.Find("ModelSlot");
@@ -96,10 +109,15 @@ namespace AF.Client.Combat
 
         public void TriggerAttack()
         {
-            TriggerAttack(0, WeaponArchetype.LightSword, false);
+            TriggerAttack(0, WeaponArchetype.LightSword, false, false);
         }
 
         public void TriggerAttack(int comboIndex, WeaponArchetype archetype, bool isCharged)
+        {
+            TriggerAttack(comboIndex, archetype, isCharged, false);
+        }
+
+        public void TriggerAttack(int comboIndex, WeaponArchetype archetype, bool isCharged, bool isBow)
         {
             _comboIndex = Mathf.Clamp(comboIndex, 0, 2);
             _attackArchetype = archetype;
@@ -108,14 +126,16 @@ namespace AF.Client.Combat
                 ? (isCharged ? 0.42f : 0.36f)
                 : 0.24f;
             _attackTimer = _attackDuration;
+            ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
                 int weaponKind = archetype == WeaponArchetype.HeavyGreatsword
                     ? 1
-                    : (archetype == WeaponArchetype.RangedBowStaff ? 2 : 0);
+                    : (archetype == WeaponArchetype.RangedBowStaff ? (isBow ? 3 : 2) : 0);
                 _animator.SetInteger(WeaponKindHash, weaponKind);
                 _animator.SetInteger(ComboIndexHash, _comboIndex);
+                _animator.SetBool(IsChargedHash, isCharged);
                 _animator.SetTrigger(AttackHash);
             }
         }
@@ -123,11 +143,13 @@ namespace AF.Client.Combat
         public void SetCharging(bool isCharging)
         {
             _isCharging = isCharging;
+            if (isCharging) ResetIdleVariantCycle();
         }
 
         public void SetDrinkingFlask(bool isDrinking)
         {
             _isDrinkingFlask = isDrinking;
+            if (isDrinking) ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
@@ -138,6 +160,7 @@ namespace AF.Client.Combat
         public void SetParrying(bool isParrying)
         {
             _isParrying = isParrying;
+            if (isParrying) ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
@@ -148,6 +171,7 @@ namespace AF.Client.Combat
         public void SetFishingAnimMode(int mode)
         {
             _fishingAnimMode = Mathf.Clamp(mode, 0, 4);
+            if (_fishingAnimMode > 0) ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
@@ -161,11 +185,17 @@ namespace AF.Client.Combat
 
         public void TriggerDodge()
         {
+            TriggerDodge(isBackward: false);
+        }
+
+        public void TriggerDodge(bool isBackward)
+        {
             _dodgeTimer = 0.35f;
+            ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
-                _animator.SetTrigger(DodgeHash);
+                _animator.SetTrigger(isBackward ? DodgeBackHash : DodgeHash);
             }
         }
 
@@ -174,6 +204,7 @@ namespace AF.Client.Combat
             _farmActionType = Mathf.Clamp(actionType, 0, 4);
             _farmActionDuration = _farmActionType == 1 ? 0.36f : 0.28f;
             _farmActionTimer = _farmActionDuration;
+            ResetIdleVariantCycle();
             EnsureResolved();
 
             if (_animator != null)
@@ -198,10 +229,52 @@ namespace AF.Client.Combat
         public void SetDead(bool isDead)
         {
             _isDead = isDead;
+            if (isDead) ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
                 _animator.SetBool(IsDeadHash, isDead);
+            }
+        }
+
+        private void ResetIdleVariantCycle()
+        {
+            _idleStillTimer = 0f;
+            _idleVariantPlayTimer = 0f;
+            _idleNextThreshold = IdleVariantInitialDelaySec;
+        }
+
+        private void UpdateIdleVariantScheduler(float dt)
+        {
+            bool completelyIdle = _moveSpeed <= 0.1f
+                                  && !_isParrying
+                                  && !_isDead
+                                  && !_isCharging
+                                  && !_isDrinkingFlask
+                                  && _attackTimer <= 0f
+                                  && _dodgeTimer <= 0f
+                                  && _farmActionTimer <= 0f
+                                  && _fishingAnimMode == 0;
+            if (!completelyIdle)
+            {
+                ResetIdleVariantCycle();
+                return;
+            }
+
+            if (_idleVariantPlayTimer > 0f)
+            {
+                _idleVariantPlayTimer = Mathf.Max(0f, _idleVariantPlayTimer - dt);
+                return;
+            }
+
+            _idleStillTimer += dt;
+            if (_idleStillTimer >= _idleNextThreshold)
+            {
+                _idleStillTimer = 0f;
+                _idleNextThreshold = IdleVariantRestIntervalSec;
+                _idleVariantPlayTimer = IdleVariantClipDurationSec;
+                IdleVariantTriggerCount++;
+                _animator?.SetTrigger(IdleVariantHash);
             }
         }
 
@@ -222,6 +295,7 @@ namespace AF.Client.Combat
             if (_attackTimer > 0f) _attackTimer = Mathf.Max(0f, _attackTimer - Time.deltaTime);
             if (_dodgeTimer > 0f) _dodgeTimer = Mathf.Max(0f, _dodgeTimer - Time.deltaTime);
             if (_farmActionTimer > 0f) _farmActionTimer = Mathf.Max(0f, _farmActionTimer - Time.deltaTime);
+            UpdateIdleVariantScheduler(Time.deltaTime);
 
             // When a Humanoid avatar (e.g., Mixamo .fbx) is bound inside ModelSlot,
             // let Unity's Humanoid Animator drive all skeleton transforms directly.

@@ -192,7 +192,8 @@ namespace AF.Shared.Localization
             Add("ui.interact_prefix", "[E] ", "[E] ");
             Add("ui.build_mode", "Chế độ Xây dựng [B]", "Build Mode [B]");
             Add("ui.build_mode_active", "ĐANG XÂY DỰNG CĂN CỨ", "HOMESTEAD BUILD MODE");
-            Add("ui.hotkeys_hint", "[Tab] RPG | [Q/Cuộn] Đổi vũ khí | [F] Bình máu | [Shift] Chạy nhanh | [Giữ LMB] Tụ lực | [RMB] Parry | [Space] Né", "[Tab] RPG | [Q/Scroll] Swap Weapon | [F] Flask | [Shift] Sprint | [Hold LMB] Charge | [RMB] Parry | [Space] Dodge");
+            Add("ui.hotkeys_hint", "[Chuột] Xoay Cam | [Cuộn] Zoom | [MMB/V] Khóa Boss/Reset Cam | [Q/1-2] Đổi vũ khí | [Alt] Đi bộ | [Ctrl] Chuột | [Tab] RPG | [F] Máu | [Shift] Chạy | [LMB] Đánh | [RMB] Parry | [Space] Né", "[Mouse] Orbit | [Scroll] Zoom | [MMB/V] Lock-on/Reset Cam | [Q/1-2] Swap | [Alt] Walk | [Ctrl] Cursor | [Tab] RPG | [F] Flask | [Shift] Sprint | [LMB] Attack | [RMB] Parry | [Space] Dodge");
+            Add("ui.camera_sensitivity_label", "Độ nhạy chuột Camera", "Camera Mouse Sensitivity");
             Add("ui.gold", "Vàng", "Gold");
             Add("ui.trip_loot", "Chiến lợi phẩm", "Trip Loot");
             Add("ui.scene_homestead", "Căn Cứ", "Homestead");
@@ -600,6 +601,23 @@ namespace AF.Shared.Localization
             Add("ui.skin_switcher_title", "Tủ Nhân Vật & Ngoại Hình", "Characters & Skins");
             Add("ui.skin_switcher_hint", "Chọn nhân vật hoặc bộ ngoại hình (tự đồng bộ khi chơi Co-op).", "Choose your character or skin (syncs automatically in Co-op).");
             Add("ui.skin_free_tag", "Miễn phí", "Free");
+            Add("ui.modular_demo_title", "Demo 7 Khúc Giáp (Bật/Tắt từng bộ phận)", "7-Part Modular Demo (Toggle Parts)");
+            Add("ui.modular_reset", "Hiện Đủ 7 Phần", "Show All 7 Parts");
+            Add("ui.modular_slot_head", "Đầu", "Head");
+            Add("ui.modular_slot_torso", "Thân", "Torso");
+            Add("ui.modular_slot_arms", "Tay", "Arms");
+            Add("ui.modular_slot_hands", "Bàn Tay", "Hands");
+            Add("ui.modular_slot_pelvis", "Hông", "Pelvis");
+            Add("ui.modular_slot_legs", "Chân", "Legs");
+            Add("ui.modular_slot_feet", "Bàn Chân", "Feet");
+            Add("ui.heavy_armor_demo_title", "Giáp Nặng Modular (Mặc / Tháo từng món)", "Heavy Armor Modular (Toggle Pieces)");
+            Add("ui.heavy_armor_equip_all", "Mặc Cả Bộ", "Equip Full Set");
+            Add("ui.heavy_armor_unequip_all", "Tháo Giáp", "Unequip All");
+            Add("ui.armor_slot_head", "Mũ", "Helmet");
+            Add("ui.armor_slot_chest", "Áo Giáp", "Chest");
+            Add("ui.armor_slot_gloves", "Găng Tay", "Gloves");
+            Add("ui.armor_slot_pants", "Quần Giáp", "Pants");
+            Add("ui.armor_slot_boots", "Giày Giáp", "Boots");
         }
 
         private static void RegisterItems()
@@ -814,6 +832,8 @@ namespace AF.Shared.Localization
             Add("skin.skin_master_homesteader.desc", "Trang phục tím hoàng gia & Vương miện Bậc Thầy Nông Trại.", "Royal plum attire & Master Homesteader Crown.");
             Add("skin.skin_chibi_knight", "Hiệp Sĩ Chibi (Knight)", "Chibi Knight");
             Add("skin.skin_chibi_knight.desc", "Nhân vật Hiệp Sĩ Chibi 3D tự tạo — miễn phí đổi ngay.", "Custom 3D Chibi Knight character — free to equip anytime.");
+            Add("skin.skin_main_male", "Nhân Vật Chính (Nam Base)", "Main Base (Male)");
+            Add("skin.skin_main_male.desc", "Nhân vật chính 7 bộ phận tháo lắp sẵn sàng gắn giáp — miễn phí đổi thử ngay.", "7-part modular main character ready for armor swapping — free to try anytime.");
         }
 
         private static void AddCropLocalization(string baseCropId, string viName, string enName)

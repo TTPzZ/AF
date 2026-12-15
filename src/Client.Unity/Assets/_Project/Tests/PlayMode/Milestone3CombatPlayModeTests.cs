@@ -25,6 +25,9 @@ namespace AF.Client.Tests.PlayMode
         public override void Setup()
         {
             base.Setup();
+#if UNITY_EDITOR
+            currentTime = Math.Max(EditorApplication.timeSinceStartup, Time.realtimeSinceStartupAsDouble) + 1000.0;
+#endif
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _mouse = InputSystem.AddDevice<Mouse>();
         }
@@ -54,6 +57,9 @@ namespace AF.Client.Tests.PlayMode
 
             var uiRoot = GameObject.Find("AFUIRoot");
             if (uiRoot != null) UnityEngine.Object.DestroyImmediate(uiRoot);
+
+            var es = GameObject.Find("EventSystem");
+            if (es != null) UnityEngine.Object.DestroyImmediate(es);
 
             var sessionObj = GameObject.Find("GameSessionState");
             if (sessionObj != null) UnityEngine.Object.DestroyImmediate(sessionObj);
@@ -164,8 +170,11 @@ namespace AF.Client.Tests.PlayMode
             // Take unparryable damage while parrying, then drink Healing Flask with F
             Press(_mouse.rightButton);
             yield return null;
+            bool rbtnDuringHold = _mouse.rightButton.isPressed;
             Release(_mouse.rightButton);
-            Assert.IsTrue(player.CombatModel.IsParrying);
+            Assert.IsTrue(
+                player.CombatModel.IsParrying,
+                $"Expected IsParrying=true after RMB parry press (rbtnHold={rbtnDuringHold}, inputTime={currentTime:F3}).");
 
             var unparryableRes = player.ReceiveBossAttack(45f, boss, isParryable: false);
             Assert.AreEqual(HitResolution.Damaged, unparryableRes);

@@ -465,6 +465,22 @@ namespace AF.Client.Combat
             go.transform.localScale = startScale;
             if (r != null)
             {
+                var sharedMat = r.sharedMaterial;
+                string shaderName = sharedMat != null && sharedMat.shader != null ? sharedMat.shader.name : string.Empty;
+                if (sharedMat == null
+                    || string.IsNullOrEmpty(shaderName)
+                    || string.Equals(shaderName, "Standard", System.StringComparison.Ordinal)
+                    || string.Equals(shaderName, "Hidden/InternalErrorShader", System.StringComparison.Ordinal))
+                {
+                    Shader urpShader = Shader.Find("Universal Render Pipeline/Unlit")
+                                       ?? Shader.Find("Universal Render Pipeline/Lit")
+                                       ?? Shader.Find("AF/StylizedToon");
+                    if (urpShader != null)
+                    {
+                        r.sharedMaterial = new Material(urpShader);
+                    }
+                }
+
                 var mat = r.material;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
                 if (mat.HasProperty("_EmissionColor"))

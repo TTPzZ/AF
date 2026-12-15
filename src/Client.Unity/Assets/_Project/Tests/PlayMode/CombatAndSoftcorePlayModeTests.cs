@@ -25,6 +25,9 @@ namespace AF.Client.Tests.PlayMode
         public override void Setup()
         {
             base.Setup();
+#if UNITY_EDITOR
+            currentTime = Math.Max(EditorApplication.timeSinceStartup, Time.realtimeSinceStartupAsDouble) + 1000.0;
+#endif
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _mouse = InputSystem.AddDevice<Mouse>();
         }

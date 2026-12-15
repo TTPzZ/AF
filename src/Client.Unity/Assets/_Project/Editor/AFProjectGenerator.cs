@@ -644,7 +644,7 @@ namespace AF.Client.Editor
             root.AddComponent<GroundSkillIndicator>();
             root.AddComponent<PlayerCosmeticController>();
             var haonAvatar = root.AddComponent<HaonAvatarController>();
-            const string haonRoot = "Assets/Haons SD series Pack/Prefab";
+            string haonRoot = AFAssetPaths.HaonPrefabRoot;
             haonAvatar.ConfigureAssets(
                 AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume02 UTC.prefab"),
                 AssetDatabase.LoadAssetAtPath<GameObject>($"{haonRoot}/CharacterSet/prf_Set Costume02 Yuko.prefab"),
@@ -661,32 +661,64 @@ namespace AF.Client.Editor
                 humanoidController,
                 matBlobShadow);
 
-            var knightPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Knight/dodge.fbx");
-            Avatar knightHumanAvatar = null;
-            var blockingAssets = AssetDatabase.LoadAllAssetsAtPath("Assets/Knight/textures@Blocking.fbx");
-            if (blockingAssets != null)
-            {
-                for (int i = 0; i < blockingAssets.Length; i++)
-                {
-                    if (blockingAssets[i] is Avatar av && av.isHuman && av.isValid)
-                    {
-                        knightHumanAvatar = av;
-                        break;
-                    }
-                }
-            }
+            var customBindings = new List<CustomCharacterSkinBinding>();
+            var knightPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.KnightSkinAndDodgeFbx);
+            Avatar knightHumanAvatar = HumanoidControllerBuilder.LoadHumanoidAvatar(AFAssetPaths.AnimBlockParryFbx);
             if (knightPrefab != null)
             {
-                haonAvatar.ConfigureCustomCharacters(new List<CustomCharacterSkinBinding>
+                customBindings.Add(new CustomCharacterSkinBinding
                 {
-                    new CustomCharacterSkinBinding
+                    skinId = "skin_chibi_knight",
+                    prefab = knightPrefab,
+                    targetHeight = 1.58f,
+                    fallbackAvatar = knightHumanAvatar
+                });
+            }
+
+            string maleModularPath = AFAssetPaths.MaleModularBaseFbx;
+            var maleModularPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(maleModularPath);
+            Avatar maleModularAvatar = HumanoidControllerBuilder.LoadHumanoidAvatar(maleModularPath);
+            var maleTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.MaleModularTexture);
+            if (maleModularPrefab != null)
+            {
+                customBindings.Add(new CustomCharacterSkinBinding
+                {
+                    skinId = "skin_main_male",
+                    prefab = maleModularPrefab,
+                    targetHeight = 1.58f,
+                    fallbackAvatar = maleModularAvatar,
+                    fallbackBaseMap = maleTex
+                });
+            }
+
+            if (customBindings.Count > 0)
+            {
+                haonAvatar.ConfigureCustomCharacters(customBindings);
+            }
+
+            var armorSets = new List<ModularArmorSetBinding>();
+            var heavyArmorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.HeavyArmorSetFbx);
+            var heavyArmorTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.HeavyArmorTexture);
+            if (heavyArmorPrefab != null)
+            {
+                armorSets.Add(new ModularArmorSetBinding
+                {
+                    setId = HaonAvatarController.DefaultHeavyArmorSetId,
+                    setPrefab = heavyArmorPrefab,
+                    fallbackBaseMap = heavyArmorTex,
+                    pieces = new List<ModularArmorPieceBinding>
                     {
-                        skinId = "skin_chibi_knight",
-                        prefab = knightPrefab,
-                        targetHeight = 1.58f,
-                        fallbackAvatar = knightHumanAvatar
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Head, meshName = "Heavy_Head" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Chest, meshName = "Heavy_Chest" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Gloves, meshName = "Heavy_Gloves" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Pants, meshName = "Heavy_Pants" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Boots, meshName = "Heavy_Boots" }
                     }
                 });
+            }
+            if (armorSets.Count > 0)
+            {
+                haonAvatar.ConfigureModularArmorSets(armorSets);
             }
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)

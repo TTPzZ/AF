@@ -23,10 +23,29 @@ namespace AF.Client.Visuals
         public GameObject prefab;
         public float targetHeight = 1.55f;
         public Avatar fallbackAvatar;
+        public Texture2D fallbackBaseMap;
+    }
+
+    [Serializable]
+    public class ModularArmorPieceBinding
+    {
+        public ArmorEquipmentSlot slot;
+        public string meshName;
+    }
+
+    [Serializable]
+    public class ModularArmorSetBinding
+    {
+        public string setId;
+        public GameObject setPrefab;
+        public Texture2D fallbackBaseMap;
+        public List<ModularArmorPieceBinding> pieces = new List<ModularArmorPieceBinding>();
     }
 
     public class HaonAvatarController : MonoBehaviour
     {
+        public const string DefaultHeavyArmorSetId = "armor_heavy_iron";
+
         [Header("Character Variants by Skin")]
         [SerializeField] private GameObject utcDefaultPrefab;
         [SerializeField] private GameObject yukoGardenPrefab;
@@ -34,6 +53,7 @@ namespace AF.Client.Visuals
         [SerializeField] private GameObject utcKnightPrefab;
         [SerializeField] private GameObject yukoMasterPrefab;
         [SerializeField] private List<CustomCharacterSkinBinding> customCharacters = new List<CustomCharacterSkinBinding>();
+        [SerializeField] private List<ModularArmorSetBinding> modularArmorSets = new List<ModularArmorSetBinding>();
 
         [Header("Combat & Profession Props")]
         [SerializeField] private GameObject greatSwordPrefab;
@@ -51,6 +71,7 @@ namespace AF.Client.Visuals
 
         private GameObject _avatarInstance;
         private Animator _avatarAnimator;
+        private ModularCharacterRig _activeModularRig;
         private Transform _propRightMount;
         private Transform _propLeftMount;
         private GameObject _rightDaggerObj;
@@ -70,7 +91,10 @@ namespace AF.Client.Visuals
 
         public GameObject ActiveAvatarRoot => _avatarInstance;
         public Animator ActiveAnimator => _avatarAnimator;
+        public ModularCharacterRig ActiveModularRig => _activeModularRig;
         public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null || customCharacters.Count > 0;
+
+        public static event Action<HaonAvatarController> AvatarApplied;
 
         public void ConfigureAssets(
             GameObject utcDefault,
@@ -107,6 +131,29 @@ namespace AF.Client.Visuals
         public void ConfigureCustomCharacters(List<CustomCharacterSkinBinding> bindings)
         {
             customCharacters = bindings ?? new List<CustomCharacterSkinBinding>();
+        }
+
+        public void ConfigureModularArmorSets(List<ModularArmorSetBinding> sets)
+        {
+            modularArmorSets = sets ?? new List<ModularArmorSetBinding>();
+        }
+
+        public bool TryGetModularArmorSet(string setId, out ModularArmorSetBinding binding)
+        {
+            if (!string.IsNullOrWhiteSpace(setId) && modularArmorSets != null)
+            {
+                for (int i = 0; i < modularArmorSets.Count; i++)
+                {
+                    var s = modularArmorSets[i];
+                    if (s != null && string.Equals(s.setId, setId, StringComparison.Ordinal) && s.setPrefab != null)
+                    {
+                        binding = s;
+                        return true;
+                    }
+                }
+            }
+            binding = null;
+            return false;
         }
 
         public bool TryGetCustomBinding(string skinId, out CustomCharacterSkinBinding binding)
@@ -179,6 +226,7 @@ namespace AF.Client.Visuals
                 Destroy(_avatarInstance);
                 _avatarInstance = null;
             }
+            _activeModularRig = null;
 
             _avatarInstance = Instantiate(variantPrefab, modelSlot, false);
             _avatarInstance.name = "HaonAvatarRoot";
@@ -206,11 +254,19 @@ namespace AF.Client.Visuals
                 _avatarAnimator.runtimeAnimatorController = humanoidController;
             }
             _avatarAnimator.applyRootMotion = false;
+            _avatarAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             if (isCustom)
             {
-                UpgradeCustomMaterialsToUrp(_avatarInstance);
+                UpgradeCustomMaterialsToUrp(_avatarInstance, customBinding.fallbackBaseMap);
                 NormalizeAndGroundAvatar(_avatarInstance, modelSlot, customBinding.targetHeight > 0.2f ? customBinding.targetHeight : 1.58f);
+
+                if (HasModularBaseSlots(_avatarInstance))
+                {
+                    _activeModularRig = _avatarInstance.AddComponent<ModularCharacterRig>();
+                    _activeModularRig.Initialize(_avatarInstance, _avatarAnimator);
+                    ReapplySessionModularArmor();
+                }
             }
 
             ResolvePropMounts();
@@ -221,12 +277,114 @@ namespace AF.Client.Visuals
             {
                 animDriver.ResolveAnimatorAndRig();
             }
+
+            AvatarApplied?.Invoke(this);
         }
 
         public void SetWeaponArchetype(WeaponArchetype archetype)
         {
             _activeWeapon = archetype;
             RefreshEquippedPropsVisibility();
+        }
+
+        public bool IsModularArmorPieceEquipped(ArmorEquipmentSlot slot, string setId = DefaultHeavyArmorSetId)
+        {
+            return _activeModularRig != null && _activeModularRig.IsArmorSlotEquipped(slot, setId);
+        }
+
+        public GameObject EquipModularArmorPiece(ArmorEquipmentSlot slot, string setId = DefaultHeavyArmorSetId)
+        {
+            if (_activeModularRig == null) return null;
+            if (!TryGetModularArmorSet(setId, out var armorSet) || armorSet.pieces == null) return null;
+
+            string meshName = null;
+            for (int i = 0; i < armorSet.pieces.Count; i++)
+            {
+                var p = armorSet.pieces[i];
+                if (p != null && p.slot == slot && !string.IsNullOrWhiteSpace(p.meshName))
+                {
+                    meshName = p.meshName;
+                    break;
+                }
+            }
+            if (string.IsNullOrEmpty(meshName)) return null;
+
+            var equipped = _activeModularRig.EquipArmorPieceFromSet(
+                slot,
+                armorSet.setPrefab,
+                meshName,
+                armorSet.setId,
+                armorSet.fallbackBaseMap);
+
+            if (equipped != null && ShouldSyncModularArmorWithSession())
+            {
+                GameSessionState.Instance.SetEquippedModularArmorSlot((int)slot, armorSet.setId);
+            }
+            return equipped;
+        }
+
+        public void UnequipModularArmorPiece(ArmorEquipmentSlot slot)
+        {
+            _activeModularRig?.UnequipArmorPiece(slot);
+            if (ShouldSyncModularArmorWithSession() && GameSessionState.HasInstance)
+            {
+                GameSessionState.Instance.SetEquippedModularArmorSlot((int)slot, null);
+            }
+        }
+
+        public bool ToggleModularArmorPiece(ArmorEquipmentSlot slot, string setId = DefaultHeavyArmorSetId)
+        {
+            if (IsModularArmorPieceEquipped(slot, setId))
+            {
+                UnequipModularArmorPiece(slot);
+                return false;
+            }
+            return EquipModularArmorPiece(slot, setId) != null;
+        }
+
+        public void EquipFullModularArmorSet(string setId = DefaultHeavyArmorSetId)
+        {
+            if (_activeModularRig == null) return;
+            if (!TryGetModularArmorSet(setId, out var armorSet) || armorSet.pieces == null) return;
+            for (int i = 0; i < armorSet.pieces.Count; i++)
+            {
+                var p = armorSet.pieces[i];
+                if (p != null)
+                {
+                    EquipModularArmorPiece(p.slot, armorSet.setId);
+                }
+            }
+        }
+
+        public void UnequipAllModularArmor()
+        {
+            _activeModularRig?.UnequipAllArmor();
+            if (ShouldSyncModularArmorWithSession() && GameSessionState.HasInstance)
+            {
+                GameSessionState.Instance.ClearAllEquippedModularArmorSlots();
+            }
+        }
+
+        private bool ShouldSyncModularArmorWithSession()
+        {
+            return !TryGetComponent<PlayerCombatController>(out var combat) || !combat.IsSpawned || combat.IsOwner;
+        }
+
+        private void ReapplySessionModularArmor()
+        {
+            if (_activeModularRig == null || !ShouldSyncModularArmorWithSession() || !GameSessionState.HasInstance)
+            {
+                return;
+            }
+
+            var snapshot = GameSessionState.Instance.GetEquippedModularArmorSnapshot();
+            foreach (var kvp in snapshot)
+            {
+                if (Enum.IsDefined(typeof(ArmorEquipmentSlot), kvp.Key) && !string.IsNullOrWhiteSpace(kvp.Value))
+                {
+                    EquipModularArmorPiece((ArmorEquipmentSlot)kvp.Key, kvp.Value);
+                }
+            }
         }
 
         public void SetPersistentTool(HaonToolKind tool)
@@ -259,7 +417,21 @@ namespace AF.Client.Visuals
             }
         }
 
-        private static void UpgradeCustomMaterialsToUrp(GameObject root)
+        private static bool HasModularBaseSlots(GameObject root)
+        {
+            if (root == null) return false;
+            var renderers = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].gameObject.name.StartsWith("base_", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static void UpgradeCustomMaterialsToUrp(GameObject root, Texture fallbackBaseMap)
         {
             Shader toonShader = Shader.Find("AF/StylizedToon") ?? Shader.Find("Universal Render Pipeline/Lit");
             if (toonShader == null) return;
@@ -276,20 +448,23 @@ namespace AF.Client.Visuals
                     var mat = mats[m];
                     if (mat == null) continue;
                     string sName = mat.shader != null ? mat.shader.name : string.Empty;
-                    if (sName.StartsWith("AF/", StringComparison.Ordinal) || sName.Contains("Universal Render Pipeline"))
+                    if (sName.StartsWith("AF/", StringComparison.Ordinal))
                     {
                         continue;
                     }
 
-                    Texture mainTex = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : mat.mainTexture;
-                    Color baseCol = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : mat.color;
+                    Texture mainTex = (mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null) ?? mat.mainTexture ?? fallbackBaseMap;
+                    Color baseCol = mainTex != null
+                        ? Color.white
+                        : (mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : mat.color);
                     if (baseCol.a <= 0.01f) baseCol = Color.white;
 
                     var upgraded = new Material(toonShader);
+                    upgraded.name = mat.name + "_Toon";
                     if (upgraded.HasProperty("_BaseMap")) upgraded.SetTexture("_BaseMap", mainTex);
                     if (upgraded.HasProperty("_BaseColor")) upgraded.SetColor("_BaseColor", baseCol);
                     upgraded.color = baseCol;
-                    if (upgraded.HasProperty("_RimStrength")) upgraded.SetFloat("_RimStrength", 0.38f);
+                    if (upgraded.HasProperty("_RimStrength")) upgraded.SetFloat("_RimStrength", 0.32f);
                     mats[m] = upgraded;
                     changed = true;
                 }
@@ -315,7 +490,7 @@ namespace AF.Client.Visuals
                 {
                     float deltaY = modelSlot.position.y - scaledBounds.min.y;
                     Vector3 lp = avatarRoot.transform.localPosition;
-                    lp.y += Mathf.Clamp(deltaY, -0.45f, 0.45f);
+                    lp.y += Mathf.Clamp(deltaY, -targetHeight, targetHeight);
                     avatarRoot.transform.localPosition = lp;
                 }
             }
@@ -411,6 +586,10 @@ namespace AF.Client.Visuals
             go.name = nameOverride;
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
+            if (mount.lossyScale.x > 0.0001f && mount.lossyScale.x < 0.1f)
+            {
+                go.transform.localScale = Vector3.one * (1f / mount.lossyScale.x);
+            }
             StripVisualColliders(go);
             return go;
         }

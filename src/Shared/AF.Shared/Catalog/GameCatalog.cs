@@ -1461,6 +1461,18 @@ namespace AF.Shared.Catalog
                 HatMeshName = "Mesh_Hat_CrownHelm",
                 HatColorHex = "#C4CBD8"
             });
+
+            AddSkin(new CosmeticSkinDefinition
+            {
+                Id = "skin_main_male",
+                BuyPrice = 0,
+                RequiresFarmEnding = false,
+                TorsoColorHex = "#3D7AD6",
+                LimbColorHex = "#3A4458",
+                AccentColorHex = "#F5C85B",
+                HatMeshName = "Mesh_Hat_Straw",
+                HatColorHex = "#D8B064"
+            });
         }
 
         private static void AddCropWithQualities(string baseId, string baseName, int baseSellPrice)

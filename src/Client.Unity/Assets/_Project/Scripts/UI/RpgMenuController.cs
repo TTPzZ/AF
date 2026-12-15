@@ -163,6 +163,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _groundIndicatorLabel;
         private Image _groundIndicatorBg;
         private TextMeshProUGUI _groundIndicatorBtnLabel;
+        private TextMeshProUGUI _camSensLabel;
+        private Slider _camSensSlider;
+        private TextMeshProUGUI _camSensPct;
         private TextMeshProUGUI _devAdminTitle;
         private TextMeshProUGUI _devAdminHint;
         private TextMeshProUGUI _devKitWeaponsLabel;
@@ -391,6 +394,7 @@ namespace AF.Client.UI
             {
                 bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null
                                          && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/GroundIndicatorRow") != null
+                                         && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/CameraSensitivityRow") != null
                                          && existing.transform.Find("Window/Body/Content_LobbyHomestead/LobbyHomesteadScroll/Viewport/Content/LobbyCard/HostIpRow") != null;
                 if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
@@ -887,6 +891,19 @@ namespace AF.Client.UI
             }, width: 160f, height: 34f, fontSize: 14f);
             RefreshGroundIndicatorToggleVisual();
 
+            var camSensRow = CreateHorizontalRow(audioCard, "CameraSensitivityRow", 32f);
+            _camSensLabel = AFUiTheme.CreateText(camSensRow, "CameraSensitivityLabel", "Camera Mouse Sensitivity", 15f, true, AFUiTheme.TextPrimary);
+            _camSensLabel.gameObject.AddComponent<LayoutElement>().minWidth = 220f;
+            float savedSens = ClientRuntimeConfig.LoadCameraSensitivity();
+            _camSensSlider = AFUiTheme.CreateSlider(camSensRow, "CameraSensitivitySlider", 0.25f, 3.0f, savedSens, v =>
+            {
+                ClientRuntimeConfig.SaveCameraSensitivity(v);
+                if (_camSensPct != null) _camSensPct.text = $"{Mathf.RoundToInt(v * 100f)}%";
+            });
+            _camSensSlider.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            _camSensPct = AFUiTheme.CreateText(camSensRow, "CameraSensitivityPct", $"{Mathf.RoundToInt(savedSens * 100f)}%", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
+            _camSensPct.gameObject.AddComponent<LayoutElement>().minWidth = 60f;
+
             var devCard = AFUiTheme.CreatePanel(content, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
@@ -1086,6 +1103,7 @@ namespace AF.Client.UI
             RefreshMusicToggleVisual();
             if (_groundIndicatorLabel != null) _groundIndicatorLabel.text = LocalizationManager.Get("ui.ground_indicator_label");
             RefreshGroundIndicatorToggleVisual();
+            if (_camSensLabel != null) _camSensLabel.text = LocalizationManager.Get("ui.camera_sensitivity_label");
             if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
             if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
             if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");

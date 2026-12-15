@@ -114,6 +114,8 @@ namespace AF.Client.Combat
         private InputAction _sprintAction;
         private Vector2 _moveInput;
         private bool _wantsSprint;
+        private bool _wantsWalk;
+        private bool _parryPressedLatch;
         private Vector3 _facingDirection = Vector3.forward;
 
         private readonly List<Renderer> _bodyRenderers = new List<Renderer>();
@@ -131,8 +133,6 @@ namespace AF.Client.Combat
         private Vector3 _currentMoveVelocity;
         private Vector3 _dashDirection = Vector3.forward;
         private float _dashElapsed;
-        private int _dashAfterimageStage;
-        private float _sprintDustTimer;
         private float _hitFlashTimer;
         private Vector3 _knockbackVelocity;
         private bool _bossCollisionsIgnored;
@@ -186,6 +186,9 @@ namespace AF.Client.Combat
 
         private void OnDisable()
         {
+            _parryPressedLatch = false;
+            _wantsSprint = false;
+            _wantsWalk = false;
             if (GameSessionState.Instance != null)
             {
                 GameSessionState.Instance.ProfileUpdated -= OnProfileUpdated;
@@ -194,6 +197,12 @@ namespace AF.Client.Combat
             }
             SceneManager.sceneLoaded -= OnSceneLoaded;
             EnableInputActions(false);
+        }
+
+        public override void OnDestroy()
+        {
+            UnbindInputCallbacks();
+            base.OnDestroy();
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -304,6 +313,7 @@ namespace AF.Client.Combat
 
         private void BindInputActions()
         {
+            UnbindInputCallbacks();
             if (inputActions == null) return;
             var map = inputActions.FindActionMap("Gameplay", false);
             if (map == null) return;
@@ -312,11 +322,31 @@ namespace AF.Client.Combat
             _aimAction = map.FindAction("Aim", false);
             _attackAction = map.FindAction("Attack", false);
             _parryAction = map.FindAction("Parry", false);
+            if (_parryAction != null)
+            {
+                _parryAction.performed += OnParryActionPerformed;
+            }
             _dodgeAction = map.FindAction("Dodge", false);
             _interactAction = map.FindAction("Interact", false);
             _swapWeaponAction = map.FindAction("SwapWeapon", false);
             _useFlaskAction = map.FindAction("UseFlask", false);
             _sprintAction = map.FindAction("Sprint", false);
+        }
+
+        private void UnbindInputCallbacks()
+        {
+            if (_parryAction != null)
+            {
+                _parryAction.performed -= OnParryActionPerformed;
+            }
+        }
+
+        private void OnParryActionPerformed(InputAction.CallbackContext _)
+        {
+            if (enabled && gameObject.activeInHierarchy)
+            {
+                _parryPressedLatch = true;
+            }
         }
 
         private void EnableInputActions(bool enable)
@@ -371,14 +401,15 @@ namespace AF.Client.Combat
             NetworkSkinId.Value = new CoopPlayerLabel { Value = skinId.Trim() };
         }
 
-        private void PublishNetworkAction(int actionKind, int comboIndex, bool isCharged = false)
+        private void PublishNetworkAction(int actionKind, int comboIndex, bool isCharged = false, bool isBow = false)
         {
             if (!IsSpawned || !IsOwner) return;
             _actionSeq = (_actionSeq + 1) & 0x7FFF;
             if (_actionSeq == 0) _actionSeq = 1;
-            NetworkStateFlags.Value = isCharged
-                ? (byte)(NetworkStateFlags.Value | 8)
-                : (byte)(NetworkStateFlags.Value & ~8);
+            byte flags = (byte)(NetworkStateFlags.Value & ~(8 | 16));
+            if (isCharged) flags |= 8;
+            if (isBow) flags |= 16;
+            NetworkStateFlags.Value = flags;
             NetworkActionEvent.Value = (_actionSeq << 8) | ((actionKind & 0xF) << 4) | (comboIndex & 0xF);
         }
 
@@ -419,11 +450,12 @@ namespace AF.Client.Combat
                 ? (WeaponArchetype)NetworkWeaponArchetype.Value
                 : WeaponArchetype.LightSword;
             bool isCharged = (NetworkStateFlags.Value & 8) != 0;
+            bool isBow = (NetworkStateFlags.Value & 16) != 0;
 
             switch (actionKind)
             {
                 case 1:
-                    _animDriver?.TriggerAttack(comboIndex, archetype, isCharged);
+                    _animDriver?.TriggerAttack(comboIndex, archetype, isCharged, isBow);
                     if (archetype != WeaponArchetype.RangedBowStaff)
                     {
                         var profile = CombatMath.GetWeaponProfile(archetype);
@@ -437,8 +469,7 @@ namespace AF.Client.Combat
                     }
                     break;
                 case 2:
-                    _animDriver?.TriggerDodge();
-                    CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.35f, new Color(0.55f, 0.92f, 1.0f, 0.55f), 1.15f, 0.16f);
+                    _animDriver?.TriggerDodge(isBackward: comboIndex == 1);
                     break;
                 case 3:
                     _animDriver?.SetParrying(true);
@@ -598,7 +629,7 @@ namespace AF.Client.Combat
                     (CombatModel.IsCharging ? 1 : 0)
                     | (CombatModel.IsDrinkingFlask ? 2 : 0)
                     | (CombatModel.IsDead ? 4 : 0)
-                    | (NetworkStateFlags.Value & 8));
+                    | (NetworkStateFlags.Value & (8 | 16)));
                 if (NetworkStateFlags.Value != newFlags)
                 {
                     NetworkStateFlags.Value = newFlags;
@@ -690,6 +721,8 @@ namespace AF.Client.Combat
             {
                 _moveInput = Vector2.zero;
                 _wantsSprint = false;
+                _wantsWalk = false;
+                _parryPressedLatch = false;
                 CombatModel.CancelCharge();
                 CombatModel.UpdateSprint(false, false, 0f);
                 return;
@@ -709,15 +742,32 @@ namespace AF.Client.Combat
             bool sprintActionPressed = _sprintAction != null && _sprintAction.IsPressed();
             bool shiftKeyPressed = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
             _wantsSprint = sprintActionPressed || shiftKeyPressed;
+            _wantsWalk = Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed);
 
             UpdateAimDirection();
 
-            bool swapPressed = (_swapWeaponAction != null && _swapWeaponAction.WasPressedThisFrame())
-                               || (Mouse.current != null && Mathf.Abs(Mouse.current.scroll.ReadValue().y) > 0.1f);
+            bool swapPressed = _swapWeaponAction != null && _swapWeaponAction.WasPressedThisFrame();
             if (swapPressed)
             {
                 TriggerSwapWeapon();
             }
+
+            if (Keyboard.current != null && GameSessionState.Instance != null)
+            {
+                if (Keyboard.current.digit1Key.wasPressedThisFrame
+                    && GameSessionState.Instance.ActiveWeaponSlot != EquippedSlotKind.PrimaryWeapon)
+                {
+                    TriggerSwapWeapon();
+                }
+                else if (Keyboard.current.digit2Key.wasPressedThisFrame
+                         && GameSessionState.Instance.ActiveWeaponSlot != EquippedSlotKind.SecondaryWeapon)
+                {
+                    TriggerSwapWeapon();
+                }
+            }
+
+            bool freeCursorHeld = TopDownCameraFollow.Instance != null && TopDownCameraFollow.Instance.IsFreeCursorHeld;
+            bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
             if (_useFlaskAction != null && _useFlaskAction.WasPressedThisFrame())
             {
@@ -729,13 +779,14 @@ namespace AF.Client.Combat
                 TriggerDodge();
             }
 
-            if (_parryAction != null && _parryAction.WasPressedThisFrame())
+            bool parryPressed = _parryPressedLatch || (_parryAction != null && _parryAction.WasPressedThisFrame());
+            _parryPressedLatch = false;
+            if (!freeCursorHeld && parryPressed)
             {
                 TriggerParry();
             }
 
-            bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (!IsBuildModeBlockingAttack() && !pointerOverUi && _attackAction != null)
+            if (!freeCursorHeld && !IsBuildModeBlockingAttack() && !pointerOverUi && _attackAction != null)
             {
                 var profile = CombatMath.GetWeaponProfile(CombatModel.ActiveArchetype);
                 if (profile.SupportsCharge)
@@ -758,6 +809,15 @@ namespace AF.Client.Combat
                 {
                     TriggerAttack();
                 }
+                else if (profile.Archetype == WeaponArchetype.RangedBowStaff
+                         && _attackAction.IsPressed()
+                         && !CombatModel.IsAttackLocked
+                         && CombatModel.AttackCooldownTimer <= 0f
+                         && !CombatModel.IsInParryRecovery
+                         && !CombatModel.IsInvulnerable)
+                {
+                    TriggerAttack();
+                }
             }
 
             if (_interactAction != null && _interactAction.WasPressedThisFrame())
@@ -771,10 +831,41 @@ namespace AF.Client.Combat
             }
         }
 
+        private Vector3 GetCameraRelativeMoveDir()
+        {
+            if (_moveInput.sqrMagnitude <= 0.0001f) return Vector3.zero;
+            var camFollow = TopDownCameraFollow.Instance;
+            Vector3 camFwd = camFollow != null ? camFollow.GetCameraForwardXZ() : Vector3.forward;
+            Vector3 camRight = camFollow != null ? camFollow.GetCameraRightXZ() : Vector3.right;
+            Vector3 dir = camFwd * _moveInput.y + camRight * _moveInput.x;
+            return dir.sqrMagnitude > 1f ? dir.normalized : dir;
+        }
+
         private void UpdateAimDirection()
         {
+            var camFollow = TopDownCameraFollow.Instance;
+            Vector3 moveDir = GetCameraRelativeMoveDir();
+            bool combatActionLockFacing = CombatModel.IsAttackLocked || CombatModel.IsParrying || CombatModel.IsCharging;
+
+            if (camFollow != null && camFollow.IsLockedOn)
+            {
+                Vector3 toLock = camFollow.LockOnTarget.position - transform.position;
+                toLock.y = 0f;
+                if (toLock.sqrMagnitude > 0.01f)
+                {
+                    _facingDirection = toLock.normalized;
+                }
+                if (!CombatModel.IsInvulnerable)
+                {
+                    transform.forward = combatActionLockFacing
+                        ? _facingDirection
+                        : Vector3.RotateTowards(transform.forward, _facingDirection, 16f * Time.deltaTime, 0f);
+                }
+                return;
+            }
+
             bool aimUpdated = false;
-            if (_aimAction != null && Camera.main != null)
+            if (camFollow == null && _aimAction != null && Camera.main != null)
             {
                 Vector2 aimVal = _aimAction.ReadValue<Vector2>();
                 if (aimVal.sqrMagnitude > 1.1f)
@@ -800,18 +891,30 @@ namespace AF.Client.Combat
                 }
             }
 
-            bool combatActionLockFacing = CombatModel.IsAttackLocked || CombatModel.IsParrying || CombatModel.IsCharging;
-            if (_moveInput.sqrMagnitude > 0.01f && !combatActionLockFacing && !CombatModel.IsInvulnerable)
+            if (camFollow != null
+                && CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
+                && (CombatModel.IsCharging || CombatModel.IsAttackLocked))
             {
-                Vector3 moveFwd = new Vector3(_moveInput.x, 0f, _moveInput.y).normalized;
+                _facingDirection = camFollow.GetCameraForwardXZ();
+                transform.forward = _facingDirection;
+                return;
+            }
+
+            if (moveDir.sqrMagnitude > 0.01f && !combatActionLockFacing && !CombatModel.IsInvulnerable)
+            {
+                Vector3 moveFwd = moveDir.normalized;
                 if (!aimUpdated)
                 {
                     _facingDirection = moveFwd;
                 }
-                transform.forward = Vector3.RotateTowards(transform.forward, moveFwd, 12.5f * Time.deltaTime, 0f);
+                transform.forward = Vector3.RotateTowards(transform.forward, moveFwd, 14f * Time.deltaTime, 0f);
             }
             else if (aimUpdated || combatActionLockFacing)
             {
+                if (camFollow != null && CombatModel.IsCharging && moveDir.sqrMagnitude > 0.01f)
+                {
+                    _facingDirection = moveDir.normalized;
+                }
                 transform.forward = _facingDirection;
             }
         }
@@ -821,24 +924,11 @@ namespace AF.Client.Combat
             if (CombatModel.IsInvulnerable)
             {
                 CombatModel.UpdateSprint(false, false, Time.deltaTime);
-                _sprintDustTimer = 0f;
                 SetBossCollisionIgnored(true);
                 _dashElapsed += Time.deltaTime;
                 float dashT = Mathf.Clamp01(_dashElapsed / CombatMath.DodgeIFrameDurationSec);
                 float easeOut = 1f - Mathf.Pow(1f - dashT, 2.2f);
                 float dashSpd = Mathf.Lerp(dashStartSpeed, dashEndSpeed, easeOut);
-
-                if ((_dashAfterimageStage == 0 && dashT >= 0.05f) ||
-                    (_dashAfterimageStage == 1 && dashT >= 0.36f) ||
-                    (_dashAfterimageStage == 2 && dashT >= 0.68f))
-                {
-                    _dashAfterimageStage++;
-                    CombatFeedbackManager.SpawnDashAfterimage(
-                        transform.position,
-                        transform.rotation,
-                        new Color(0.38f, 0.90f, 1.0f, 0.50f),
-                        0.22f);
-                }
 
                 _currentMoveVelocity = _dashDirection * dashSpd;
                 Vector3 dashVel = _currentMoveVelocity;
@@ -849,28 +939,10 @@ namespace AF.Client.Combat
 
             SetBossCollisionIgnored(false);
 
-            Vector3 moveDir = new Vector3(_moveInput.x, 0f, _moveInput.y);
-            if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
+            Vector3 moveDir = GetCameraRelativeMoveDir();
 
             bool isMoving = moveDir.sqrMagnitude > 0.01f;
-            bool isSprinting = CombatModel.UpdateSprint(_wantsSprint, isMoving, Time.deltaTime);
-            if (isSprinting)
-            {
-                _sprintDustTimer -= Time.deltaTime;
-                if (_sprintDustTimer <= 0f)
-                {
-                    _sprintDustTimer = 0.18f;
-                    CombatFeedbackManager.SpawnImpactBurst(
-                        transform.position + Vector3.up * 0.08f,
-                        new Color(0.76f, 0.72f, 0.64f, 0.55f),
-                        0.55f,
-                        0.20f);
-                }
-            }
-            else
-            {
-                _sprintDustTimer = 0f;
-            }
+            bool isSprinting = CombatModel.UpdateSprint(_wantsSprint && !_wantsWalk, isMoving, Time.deltaTime);
 
             float targetMaxSpeed = CombatModel.IsDrinkingFlask
                 ? moveSpeed * 0.45f
@@ -878,7 +950,9 @@ namespace AF.Client.Combat
                     ? moveSpeed * 0.55f
                     : (CombatModel.IsAttackLocked
                         ? moveSpeed * 0.30f
-                        : (isSprinting ? moveSpeed * CombatMath.SprintSpeedMultiplier : moveSpeed)));
+                        : (_wantsWalk
+                            ? moveSpeed * 0.48f
+                            : (isSprinting ? moveSpeed * CombatMath.SprintSpeedMultiplier : moveSpeed))));
 
             Vector3 desiredVel = moveDir * targetMaxSpeed;
             if (moveDir.sqrMagnitude > 0.01f && _currentMoveVelocity.sqrMagnitude < 0.04f)
@@ -994,17 +1068,40 @@ namespace AF.Client.Combat
             bool started = CombatModel.TryStartDodge();
             if (started)
             {
-                Vector3 moveDir = new Vector3(_moveInput.x, 0f, _moveInput.y);
-                _dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : _facingDirection;
-                if (_dashDirection.sqrMagnitude < 0.01f) _dashDirection = transform.forward;
-                transform.forward = _dashDirection;
-                _dashElapsed = 0f;
-                _dashAfterimageStage = 0;
+                Vector3 moveDir = GetCameraRelativeMoveDir();
+                bool isBackstep = _moveInput.sqrMagnitude < 0.01f || (_moveInput.y < -0.5f && Mathf.Abs(_moveInput.x) < 0.5f);
+                if (isBackstep)
+                {
+                    if (moveDir.sqrMagnitude > 0.01f)
+                    {
+                        _dashDirection = moveDir.normalized;
+                        _facingDirection = -_dashDirection;
+                    }
+                    else
+                    {
+                        Vector3 fwd = _facingDirection.sqrMagnitude > 0.01f ? _facingDirection.normalized : transform.forward;
+                        if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+                        _facingDirection = fwd;
+                        _dashDirection = -fwd;
+                    }
+                    transform.forward = _facingDirection;
+                    _dashElapsed = 0f;
 
-                _animDriver?.TriggerDodge();
-                PublishNetworkAction(2, 0);
+                    _animDriver?.TriggerDodge(isBackward: true);
+                    PublishNetworkAction(2, 1);
+                }
+                else
+                {
+                    _dashDirection = moveDir.normalized;
+                    if (_dashDirection.sqrMagnitude < 0.01f) _dashDirection = transform.forward;
+                    transform.forward = _dashDirection;
+                    _dashElapsed = 0f;
+
+                    _animDriver?.TriggerDodge(isBackward: false);
+                    PublishNetworkAction(2, 0);
+                }
+
                 AudioSettingsManager.PlayDodgeWhoosh();
-                CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 0.35f, new Color(0.55f, 0.92f, 1.0f, 0.55f), 1.15f, 0.16f);
             }
             return started;
         }
@@ -1021,6 +1118,21 @@ namespace AF.Client.Combat
 
         private bool ExecuteParryInternal()
         {
+            var camFollow = TopDownCameraFollow.Instance;
+            if (camFollow != null)
+            {
+                if (camFollow.IsLockedOn)
+                {
+                    Vector3 toLock = camFollow.LockOnTarget.position - transform.position;
+                    toLock.y = 0f;
+                    if (toLock.sqrMagnitude > 0.01f) _facingDirection = toLock.normalized;
+                }
+                else
+                {
+                    Vector3 moveDir = GetCameraRelativeMoveDir();
+                    if (moveDir.sqrMagnitude > 0.01f) _facingDirection = moveDir.normalized;
+                }
+            }
             transform.forward = _facingDirection;
             bool started = CombatModel.TryStartParry();
             if (started)
@@ -1049,6 +1161,25 @@ namespace AF.Client.Combat
         private bool ExecuteAttackInternal(bool isCharged)
         {
             var profile = CombatMath.GetWeaponProfile(CombatModel.ActiveArchetype);
+            var camFollow = TopDownCameraFollow.Instance;
+            if (camFollow != null)
+            {
+                if (camFollow.IsLockedOn)
+                {
+                    Vector3 toLock = camFollow.LockOnTarget.position - transform.position;
+                    toLock.y = 0f;
+                    if (toLock.sqrMagnitude > 0.01f) _facingDirection = toLock.normalized;
+                }
+                else if (profile.Archetype == WeaponArchetype.RangedBowStaff)
+                {
+                    _facingDirection = camFollow.GetCameraForwardXZ();
+                }
+                else
+                {
+                    Vector3 moveDir = GetCameraRelativeMoveDir();
+                    if (moveDir.sqrMagnitude > 0.01f) _facingDirection = moveDir.normalized;
+                }
+            }
             BossTelegraphAI targetBoss = null;
             ArenaGuardAI targetGuard = null;
             bool targetIsStaggered = false;
@@ -1081,10 +1212,16 @@ namespace AF.Client.Combat
                 return false;
             }
 
+            var activeWeapon = GameSessionState.Instance != null ? GameSessionState.Instance.GetActiveWeapon() : null;
+            bool isBow = profile.Archetype == WeaponArchetype.RangedBowStaff
+                && activeWeapon != null
+                && !string.IsNullOrEmpty(activeWeapon.ItemId)
+                && activeWeapon.ItemId.IndexOf("bow", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
             transform.forward = _facingDirection;
             UpdateWeaponVisual(profile.Archetype);
-            _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged);
-            PublishNetworkAction(1, CombatModel.LastAttackComboIndex, CombatModel.LastAttackWasCharged);
+            _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged, isBow);
+            PublishNetworkAction(1, CombatModel.LastAttackComboIndex, CombatModel.LastAttackWasCharged, isBow);
 
             if (profile.LungeSpeed > 0f)
             {
@@ -1096,8 +1233,7 @@ namespace AF.Client.Combat
             {
                 AudioSettingsManager.PlayRangedShot();
                 Vector3 spawnOrigin = transform.position + _facingDirection * 0.9f + Vector3.up * 0.85f;
-                var activeWeapon = GameSessionState.Instance.GetActiveWeapon();
-                bool isStaff = activeWeapon != null && activeWeapon.ItemId == "equip_arcane_staff";
+                bool isStaff = !isBow;
                 Color boltColor = isStaff ? new Color(0.65f, 0.35f, 1.0f) : new Color(0.35f, 0.92f, 1.0f);
                 CombatProjectile.Spawn(
                     spawnOrigin,

@@ -330,6 +330,9 @@ namespace AF.Shared.Localization
             Add("combat.charged", "TỤ LỰC! {0}", "CHARGED! {0}");
             Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
             Add("combat.unparryable", "KHÔNG THỂ PARRY!", "UNPARRYABLE!");
+            Add("combat.blocked", "ĐỠ ĐÒN!", "BLOCKED!");
+            Add("combat.guard_break", "VỠ THẾ! CHOÁNG!", "GUARD BREAK!");
+            Add("combat.knockdown", "TÉ NGÃ!", "KNOCKED DOWN!");
             Add("combat.heal", "+{0} HP", "+{0} HP");
 
             // Milestone 6: Chill Farm UI
@@ -879,6 +882,8 @@ namespace AF.Shared.Localization
         {
             Add("status.DODGED", "Né đòn thành công!", "DODGED! Evaded cleanly!");
             Add("status.PARRIED", "Đỡ đòn hoàn hảo! Boss bị choáng!", "Perfect parry! Boss staggered!");
+            Add("status.GUARD_BROKEN", "Cạn thể lực khi đỡ — BỊ CHOÁNG!", "Stamina depleted while guarding — GUARD BROKEN!");
+            Add("status.KNOCKED_DOWN", "Bị đánh văng ngã! Có thể ấn Space để lướt dậy khi bắt đầu ngồi dậy.", "Knocked down! Press Space to dodge-cancel once getting up.");
             Add("status.HIT", "Trúng đòn! (-{0} HP)", "Hit! (-{0} HP)");
             Add("status.DEFEATED_SOFTCORE", "Bạn đã gục ngã! Chiến lợi phẩm rơi tại chỗ, trang bị giảm độ bền.", "Defeated! Trip loot dropped in bag, gear durability reduced.");
             Add("status.BOSS_DEFEATED", "Đã hạ gục Vệ Binh Cổ Đại!", "Ancient Sentinel defeated!");

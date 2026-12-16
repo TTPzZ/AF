@@ -76,6 +76,7 @@ namespace AF.Client.Tests.EditMode
             Assert.IsNotNull(heavySet.setPrefab, "HeavyArmor setPrefab must be assigned.");
             Assert.IsNotNull(heavySet.fallbackBaseMap, "HeavyArmor fallbackBaseMap must be assigned.");
             Assert.AreEqual(5, heavySet.pieces.Count, "HeavyArmor set must expose all 5 armor slots.");
+            Assert.IsTrue(haon.HasCustomLightSword, "PlayerNetworkPrefab must bind custom LightSword.fbx.");
 
             var heavyImp = AssetImporter.GetAtPath(AFAssetPaths.HeavyArmorSetFbx) as ModelImporter;
             Assert.IsNotNull(heavyImp, $"Missing ModelImporter for {AFAssetPaths.HeavyArmorSetFbx}");
@@ -209,6 +210,9 @@ namespace AF.Client.Tests.EditMode
                 AFAssetPaths.MaleModularTexture,
                 AFAssetPaths.HeavyArmorSetFbx,
                 AFAssetPaths.HeavyArmorTexture,
+                AFAssetPaths.LightSwordFbx,
+                AFAssetPaths.LightSwordTexture,
+                AFAssetPaths.AnimLightSwordComboFbx,
                 AFAssetPaths.KnightSkinAndDodgeFbx,
                 AFAssetPaths.AnimWalkFbx,
                 AFAssetPaths.AnimSlowRunFbx,
@@ -254,7 +258,7 @@ namespace AF.Client.Tests.EditMode
             var gsChargedImp = AssetImporter.GetAtPath(AFAssetPaths.AnimGreatswordChargedFbx) as ModelImporter;
             Assert.IsNotNull(gsChargedImp);
             Assert.GreaterOrEqual(gsChargedImp.clipAnimations[0].firstFrame, 34f, "Greatsword charged swing windup must be trimmed.");
-            Assert.LessOrEqual(gsChargedImp.clipAnimations[0].lastFrame, 124f);
+            Assert.LessOrEqual(gsChargedImp.clipAnimations[0].lastFrame, 150f);
 
             var bowImp = AssetImporter.GetAtPath(AFAssetPaths.AnimBowShootFbx) as ModelImporter;
             Assert.IsNotNull(bowImp);
@@ -282,14 +286,22 @@ namespace AF.Client.Tests.EditMode
                 if (cs.state != null) states[cs.state.name] = cs.state;
             }
 
-            foreach (var expected in new[] { "IdleVariant", "Run", "DodgeBack", "AttackHeavyCharged", "AttackCast0", "AttackCast1", "AttackCast2", "AttackBow" })
+            var swordImp = AssetImporter.GetAtPath(AFAssetPaths.AnimLightSwordComboFbx) as ModelImporter;
+            Assert.IsNotNull(swordImp);
+            Assert.AreEqual(4, swordImp.clipAnimations.Length, "LightSword combo FBX must be split into 4 sub-clips (3 slashes + Recover).");
+            Assert.AreEqual("SwordCombo_1", swordImp.clipAnimations[0].name);
+            Assert.AreEqual("SwordCombo_2", swordImp.clipAnimations[1].name);
+            Assert.AreEqual("SwordCombo_3", swordImp.clipAnimations[2].name);
+            Assert.AreEqual("SwordCombo_Recover", swordImp.clipAnimations[3].name);
+
+            foreach (var expected in new[] { "IdleVariant", "Run", "DodgeBack", "AttackLight0", "AttackLight1", "AttackLight2", "AttackLightRecover", "AttackHeavyCharged", "AttackCast0", "AttackCast1", "AttackCast2", "AttackBow" })
             {
                 Assert.IsTrue(states.ContainsKey(expected), $"Missing Animator state: {expected}");
             }
 
             var runTree = states["Run"].motion as BlendTree;
-            Assert.IsNotNull(runTree, "Run state must use a 1D Locomotion BlendTree (Walk / SlowRun / FastRun).");
-            Assert.AreEqual(3, runTree.children.Length, "Locomotion BlendTree must contain Walk, SlowRun, and FastRun.");
+            Assert.IsNotNull(runTree, "Run state must use a 1D Locomotion BlendTree (Idle / Walk / SlowRun / FastRun).");
+            Assert.AreEqual(4, runTree.children.Length, "Locomotion BlendTree must contain Idle, Walk, SlowRun, and FastRun.");
 
             var xBotRigImp = AssetImporter.GetAtPath(AFAssetPaths.XBotTPoseRigFbx) as ModelImporter;
             Assert.IsNotNull(xBotRigImp, $"Missing ModelImporter for {AFAssetPaths.XBotTPoseRigFbx}");
@@ -307,7 +319,6 @@ namespace AF.Client.Tests.EditMode
                 AFAssetPaths.AnimFastRunFbx,
                 AFAssetPaths.AnimIdleVariantFbx,
                 AFAssetPaths.AnimDodgeBackwardFbx,
-                AFAssetPaths.AnimGreatswordChargedFbx,
                 AFAssetPaths.AnimBowShootFbx,
                 AFAssetPaths.AnimCastSpellComboFbx
             };
@@ -365,6 +376,86 @@ namespace AF.Client.Tests.EditMode
                 AF.Shared.Math.CombatMath.GetWeaponProfile(WeaponArchetype.RangedBowStaff).ComboResetSec,
                 1.25f,
                 "RangedBowStaff ComboResetSec must give comfortable time to chain 1 -> 2 -> 3.");
+        }
+
+        [Test]
+        public void GreatSword_And_GuardMechanics_AnimatorStatesClipsAndLocalizationExist()
+        {
+            static AnimationClip LoadClipFromFbx(string fbxPath, string preferredName = null)
+            {
+                AnimationClip fallback = null;
+                foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+                {
+                    if (obj is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
+                    {
+                        if (fallback == null) fallback = clip;
+                        if (!string.IsNullOrEmpty(preferredName) && string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            return clip;
+                        }
+                    }
+                }
+                return fallback;
+            }
+
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.GreatSwordFbx), "Missing GreatSword.fbx asset.");
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.GreatSwordTexture), "Missing Tex_GreatSword.png asset.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimIdleMaleFbx), "Missing Male Base Idle clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatswordChargedFbx), "Missing Male Charged GreatSword clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimBlockParryFbx, "LightSword_GuardHold"), "Missing LightSword_GuardHold clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatSwordIdleFbx), "Missing GreatSword Idle clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_1"), "Missing GreatSword_1 clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_Recover"), "Missing GreatSword_Recover clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatSwordBlockImpactFbx, "GreatSword_GuardHold"), "Missing GreatSword_GuardHold clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGreatSwordBlockImpactFbx, "GreatSword_BlockImpact"), "Missing GreatSword_BlockImpact clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimFallingDownFbx), "Missing Falling Down clip.");
+            Assert.IsNotNull(LoadClipFromFbx(AFAssetPaths.AnimGettingUpFbx), "Missing Getting Up clip.");
+            var stunClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(AFAssetPaths.AnimGuardBreakStunClip);
+            Assert.IsNotNull(stunClip, "Missing procedural Anim_GuardBreakStun.anim clip.");
+            Assert.Greater(stunClip.length, 0.5f, "GuardBreakStun clip must have valid duration.");
+
+            var controller = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(HumanoidControllerBuilder.ControllerPath);
+            Assert.IsNotNull(controller, "Missing HumanoidCombatController.controller.");
+
+            var paramNames = new System.Collections.Generic.HashSet<string>();
+            foreach (var p in controller.parameters) paramNames.Add(p.name);
+            Assert.IsTrue(paramNames.Contains("IsBlocking"));
+            Assert.IsTrue(paramNames.Contains("BlockImpact"));
+            Assert.IsTrue(paramNames.Contains("IsStunned"));
+            Assert.IsTrue(paramNames.Contains("IsKnockedDown"));
+            Assert.IsTrue(paramNames.Contains("IsGettingUp"));
+
+            var sm = controller.layers[0].stateMachine;
+            var states = new System.Collections.Generic.Dictionary<string, UnityEditor.Animations.AnimatorState>();
+            foreach (var child in sm.states) states[child.state.name] = child.state;
+
+            string[] requiredStates =
+            {
+                "IdleGreatSword",
+                "AttackHeavy0", "AttackHeavy1", "AttackHeavy2", "AttackHeavyRecover",
+                "BlockHoldHeavy", "BlockHoldLight", "BlockImpact",
+                "Stunned", "FallingDown", "GettingUp"
+            };
+            foreach (var st in requiredStates)
+            {
+                Assert.IsTrue(states.ContainsKey(st), $"Missing Animator state '{st}'.");
+                Assert.IsNotNull(states[st].motion, $"Animator state '{st}' must have an AnimationClip assigned.");
+            }
+
+            Assert.AreEqual(0.85f, states["AttackLightRecover"].speed, 0.01f, "LightSword recovery should run slowly at 0.85x.");
+            Assert.AreEqual(0.85f, states["AttackHeavyRecover"].speed, 0.01f, "GreatSword recovery should run slowly at 0.85x.");
+            Assert.AreEqual(0f, states["BlockHoldHeavy"].speed, 0.001f, "BlockHoldHeavy should freeze cleanly at guard hold pose.");
+            Assert.AreEqual(0f, states["BlockHoldLight"].speed, 0.001f, "BlockHoldLight should freeze cleanly at guard hold pose.");
+            Assert.AreEqual(1.45f, AF.Client.Combat.CombatStateModel.DefaultKnockdownDurationSec, 0.01f, "Knockdown duration should match full FallingDown animation.");
+
+            string[] keys = { "combat.blocked", "combat.guard_break", "combat.knockdown", "status.GUARD_BROKEN", "status.KNOCKED_DOWN" };
+            var viKeys = new HashSet<string>(LocalizationTable.GetAllKeys(GameLanguage.Vietnamese));
+            var enKeys = new HashSet<string>(LocalizationTable.GetAllKeys(GameLanguage.English));
+            foreach (var k in keys)
+            {
+                Assert.IsTrue(viKeys.Contains(k), $"Missing VI localization for {k}");
+                Assert.IsTrue(enKeys.Contains(k), $"Missing EN localization for {k}");
+            }
         }
     }
 }

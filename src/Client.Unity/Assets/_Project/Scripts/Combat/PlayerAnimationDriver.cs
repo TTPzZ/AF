@@ -20,6 +20,11 @@ namespace AF.Client.Combat
         private static readonly int IsChargedHash = Animator.StringToHash("IsCharged");
         private static readonly int DodgeBackHash = Animator.StringToHash("DodgeBack");
         private static readonly int IdleVariantHash = Animator.StringToHash("IdleVariant");
+        private static readonly int IsBlockingHash = Animator.StringToHash("IsBlocking");
+        private static readonly int BlockImpactHash = Animator.StringToHash("BlockImpact");
+        private static readonly int IsStunnedHash = Animator.StringToHash("IsStunned");
+        private static readonly int IsKnockedDownHash = Animator.StringToHash("IsKnockedDown");
+        private static readonly int IsGettingUpHash = Animator.StringToHash("IsGettingUp");
 
         public const float IdleVariantInitialDelaySec = 5.0f;
         public const float IdleVariantRestIntervalSec = 10.0f;
@@ -35,6 +40,11 @@ namespace AF.Client.Combat
 
         private float _moveSpeed;
         private bool _isParrying;
+        private bool _isBlocking;
+        private bool _isStunned;
+        private bool _isKnockedDown;
+        private bool _isGettingUp;
+        private int _activeWeaponKind;
         private bool _isDead;
         private bool _isCharging;
         private bool _isDrinkingFlask;
@@ -103,7 +113,14 @@ namespace AF.Client.Combat
             EnsureResolved();
             if (_animator != null)
             {
-                _animator.SetFloat(MoveSpeedHash, _moveSpeed);
+                if (Application.isPlaying && Time.deltaTime > 0f)
+                {
+                    _animator.SetFloat(MoveSpeedHash, _moveSpeed, 0.14f, Time.deltaTime);
+                }
+                else
+                {
+                    _animator.SetFloat(MoveSpeedHash, _moveSpeed);
+                }
             }
         }
 
@@ -157,6 +174,24 @@ namespace AF.Client.Combat
             }
         }
 
+        public void SetActiveWeaponKind(WeaponArchetype archetype)
+        {
+            int kind = archetype == WeaponArchetype.HeavyGreatsword
+                ? 1
+                : (archetype == WeaponArchetype.RangedBowStaff ? 2 : 0);
+            if (kind == 1)
+            {
+                ResetIdleVariantCycle();
+            }
+
+            _activeWeaponKind = kind;
+            EnsureResolved();
+            if (_animator != null && _attackTimer <= 0f)
+            {
+                _animator.SetInteger(WeaponKindHash, kind);
+            }
+        }
+
         public void SetParrying(bool isParrying)
         {
             _isParrying = isParrying;
@@ -165,6 +200,51 @@ namespace AF.Client.Combat
             if (_animator != null)
             {
                 _animator.SetBool(ParryHash, isParrying);
+            }
+        }
+
+        public void SetBlocking(bool isBlocking)
+        {
+            _isBlocking = isBlocking;
+            if (isBlocking) ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsBlockingHash, isBlocking);
+            }
+        }
+
+        public void TriggerBlockImpact()
+        {
+            ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetTrigger(BlockImpactHash);
+            }
+        }
+
+        public void SetStunned(bool isStunned)
+        {
+            _isStunned = isStunned;
+            if (isStunned) ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsStunnedHash, isStunned);
+            }
+        }
+
+        public void SetKnockdownState(bool isKnockedDown, bool isGettingUp)
+        {
+            _isKnockedDown = isKnockedDown;
+            _isGettingUp = isGettingUp;
+            if (isKnockedDown || isGettingUp) ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsKnockedDownHash, isKnockedDown);
+                _animator.SetBool(IsGettingUpHash, isGettingUp);
             }
         }
 
@@ -248,6 +328,11 @@ namespace AF.Client.Combat
         {
             bool completelyIdle = _moveSpeed <= 0.1f
                                   && !_isParrying
+                                  && !_isBlocking
+                                  && !_isStunned
+                                  && !_isKnockedDown
+                                  && !_isGettingUp
+                                  && _activeWeaponKind != 1
                                   && !_isDead
                                   && !_isCharging
                                   && !_isDrinkingFlask

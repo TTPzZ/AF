@@ -8,15 +8,30 @@ using AF.Shared.Enums;
 using NUnit.Framework;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace AF.Client.Tests.PlayMode
 {
-    public class Milestone11VisualOverhaulPlayModeTests
+    public class Milestone11VisualOverhaulPlayModeTests : InputTestFixture
     {
+        private Keyboard _keyboard;
+
+        public override void Setup()
+        {
+            base.Setup();
+#if UNITY_EDITOR
+            currentTime = Math.Max(EditorApplication.timeSinceStartup, Time.realtimeSinceStartupAsDouble) + 1000.0;
+#endif
+            _keyboard = InputSystem.AddDevice<Keyboard>();
+        }
+
         [UnityTearDown]
-        public IEnumerator TearDown()
+        public IEnumerator UnityTearDown()
         {
             if (RpgMenuController.Instance != null)
             {
@@ -145,6 +160,25 @@ namespace AF.Client.Tests.PlayMode
             }
             Assert.AreEqual(7, basePartCount, "Expected exactly 7 modular base_* SkinnedMeshRenderers.");
 
+            GameObject propLightSword = null;
+            GameObject propTwinDaggerL = null;
+            foreach (var t in haon.ActiveAvatarRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "Prop_LightSword") propLightSword = t.gameObject;
+                if (t.name == "Prop_TwinDaggerL") propTwinDaggerL = t.gameObject;
+            }
+            Assert.IsNotNull(propLightSword, "skin_main_male must spawn custom Prop_LightSword.");
+            Assert.IsTrue(propLightSword.activeInHierarchy, "Prop_LightSword must be active while LightSword archetype is equipped.");
+            Assert.IsNull(propTwinDaggerL, "Custom 1-handed LightSword must replace Prop_TwinDaggerL.");
+            var swordMr = propLightSword.GetComponentInChildren<MeshRenderer>(true);
+            Assert.IsNotNull(swordMr);
+            Assert.IsNotNull(swordMr.sharedMaterial);
+            Assert.AreEqual("AF/StylizedToon", swordMr.sharedMaterial.shader.name);
+            Assert.IsTrue(swordMr.sharedMaterial.HasProperty("_BaseMap") && swordMr.sharedMaterial.GetTexture("_BaseMap") != null, "Prop_LightSword must bind Tex_LightSword _BaseMap.");
+            float swordWorldLen = Mathf.Max(swordMr.bounds.size.x, Mathf.Max(swordMr.bounds.size.y, swordMr.bounds.size.z));
+            Assert.Greater(swordWorldLen, 0.55f, $"Prop_LightSword world bounds too small ({swordWorldLen:F3}m); check prefab scale preservation.");
+            Assert.Less(swordWorldLen, 1.45f, $"Prop_LightSword world bounds too large ({swordWorldLen:F3}m).");
+
             var modularSection = SkinSwitcherModalUI.Instance.transform.Find("SkinSwitcherModal/Window/ModularDemoSection");
             Assert.IsNotNull(modularSection);
             Assert.IsTrue(modularSection.gameObject.activeSelf, "ModularDemoSection must be visible while skin_main_male is equipped.");
@@ -174,7 +208,7 @@ namespace AF.Client.Tests.PlayMode
             var pantsObj = haon.EquipModularArmorPiece(ArmorEquipmentSlot.Pants);
             Assert.IsNotNull(pantsObj, "Equipping Heavy_Pants must instantiate an armor piece.");
             Assert.IsFalse(haon.ActiveModularRig.IsSlotVisible(ModularBodySlot.Pelvis));
-            Assert.IsTrue(haon.ActiveModularRig.IsSlotVisible(ModularBodySlot.Legs), "Legs must stay visible until Boots are also equipped.");
+            Assert.IsFalse(haon.ActiveModularRig.IsSlotVisible(ModularBodySlot.Legs), "Full-length Pants must hide Legs along with Pelvis.");
 
             var bootsObj = haon.EquipModularArmorPiece(ArmorEquipmentSlot.Boots);
             Assert.IsNotNull(bootsObj, "Equipping Heavy_Boots must instantiate an armor piece.");
@@ -220,7 +254,33 @@ namespace AF.Client.Tests.PlayMode
             for (int f = 0; f < 4; f++) yield return null;
             Assert.IsNull(GameObject.Find("VFX_DashAfterimage"), "Dodge must not spawn VFX_DashAfterimage.");
             Assert.IsNull(GameObject.Find("VFX_Burst"), "Dodge must not spawn VFX_Burst.");
-            for (int f = 0; f < 25; f++) yield return null;
+            int waitGuard = 0;
+            while (combat.CombatModel.IsInvulnerable && waitGuard++ < 300)
+            {
+                yield return null;
+            }
+            yield return null;
+
+            // Verify WASD movement is locked during active attack swings (using RangedBowStaff with zero lunge)
+            SkinSwitcherModalUI.Instance.SetOpen(false);
+            yield return null;
+            combat.CombatModel.SetWeaponArchetype(WeaponArchetype.RangedBowStaff);
+            Assert.IsTrue(combat.TriggerAttack(), "TriggerAttack must succeed for WASD attack lock verification.");
+            Assert.IsTrue(combat.CombatModel.IsAttacking, "CombatModel.IsAttacking must be true during active attack.");
+            Vector3 attackStartPos = solo.transform.position;
+            Press(_keyboard.wKey);
+            for (int f = 0; f < 6; f++) yield return null;
+            Release(_keyboard.wKey);
+            float horizDrift = Vector2.Distance(
+                new Vector2(attackStartPos.x, attackStartPos.z),
+                new Vector2(solo.transform.position.x, solo.transform.position.z));
+            Assert.Less(horizDrift, 0.05f, $"Player should not move via WASD during active attack (drift={horizDrift:F3}m).");
+            waitGuard = 0;
+            while (combat.CombatModel.IsAttacking && waitGuard++ < 300)
+            {
+                yield return null;
+            }
+            combat.CombatModel.SetWeaponArchetype(WeaponArchetype.LightSword);
 
             haon.UnequipAllModularArmor();
             yield return null;
@@ -231,8 +291,6 @@ namespace AF.Client.Tests.PlayMode
             }
 
             Assert.IsTrue(GameSessionState.Instance.EquipSkinOffline("skin_classic_farmer", out string restoreErr), restoreErr);
-            yield return null;
-            SkinSwitcherModalUI.Instance.SetOpen(false);
             yield return null;
         }
 
@@ -345,6 +403,82 @@ namespace AF.Client.Tests.PlayMode
             {
                 Assert.IsNotNull(smr.bones[i], $"Null bone at index {i} on {label}.");
                 Assert.IsTrue(smr.bones[i].IsChildOf(avatarRoot), $"Bone {i} ({smr.bones[i].name}) on {label} must be remapped onto ActiveAvatarRoot.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GreatSword_PropAttachment_And_StunKnockdownDriver_PlayMode()
+        {
+#if UNITY_EDITOR
+            var playerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/PlayerNetworkPrefab.prefab");
+#else
+            GameObject playerPrefab = null;
+#endif
+            Assert.IsNotNull(playerPrefab, "Missing Assets/_Project/Prefabs/PlayerNetworkPrefab.prefab.");
+
+            var playerGo = UnityEngine.Object.Instantiate(playerPrefab);
+            yield return null;
+
+            try
+            {
+                var haon = playerGo.GetComponent<HaonAvatarController>();
+                var driver = playerGo.GetComponent<PlayerAnimationDriver>();
+                var combatCtrl = playerGo.GetComponent<PlayerCombatController>();
+                Assert.IsNotNull(haon);
+                Assert.IsNotNull(driver);
+
+                haon.ApplySkin("skin_main_male");
+                combatCtrl?.CombatModel.SetWeaponArchetype(WeaponArchetype.HeavyGreatsword);
+                haon.SetWeaponArchetype(WeaponArchetype.HeavyGreatsword);
+                driver.SetActiveWeaponKind(WeaponArchetype.HeavyGreatsword);
+                yield return null;
+
+                Assert.IsNotNull(haon.ActiveAvatarRoot, "Main male avatar root must exist.");
+                var animator = haon.ActiveAvatarRoot.GetComponentInChildren<Animator>(true);
+                Assert.IsNotNull(animator);
+                Assert.AreEqual(1, animator.GetInteger("WeaponKind"), "WeaponKind should be 1 for HeavyGreatsword.");
+
+                Transform gsProp = null;
+                foreach (var tr in haon.ActiveAvatarRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (tr.name == "Prop_GreatSword")
+                    {
+                        gsProp = tr;
+                        break;
+                    }
+                }
+                Assert.IsNotNull(gsProp, "Prop_GreatSword must be mounted onto the character hand.");
+                Assert.IsTrue(gsProp.gameObject.activeInHierarchy, "Prop_GreatSword must be active when HeavyGreatsword equipped.");
+
+                var rend = gsProp.GetComponentInChildren<Renderer>(true);
+                Assert.IsNotNull(rend, "Prop_GreatSword must have a MeshRenderer.");
+                Assert.IsNotNull(rend.sharedMaterial);
+                Assert.AreEqual("AF/StylizedToon", rend.sharedMaterial.shader.name);
+                Assert.IsTrue(rend.sharedMaterial.HasProperty("_BaseMap") && rend.sharedMaterial.GetTexture("_BaseMap") != null, "GreatSword must have extracted _BaseMap.");
+                float gsLen = Mathf.Max(rend.bounds.size.x, Mathf.Max(rend.bounds.size.y, rend.bounds.size.z));
+                Assert.IsTrue(gsLen >= 1.15f && gsLen <= 2.10f, $"Prop_GreatSword world length {gsLen:F2}m out of expected two-handed range.");
+
+                if (combatCtrl != null) combatCtrl.enabled = false;
+                driver.SetBlocking(true);
+                driver.TriggerBlockImpact();
+                driver.SetStunned(true);
+                driver.SetKnockdownState(true, false);
+                yield return null;
+                Assert.IsTrue(animator.GetBool("IsBlocking"));
+                Assert.IsTrue(animator.GetBool("IsStunned"));
+                Assert.IsTrue(animator.GetBool("IsKnockedDown"));
+                Assert.IsFalse(animator.GetBool("IsGettingUp"));
+
+                driver.SetBlocking(false);
+                driver.SetStunned(false);
+                driver.SetKnockdownState(false, true);
+                yield return null;
+                Assert.IsFalse(animator.GetBool("IsKnockedDown"));
+                Assert.IsTrue(animator.GetBool("IsGettingUp"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(playerGo);
             }
         }
     }

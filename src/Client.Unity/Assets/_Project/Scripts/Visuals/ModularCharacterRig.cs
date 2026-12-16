@@ -499,7 +499,7 @@ namespace AF.Client.Visuals
                 case ArmorEquipmentSlot.Gloves:
                     return new[] { ModularBodySlot.Hands };
                 case ArmorEquipmentSlot.Pants:
-                    return new[] { ModularBodySlot.Pelvis };
+                    return new[] { ModularBodySlot.Pelvis, ModularBodySlot.Legs };
                 case ArmorEquipmentSlot.Boots:
                     return new[] { ModularBodySlot.Feet };
                 default:

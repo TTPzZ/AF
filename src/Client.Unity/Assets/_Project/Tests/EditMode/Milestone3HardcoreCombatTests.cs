@@ -238,5 +238,105 @@ namespace AF.Client.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(sessionObj);
             }
         }
+
+        [Test]
+        public void CombatStateModel_TapParryVsHoldGuard_BlocksDamageDrainsStaminaAndBreaksGuard()
+        {
+            var model = new CombatStateModel();
+            model.ConfigureStats(100f, 100f, 0, 0, 1.0f, 1.0f, resetVitals: true);
+
+            // Tap parry: immediate Sekiro deflect window on press, stays active after fast release
+            Assert.IsTrue(model.TryBeginGuardOrParry());
+            Assert.IsTrue(model.IsParrying);
+            Assert.IsFalse(model.IsBlocking);
+            Assert.IsTrue(model.ReleaseGuard());
+            Assert.IsFalse(model.IsBlocking);
+            Assert.IsTrue(model.IsParrying);
+            Assert.AreEqual(HitResolution.Parried, model.ReceiveIncomingHit(25f, out float parriedDmg, isParryable: true));
+            Assert.AreEqual(0f, parriedDmg, 0.001f);
+
+            // Hold guard: holding past ParryActiveWindowSec transitions smoothly into continuous IsBlocking without whiff recovery
+            Assert.IsTrue(model.TryBeginGuardOrParry());
+            model.Tick(CombatMath.ParryActiveWindowSec + 0.05f);
+            Assert.IsFalse(model.IsParrying);
+            Assert.IsFalse(model.IsInParryRecovery);
+            Assert.IsTrue(model.IsBlocking);
+            float stamBeforeBlock = model.CurrentStamina;
+            Assert.AreEqual(HitResolution.Blocked, model.ReceiveIncomingHit(30f, out float blockedDmg, isParryable: true));
+            Assert.AreEqual(0f, blockedDmg, 0.001f);
+            Assert.AreEqual(100f, model.CurrentHp, 0.001f);
+            Assert.Less(model.CurrentStamina, stamBeforeBlock);
+            Assert.IsTrue(model.IsBlocking);
+
+            // Wait longer than StaminaRegenDelaySec while still holding guard -> stamina must NOT regen
+            float stamAfterFirstBlock = model.CurrentStamina;
+            model.Tick(CombatMath.StaminaRegenDelaySec + 0.4f);
+            Assert.AreEqual(stamAfterFirstBlock, model.CurrentStamina, 0.001f);
+
+            // Deplete stamina on blocked hit -> Guard Break + Stun
+            HitResolution finalRes = HitResolution.Blocked;
+            for (int i = 0; i < 6 && finalRes == HitResolution.Blocked; i++)
+            {
+                finalRes = model.ReceiveIncomingHit(50f, out _, isParryable: true);
+            }
+
+            Assert.AreEqual(HitResolution.Damaged, finalRes);
+            Assert.IsTrue(model.LastHitCausedGuardBreak);
+            Assert.IsFalse(model.IsBlocking);
+            Assert.IsTrue(model.IsStunned);
+            Assert.IsTrue(model.IsIncapacitated);
+            Assert.Less(model.CurrentHp, 100f);
+            Assert.IsFalse(model.TryStartAttack(out _));
+            Assert.IsFalse(model.TryStartDodge());
+            Assert.IsFalse(model.TryBeginGuardOrParry());
+
+            // Recover from Guard Break Stun after duration
+            model.Tick(CombatStateModel.DefaultGuardBreakStunDurationSec + 0.05f);
+            Assert.IsFalse(model.IsStunned);
+            Assert.IsFalse(model.IsIncapacitated);
+            model.Tick(CombatMath.StaminaRegenDelaySec + 0.5f);
+            Assert.IsTrue(model.TryStartDodge());
+        }
+
+        [Test]
+        public void CombatStateModel_Knockdown_ImmuneWhileLyingDown_VulnerableAndDodgeCancellableWhenGettingUp()
+        {
+            var model = new CombatStateModel();
+            model.ConfigureStats(200f, 100f, 0, 0, 1.0f, 1.0f, resetVitals: true);
+
+            // Unparryable heavy hit triggers knockdown
+            var firstHit = model.ReceiveIncomingHit(25f, out float firstTaken, isParryable: false, causesKnockdown: true);
+            Assert.AreEqual(HitResolution.Damaged, firstHit);
+            Assert.Greater(firstTaken, 0f);
+            Assert.IsTrue(model.LastHitCausedKnockdown);
+            Assert.IsTrue(model.IsKnockedDown);
+            Assert.IsFalse(model.IsGettingUp);
+            Assert.IsFalse(model.TryStartDodge(), "Cannot dodge-cancel FallingDown state.");
+            Assert.IsFalse(model.TryStartAttack(out _));
+
+            // Further hits while lying flat are completely immune
+            float hpBeforeFollowup = model.CurrentHp;
+            var whileDownRes = model.ReceiveIncomingHit(40f, out float immuneDmg, isParryable: true, causesKnockdown: false);
+            Assert.AreEqual(HitResolution.Immune, whileDownRes);
+            Assert.AreEqual(0f, immuneDmg, 0.001f);
+            Assert.AreEqual(hpBeforeFollowup, model.CurrentHp, 0.001f);
+
+            // Transition to GettingUp: NO LONGER immune, CAN dodge-cancel
+            model.Tick(CombatStateModel.DefaultKnockdownDurationSec + 0.02f);
+            Assert.IsFalse(model.IsKnockedDown);
+            Assert.IsTrue(model.IsGettingUp);
+
+            var hitWhileGettingUp = model.ReceiveIncomingHit(20f, out float getUpDmg, isParryable: true, causesKnockdown: false);
+            Assert.AreEqual(HitResolution.Damaged, hitWhileGettingUp);
+            Assert.Greater(getUpDmg, 0f);
+
+            // Test dodge-cancel specifically during GettingUp
+            model.ReceiveIncomingHit(10f, out _, isParryable: false, causesKnockdown: true);
+            model.Tick(CombatStateModel.DefaultKnockdownDurationSec + 0.02f);
+            Assert.IsTrue(model.IsGettingUp);
+            Assert.IsTrue(model.TryStartDodge(), "Must be able to dodge-cancel GettingUp animation.");
+            Assert.IsFalse(model.IsGettingUp);
+            Assert.IsTrue(model.IsInvulnerable);
+        }
     }
 }

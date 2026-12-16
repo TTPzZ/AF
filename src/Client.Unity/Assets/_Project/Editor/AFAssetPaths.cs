@@ -35,7 +35,11 @@ namespace AF.Client.Editor
 
         // Weapons & Life Tools
         public const string WeaponsLightSwordDir = WeaponsToolsRoot + "/LightSword";
+        public const string LightSwordFbx = WeaponsLightSwordDir + "/LightSword.fbx";
+        public const string LightSwordTexture = WeaponsLightSwordDir + "/Tex_LightSword.png";
         public const string WeaponsGreatWeaponDir = WeaponsToolsRoot + "/GreatWeapon";
+        public const string GreatSwordFbx = WeaponsGreatWeaponDir + "/GreatSword.fbx";
+        public const string GreatSwordTexture = WeaponsGreatWeaponDir + "/Tex_GreatSword.png";
         public const string WeaponsRangedStaffDir = WeaponsToolsRoot + "/RangedStaff";
         public const string WeaponsShieldsDir = WeaponsToolsRoot + "/Shields";
         public const string WeaponsLifeToolsDir = WeaponsToolsRoot + "/LifeTools";
@@ -49,11 +53,19 @@ namespace AF.Client.Editor
         public const string AnimWalkFbx = AnimLocomotionDir + "/Anim_Walk.fbx";
         public const string AnimSlowRunFbx = AnimLocomotionDir + "/Anim_SlowRun.fbx";
         public const string AnimFastRunFbx = AnimLocomotionDir + "/Anim_FastRun.fbx";
+        public const string AnimIdleMaleFbx = AnimLocomotionDir + "/Anim_Idle_Male.fbx";
         public const string AnimIdleVariantFbx = AnimLocomotionDir + "/Anim_Idle_Variant.fbx";
         public const string AnimDodgeBackwardFbx = AnimLocomotionDir + "/Anim_DodgeBackward.fbx";
 
         public const string AnimBlockParryFbx = AnimCombatDir + "/Anim_Block_Parry.fbx";
         public const string AnimHeavySwingFbx = AnimCombatDir + "/Anim_HeavySwing.fbx";
+        public const string AnimLightSwordComboFbx = AnimCombatDir + "/Anim_LightSword_Combo.fbx";
+        public const string AnimGreatSwordIdleFbx = AnimCombatDir + "/Anim_GreatSword_Idle.fbx";
+        public const string AnimGreatSwordSlashFbx = AnimCombatDir + "/Anim_GreatSword_Slash.fbx";
+        public const string AnimGreatSwordBlockImpactFbx = AnimCombatDir + "/Anim_GreatSword_BlockImpact.fbx";
+        public const string AnimFallingDownFbx = AnimCombatDir + "/Anim_FallingDown.fbx";
+        public const string AnimGettingUpFbx = AnimCombatDir + "/Anim_GettingUp.fbx";
+        public const string AnimGuardBreakStunClip = AnimCombatDir + "/Anim_GuardBreakStun.anim";
         public const string AnimGreatswordChargedFbx = AnimCombatDir + "/Anim_Greatsword_Charged.fbx";
         public const string AnimBowShootFbx = AnimCombatDir + "/Anim_Bow_Shoot.fbx";
         public const string AnimCastSpellComboFbx = AnimCombatDir + "/Anim_CastSpell_Combo.fbx";

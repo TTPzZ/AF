@@ -180,6 +180,10 @@ namespace AF.Client.Tests.PlayMode
             Assert.AreEqual(HitResolution.Damaged, unparryableRes);
             float hpAfterHit = player.CombatModel.CurrentHp;
             Assert.Less(hpAfterHit, CombatMath.MaxHp);
+            Assert.IsTrue(player.CombatModel.IsKnockedDown, "Unparryable boss hit should knock player down.");
+            player.CombatModel.Tick(CombatStateModel.DefaultKnockdownDurationSec + 0.02f);
+            player.CombatModel.Tick(CombatStateModel.DefaultGettingUpDurationSec + 0.02f);
+            yield return null;
 
             Press(_keyboard.fKey);
             yield return null;

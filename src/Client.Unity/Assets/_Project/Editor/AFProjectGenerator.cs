@@ -708,11 +708,11 @@ namespace AF.Client.Editor
                     fallbackBaseMap = heavyArmorTex,
                     pieces = new List<ModularArmorPieceBinding>
                     {
-                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Head, meshName = "Heavy_Head" },
-                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Chest, meshName = "Heavy_Chest" },
-                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Gloves, meshName = "Heavy_Gloves" },
-                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Pants, meshName = "Heavy_Pants" },
-                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Boots, meshName = "Heavy_Boots" }
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Head, meshName = "heavyArmorHead.001" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Chest, meshName = "heavyArmorChest.002" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Gloves, meshName = "heavyArmorHands.001" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Pants, meshName = "heavyArmorPants.001" },
+                        new ModularArmorPieceBinding { slot = ArmorEquipmentSlot.Boots, meshName = "heavyArmorFeet.001" }
                     }
                 });
             }
@@ -720,6 +720,14 @@ namespace AF.Client.Editor
             {
                 haonAvatar.ConfigureModularArmorSets(armorSets);
             }
+
+            var customLightSword = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.LightSwordFbx);
+            var customLightSwordTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.LightSwordTexture);
+            haonAvatar.ConfigureLightSwordAsset(customLightSword, customLightSwordTex);
+
+            var customGreatSword = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.GreatSwordFbx);
+            var customGreatSwordTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.GreatSwordTexture);
+            haonAvatar.ConfigureGreatSwordAsset(customGreatSword, customGreatSwordTex);
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");

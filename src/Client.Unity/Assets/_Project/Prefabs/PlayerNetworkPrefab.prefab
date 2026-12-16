@@ -240,15 +240,15 @@ MonoBehaviour:
     fallbackBaseMap: {fileID: 2800000, guid: 00de902a3802dc3479541fd210c0cc12, type: 3}
     pieces:
     - slot: 0
-      meshName: Heavy_Head
+      meshName: heavyArmorHead.001
     - slot: 1
-      meshName: Heavy_Chest
+      meshName: heavyArmorChest.002
     - slot: 2
-      meshName: Heavy_Gloves
+      meshName: heavyArmorHands.001
     - slot: 3
-      meshName: Heavy_Pants
+      meshName: heavyArmorPants.001
     - slot: 4
-      meshName: Heavy_Boots
+      meshName: heavyArmorFeet.001
   greatSwordPrefab: {fileID: 4826168374097883952, guid: 3f5c2f3308223ea4cab367b9b1138998, type: 3}
   twinDaggerRightPrefab: {fileID: 5149197688643915035, guid: 2ac73b15156e1bc4fb0bc81c81f69bd1, type: 3}
   twinDaggerLeftPrefab: {fileID: 7451789558071136467, guid: 4630a0fc38ee5e24e95898b7c6c8aead, type: 3}
@@ -256,6 +256,10 @@ MonoBehaviour:
   pickaxePrefab: {fileID: 4291238313386746839, guid: ff929204a571f8e459edf0e46609fb31, type: 3}
   axePrefab: {fileID: 4291238313386746839, guid: 21a6852fe80ab2e4e9e489c9fcd620c1, type: 3}
   shovelPrefab: {fileID: 4291238313386746839, guid: b1816a5aa0f9c3543b7ed0b950f69934, type: 3}
+  customLightSwordPrefab: {fileID: 919132149155446097, guid: 6177827cb56d54348a5756301886b5c7, type: 3}
+  customLightSwordTexture: {fileID: 2800000, guid: 23330cd6cd5a6f641b3ea7886d796a38, type: 3}
+  customGreatSwordPrefab: {fileID: 919132149155446097, guid: 05a72b94274269c49904d9a30e1fb7fb, type: 3}
+  customGreatSwordTexture: {fileID: 2800000, guid: c095f438cc047c043bb61660c5d00e8e, type: 3}
   humanoidController: {fileID: 9100000, guid: 84125f58d90d0df4ab816185bb891f60, type: 2}
   blobShadowMaterial: {fileID: 2100000, guid: 8b935218d2742bb4a80c230a89b9b188, type: 2}
   avatarScale: 1.32

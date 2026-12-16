@@ -63,6 +63,10 @@ namespace AF.Client.Visuals
         [SerializeField] private GameObject pickaxePrefab;
         [SerializeField] private GameObject axePrefab;
         [SerializeField] private GameObject shovelPrefab;
+        [SerializeField] private GameObject customLightSwordPrefab;
+        [SerializeField] private Texture2D customLightSwordTexture;
+        [SerializeField] private GameObject customGreatSwordPrefab;
+        [SerializeField] private Texture2D customGreatSwordTexture;
 
         [Header("Animation & Ground Shadow")]
         [SerializeField] private RuntimeAnimatorController humanoidController;
@@ -92,6 +96,7 @@ namespace AF.Client.Visuals
         public GameObject ActiveAvatarRoot => _avatarInstance;
         public Animator ActiveAnimator => _avatarAnimator;
         public ModularCharacterRig ActiveModularRig => _activeModularRig;
+        public bool HasCustomLightSword => customLightSwordPrefab != null;
         public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null || customCharacters.Count > 0;
 
         public static event Action<HaonAvatarController> AvatarApplied;
@@ -131,6 +136,18 @@ namespace AF.Client.Visuals
         public void ConfigureCustomCharacters(List<CustomCharacterSkinBinding> bindings)
         {
             customCharacters = bindings ?? new List<CustomCharacterSkinBinding>();
+        }
+
+        public void ConfigureLightSwordAsset(GameObject swordPrefab, Texture2D swordBaseMap)
+        {
+            customLightSwordPrefab = swordPrefab;
+            customLightSwordTexture = swordBaseMap;
+        }
+
+        public void ConfigureGreatSwordAsset(GameObject swordPrefab, Texture2D swordBaseMap)
+        {
+            customGreatSwordPrefab = swordPrefab;
+            customGreatSwordTexture = swordBaseMap;
         }
 
         public void ConfigureModularArmorSets(List<ModularArmorSetBinding> sets)
@@ -569,14 +586,116 @@ namespace AF.Client.Visuals
 
         private void BuildAttachedProps()
         {
-            _rightDaggerObj = AttachPropPrefab(twinDaggerRightPrefab, _propRightMount, "Prop_TwinDaggerR");
-            _leftDaggerObj = AttachPropPrefab(twinDaggerLeftPrefab, _propLeftMount, "Prop_TwinDaggerL");
-            _greatSwordObj = AttachPropPrefab(greatSwordPrefab, _propRightMount, "Prop_GreatSword");
+            if (customLightSwordPrefab != null)
+            {
+                _rightDaggerObj = AttachCustomSwordProp(customLightSwordPrefab, customLightSwordTexture, _propRightMount, "Prop_LightSword", 0.88f);
+                _leftDaggerObj = null;
+            }
+            else
+            {
+                _rightDaggerObj = AttachPropPrefab(twinDaggerRightPrefab, _propRightMount, "Prop_TwinDaggerR");
+                _leftDaggerObj = AttachPropPrefab(twinDaggerLeftPrefab, _propLeftMount, "Prop_TwinDaggerL");
+            }
+
+            if (customGreatSwordPrefab != null)
+            {
+                _greatSwordObj = AttachCustomSwordProp(customGreatSwordPrefab, customGreatSwordTexture, _propRightMount, "Prop_GreatSword", 1.52f);
+            }
+            else
+            {
+                _greatSwordObj = AttachPropPrefab(greatSwordPrefab, _propRightMount, "Prop_GreatSword");
+            }
+
             _arcaneStaffObj = BuildArcaneStaffProp(_propRightMount);
             _rodObj = AttachPropPrefab(fishingRodPrefab, _propRightMount, "Prop_FishingRod");
             _pickaxeObj = AttachPropPrefab(pickaxePrefab, _propRightMount, "Prop_Pickaxe");
             _axeObj = AttachPropPrefab(axePrefab, _propRightMount, "Prop_Axe");
             _shovelObj = AttachPropPrefab(shovelPrefab, _propRightMount, "Prop_Shovel");
+        }
+
+        private GameObject AttachCustomSwordProp(
+            GameObject prefab,
+            Texture2D baseMap,
+            Transform mount,
+            string propName,
+            float targetWorldLength)
+        {
+            if (prefab == null || mount == null) return null;
+
+            var pivot = new GameObject(propName);
+            pivot.transform.SetParent(mount, false);
+            pivot.transform.localPosition = Vector3.zero;
+            pivot.transform.localRotation = Quaternion.identity;
+            pivot.transform.localScale = Vector3.one;
+
+            // Preserve imported FBX root rotation and scale (100, 100, 100) on the child instance.
+            var model = Instantiate(prefab, pivot.transform, false);
+            model.transform.localPosition = Vector3.zero;
+
+            var anims = model.GetComponentsInChildren<Animator>(true);
+            for (int i = 0; i < anims.Length; i++)
+            {
+                if (anims[i] != null) DestroyImmediate(anims[i]);
+            }
+            StripVisualColliders(model);
+            UpgradeCustomMaterialsToUrp(model, baseMap);
+
+            bool isGuideDummy = mount.name.StartsWith("GuideDummy", StringComparison.Ordinal);
+            if (isGuideDummy)
+            {
+                pivot.transform.localPosition = Vector3.zero;
+                pivot.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+            else
+            {
+                Transform indexProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? (_avatarAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal)
+                        ?? _avatarAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal))
+                    : null;
+                Transform thumbProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? _avatarAnimator.GetBoneTransform(HumanBodyBones.RightThumbProximal)
+                    : null;
+
+                bool oriented = false;
+                if (indexProx != null && thumbProx != null)
+                {
+                    Vector3 handVec = indexProx.position - mount.position;
+                    float handSpan = handVec.magnitude;
+                    if (handSpan > 0.0001f)
+                    {
+                        Vector3 fingerDir = handVec / handSpan;
+                        Vector3 thumbDir = (thumbProx.position - mount.position).normalized;
+                        Vector3 bladeDir = Vector3.ProjectOnPlane(thumbDir, fingerDir).normalized;
+                        if (bladeDir.sqrMagnitude > 0.01f)
+                        {
+                            // In Unity's left-handed basis, Cross(fingerDir, bladeDir) points out of the right palm into curled fingers.
+                            Vector3 palmDir = Vector3.Cross(fingerDir, bladeDir).normalized;
+                            pivot.transform.position = mount.position + fingerDir * (handSpan * 0.95f) + palmDir * (handSpan * 0.55f);
+                            pivot.transform.rotation = Quaternion.LookRotation(fingerDir, bladeDir);
+                            oriented = true;
+                        }
+                    }
+                }
+
+                if (!oriented)
+                {
+                    pivot.transform.localPosition = new Vector3(0f, 0.05f, 0.01f);
+                    pivot.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                }
+            }
+
+            var mr = model.GetComponentInChildren<Renderer>(true);
+            if (mr != null)
+            {
+                float curWorldLen = Mathf.Max(mr.bounds.size.x, Mathf.Max(mr.bounds.size.y, mr.bounds.size.z));
+                if (curWorldLen > 0.0001f)
+                {
+                    float scaleFactor = Mathf.Clamp(targetWorldLength / curWorldLen, 0.01f, 200f);
+                    pivot.transform.localScale = Vector3.one * scaleFactor;
+                }
+            }
+
+            return pivot;
         }
 
         private static GameObject AttachPropPrefab(GameObject prefab, Transform mount, string nameOverride)

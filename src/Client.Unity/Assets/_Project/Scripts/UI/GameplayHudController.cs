@@ -27,17 +27,26 @@ namespace AF.Client.UI
         private RectTransform _hudRoot;
 
         // Top-Left
+        private Image _topLeftPanelImage;
+        private Outline _topLeftPanelOutline;
         private TextMeshProUGUI _farmBannerText;
         private TextMeshProUGUI _playerHeaderText;
+        private GameObject _networkBadgeGo;
         private TextMeshProUGUI _networkBadgeText;
+        private GameObject _hpBarGo;
         private Image _hpFill;
         private TextMeshProUGUI _hpLabel;
+        private GameObject _staminaBarGo;
         private Image _staminaFill;
         private TextMeshProUGUI _staminaLabel;
+        private GameObject _buffRowGo;
         private TextMeshProUGUI _buffText;
         private TextMeshProUGUI _tripLootText;
+        private GameObject _combatLoadoutRowGo;
         private TextMeshProUGUI _weaponLoadoutText;
         private TextMeshProUGUI _flaskStatusText;
+        private float _combatHudKeepAliveTimer;
+        private const float CombatHudFadeDelaySec = 4.0f;
 
         // Top-Center Boss + Visitor Banner
         private GameObject _bossPanel;
@@ -50,9 +59,14 @@ namespace AF.Client.UI
 
         // Bottom-Center Interact Prompt
         private GameObject _interactPill;
+        private RectTransform _interactPillRect;
         private TextMeshProUGUI _interactText;
 
         // Top-Right Status & Toast Feed
+        private RectTransform _statusPanelRect;
+        private Image _statusPanelImage;
+        private Outline _statusPanelOutline;
+        private GameObject _statusHeaderRowGo;
         private TextMeshProUGUI _statusHeaderTitle;
         private TextMeshProUGUI _statusCurrentText;
         private TextMeshProUGUI _toastFeedText;
@@ -65,7 +79,17 @@ namespace AF.Client.UI
         private TextMeshProUGUI _openSkinBtnLabel;
 
         // Bottom-Left Hotkeys Legend
+        private GameObject _hotkeysPanelGo;
         private TextMeshProUGUI _hotkeysText;
+
+        // Center Ranged Crosshair
+        private GameObject _crosshairGo;
+        private RectTransform _crosshairTopTick;
+        private RectTransform _crosshairBottomTick;
+        private RectTransform _crosshairLeftTick;
+        private RectTransform _crosshairRightTick;
+        private Image[] _crosshairImages;
+        private HomesteadBuildModeController _cachedBuildMode;
 
         // Bottom-Center MOBA Circular Skill Bar
         private struct SkillSlotWidget
@@ -117,6 +141,7 @@ namespace AF.Client.UI
             }
             RefreshLocalization();
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
         }
 
         private void OnDisable()
@@ -150,6 +175,11 @@ namespace AF.Client.UI
                 BindExistingWidgets();
                 if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null && _openSkinBtnLabel != null && _skillBarRect != null)
                 {
+                    if (_crosshairGo == null)
+                    {
+                        BuildRangedCrosshair();
+                    }
+                    ApplyCleanHudDefaults();
                     return;
                 }
                 AFUiTheme.ClearChildren(_hudRoot);
@@ -166,22 +196,65 @@ namespace AF.Client.UI
             BuildTopRightStatusFeed();
             BuildBottomLeftHotkeys();
             BuildBottomCenterSkillBar();
+            BuildRangedCrosshair();
+            ApplyCleanHudDefaults();
             RefreshLocalization();
+        }
+
+        private void ApplyCleanHudDefaults()
+        {
+            if (_statusHeaderRowGo != null) _statusHeaderRowGo.SetActive(false);
+            if (_statusCurrentText != null) _statusCurrentText.gameObject.SetActive(false);
+            if (_statusPanelRect != null)
+            {
+                _statusPanelRect.sizeDelta = new Vector2(420f, 96f);
+            }
+            if (_hotkeysPanelGo != null) _hotkeysPanelGo.SetActive(false);
+            if (_skillBarRect != null) _skillBarRect.gameObject.SetActive(false);
+            if (_crosshairGo != null) _crosshairGo.SetActive(false);
+            UpdateToastText();
         }
 
         private void BindExistingWidgets()
         {
+            var topLeftRt = _hudRoot.Find("TopLeftPanel") as RectTransform;
+            _topLeftPanelImage = topLeftRt != null ? topLeftRt.GetComponent<Image>() : null;
+            _topLeftPanelOutline = topLeftRt != null ? topLeftRt.GetComponent<Outline>() : null;
             _farmBannerText = _hudRoot.Find("TopLeftPanel/FarmBanner")?.GetComponent<TextMeshProUGUI>();
             _playerHeaderText = _hudRoot.Find("TopLeftPanel/PlayerHeader")?.GetComponent<TextMeshProUGUI>();
             _networkBadgeText = _hudRoot.Find("TopLeftPanel/NetworkBadge")?.GetComponent<TextMeshProUGUI>();
+            _networkBadgeGo = _networkBadgeText != null ? _networkBadgeText.gameObject : null;
+            _hpBarGo = _hudRoot.Find("TopLeftPanel/HpBar")?.gameObject;
             _hpFill = _hudRoot.Find("TopLeftPanel/HpBar/Fill")?.GetComponent<Image>();
             _hpLabel = _hudRoot.Find("TopLeftPanel/HpBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _staminaBarGo = _hudRoot.Find("TopLeftPanel/StaminaBar")?.gameObject;
             _staminaFill = _hudRoot.Find("TopLeftPanel/StaminaBar/Fill")?.GetComponent<Image>();
             _staminaLabel = _hudRoot.Find("TopLeftPanel/StaminaBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _buffRowGo = _hudRoot.Find("TopLeftPanel/BuffRow")?.gameObject;
             _buffText = _hudRoot.Find("TopLeftPanel/BuffRow/BuffLabel")?.GetComponent<TextMeshProUGUI>();
             _tripLootText = _hudRoot.Find("TopLeftPanel/BuffRow/TripLootLabel")?.GetComponent<TextMeshProUGUI>();
+            _combatLoadoutRowGo = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow")?.gameObject;
             _weaponLoadoutText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/WeaponLabel")?.GetComponent<TextMeshProUGUI>();
             _flaskStatusText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/FlaskLabel")?.GetComponent<TextMeshProUGUI>();
+
+            var interactRt = _hudRoot.Find("InteractPromptPill") as RectTransform;
+            _interactPillRect = interactRt;
+            _statusPanelRect = _hudRoot.Find("StatusFeedPanel") as RectTransform;
+            _statusPanelImage = _statusPanelRect != null ? _statusPanelRect.GetComponent<Image>() : null;
+            _statusPanelOutline = _statusPanelRect != null ? _statusPanelRect.GetComponent<Outline>() : null;
+            _statusHeaderRowGo = _hudRoot.Find("StatusFeedPanel/HeaderRow")?.gameObject;
+            _hotkeysPanelGo = _hudRoot.Find("HotkeysLegendPanel")?.gameObject;
+
+            var existingCrosshair = _hudRoot.Find("RangedCrosshair") as RectTransform;
+            if (existingCrosshair != null)
+            {
+                _crosshairGo = existingCrosshair.gameObject;
+                _crosshairTopTick = existingCrosshair.Find("TickTop") as RectTransform;
+                _crosshairBottomTick = existingCrosshair.Find("TickBottom") as RectTransform;
+                _crosshairLeftTick = existingCrosshair.Find("TickLeft") as RectTransform;
+                _crosshairRightTick = existingCrosshair.Find("TickRight") as RectTransform;
+                _crosshairImages = existingCrosshair.GetComponentsInChildren<Image>(true);
+            }
 
             _bossPanel = _hudRoot.Find("BossHudPanel")?.gameObject;
             if (_bossPanel != null)
@@ -276,11 +349,13 @@ namespace AF.Client.UI
         private void BuildTopLeftPanel()
         {
             var panel = AFUiTheme.CreatePanel(_hudRoot, "TopLeftPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderGold);
+            _topLeftPanelImage = panel.GetComponent<Image>();
+            _topLeftPanelOutline = panel.GetComponent<Outline>();
             panel.anchorMin = new Vector2(0f, 1f);
             panel.anchorMax = new Vector2(0f, 1f);
             panel.pivot = new Vector2(0f, 1f);
             panel.anchoredPosition = new Vector2(16f, -16f);
-            panel.sizeDelta = new Vector2(460f, 190f);
+            panel.sizeDelta = new Vector2(420f, 190f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -309,12 +384,16 @@ namespace AF.Client.UI
             _playerHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
 
             _networkBadgeText = AFUiTheme.CreateText(panel, "NetworkBadge", "Offline | SignalR: Off", 13f, bold: false, color: AFUiTheme.TextSecondary);
-            _networkBadgeText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            _networkBadgeGo = _networkBadgeText.gameObject;
+            _networkBadgeGo.AddComponent<LayoutElement>().preferredHeight = 20f;
 
             (_hpFill, _hpLabel) = AFUiTheme.CreateProgressBar(panel, "HpBar", AFUiTheme.HpFill, 22f, 13f);
+            _hpBarGo = _hpFill != null ? _hpFill.transform.parent.gameObject : null;
             (_staminaFill, _staminaLabel) = AFUiTheme.CreateProgressBar(panel, "StaminaBar", AFUiTheme.StaminaFill, 20f, 13f);
+            _staminaBarGo = _staminaFill != null ? _staminaFill.transform.parent.gameObject : null;
 
             var buffRow = AFUiTheme.CreateRect(panel, "BuffRow");
+            _buffRowGo = buffRow.gameObject;
             buffRow.gameObject.AddComponent<LayoutElement>().minHeight = 22f;
             var hlg = buffRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8f;
@@ -332,6 +411,7 @@ namespace AF.Client.UI
             lootLe.minWidth = 115f;
 
             var loadoutRow = AFUiTheme.CreateRect(panel, "CombatLoadoutRow");
+            _combatLoadoutRowGo = loadoutRow.gameObject;
             loadoutRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
             var loadoutHlg = loadoutRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             loadoutHlg.spacing = 8f;
@@ -396,10 +476,11 @@ namespace AF.Client.UI
         {
             var pill = AFUiTheme.CreatePanel(_hudRoot, "InteractPromptPill", new Color(0.07f, 0.09f, 0.13f, 0.95f), true, AFUiTheme.BorderGold);
             _interactPill = pill.gameObject;
+            _interactPillRect = pill;
             pill.anchorMin = new Vector2(0.5f, 0f);
             pill.anchorMax = new Vector2(0.5f, 0f);
             pill.pivot = new Vector2(0.5f, 0f);
-            pill.anchoredPosition = new Vector2(0f, 96f);
+            pill.anchoredPosition = new Vector2(0f, 28f);
             pill.sizeDelta = new Vector2(440f, 42f);
 
             _interactText = AFUiTheme.CreateText(pill, "InteractLabel", string.Empty, 16f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
@@ -409,12 +490,15 @@ namespace AF.Client.UI
 
         private void BuildTopRightStatusFeed()
         {
-            var panel = AFUiTheme.CreatePanel(_hudRoot, "StatusFeedPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderSubtle);
+            var panel = AFUiTheme.CreatePanel(_hudRoot, "StatusFeedPanel", new Color(0.06f, 0.08f, 0.12f, 0.72f), true, AFUiTheme.BorderSubtle);
+            _statusPanelRect = panel;
+            _statusPanelImage = panel.GetComponent<Image>();
+            _statusPanelOutline = panel.GetComponent<Outline>();
             panel.anchorMin = new Vector2(1f, 1f);
             panel.anchorMax = new Vector2(1f, 1f);
             panel.pivot = new Vector2(1f, 1f);
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            panel.sizeDelta = new Vector2(780f, 160f);
+            panel.sizeDelta = new Vector2(420f, 96f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -428,6 +512,7 @@ namespace AF.Client.UI
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             var headerRow = AFUiTheme.CreateRect(panel, "HeaderRow");
+            _statusHeaderRowGo = headerRow.gameObject;
             headerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 30f;
             var hlg = headerRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 6f;
@@ -475,6 +560,7 @@ namespace AF.Client.UI
         private void BuildBottomLeftHotkeys()
         {
             var panel = AFUiTheme.CreatePanel(_hudRoot, "HotkeysLegendPanel", new Color(0.06f, 0.08f, 0.11f, 0.86f), true, AFUiTheme.BorderSubtle);
+            _hotkeysPanelGo = panel.gameObject;
             panel.anchorMin = new Vector2(0f, 0f);
             panel.anchorMax = new Vector2(0f, 0f);
             panel.pivot = new Vector2(0f, 0f);
@@ -483,6 +569,42 @@ namespace AF.Client.UI
 
             _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 12f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
             AFUiTheme.Stretch(_hotkeysText.rectTransform, 10f, 10f, 2f, 2f);
+            _hotkeysPanelGo.SetActive(false);
+        }
+
+        private void BuildRangedCrosshair()
+        {
+            if (_crosshairGo != null) return;
+
+            var root = AFUiTheme.CreateRect(_hudRoot, "RangedCrosshair");
+            _crosshairGo = root.gameObject;
+            root.anchorMin = new Vector2(0.5f, 0.5f);
+            root.anchorMax = new Vector2(0.5f, 0.5f);
+            root.pivot = new Vector2(0.5f, 0.5f);
+            root.anchoredPosition = Vector2.zero;
+            root.sizeDelta = new Vector2(36f, 36f);
+
+            Image CreatePart(string partName, Vector2 size, Vector2 pos, out RectTransform rt)
+            {
+                rt = AFUiTheme.CreateRect(root, partName);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = pos;
+                rt.sizeDelta = size;
+                var img = rt.gameObject.AddComponent<Image>();
+                img.color = new Color(1f, 1f, 1f, 0.42f);
+                img.raycastTarget = false;
+                return img;
+            }
+
+            var dot = CreatePart("CenterDot", new Vector2(3f, 3f), Vector2.zero, out _);
+            var top = CreatePart("TickTop", new Vector2(1.5f, 6f), new Vector2(0f, 8.5f), out _crosshairTopTick);
+            var bot = CreatePart("TickBottom", new Vector2(1.5f, 6f), new Vector2(0f, -8.5f), out _crosshairBottomTick);
+            var left = CreatePart("TickLeft", new Vector2(6f, 1.5f), new Vector2(-8.5f, 0f), out _crosshairLeftTick);
+            var right = CreatePart("TickRight", new Vector2(6f, 1.5f), new Vector2(8.5f, 0f), out _crosshairRightTick);
+            _crosshairImages = new[] { dot, top, bot, left, right };
+            _crosshairGo.SetActive(false);
         }
 
         private void BuildBottomCenterSkillBar()
@@ -689,12 +811,14 @@ namespace AF.Client.UI
         {
             RefreshLocalization();
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
             ScanInteractablePrompt();
         }
 
         private void OnSessionChanged()
         {
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
         }
 
         private void OnStatusChanged(string msg)
@@ -711,9 +835,9 @@ namespace AF.Client.UI
             _toasts.Add(new ToastEntry
             {
                 Message = msg,
-                ExpiresAtRealtime = Time.realtimeSinceStartup + 6f
+                ExpiresAtRealtime = Time.realtimeSinceStartup + 3.5f
             });
-            while (_toasts.Count > 4)
+            while (_toasts.Count > 3)
             {
                 _toasts.RemoveAt(0);
             }
@@ -791,6 +915,7 @@ namespace AF.Client.UI
             }
 
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
 
             if (Time.unscaledTime >= _nextPromptScanTimer)
             {
@@ -865,13 +990,23 @@ namespace AF.Client.UI
             if (_networkBadgeText != null)
             {
                 var nm = NetworkManager.Singleton;
-                string ngoStatus = (nm != null && nm.IsListening)
-                    ? (nm.IsHost ? "Host" : "Client")
-                    : LocalizationManager.Get("ui.offline");
-                string srStatus = (_cachedSignalR != null && _cachedSignalR.IsConnected)
-                    ? LocalizationManager.Get("ui.connected")
-                    : LocalizationManager.Get("ui.disconnected");
-                _networkBadgeText.text = $"NGO: {ngoStatus}  |  SignalR: {srStatus}";
+                bool ngoActive = nm != null && nm.IsListening;
+                bool srConnected = _cachedSignalR != null && _cachedSignalR.IsConnected;
+                bool showNet = ngoActive || srConnected;
+                if (_networkBadgeGo != null && _networkBadgeGo.activeSelf != showNet)
+                {
+                    _networkBadgeGo.SetActive(showNet);
+                }
+                if (showNet)
+                {
+                    string ngoStatus = ngoActive
+                        ? (nm.IsHost ? "Host" : "Client")
+                        : LocalizationManager.Get("ui.offline");
+                    string srStatus = srConnected
+                        ? LocalizationManager.Get("ui.connected")
+                        : LocalizationManager.Get("ui.disconnected");
+                    _networkBadgeText.text = $"NGO: {ngoStatus}  |  SignalR: {srStatus}";
+                }
             }
 
             float curHp = 100f;
@@ -892,6 +1027,48 @@ namespace AF.Client.UI
                 curHp = maxHp;
                 maxStam = eff.MaxStamina;
                 curStam = maxStam;
+            }
+
+            // Elden Ring Auto-HUD: always visible in BossArenaScene; in HomesteadScene fades out 4s after combat ends
+            bool isBossScene = sceneName == AFSceneNames.BossArenaScene;
+            bool isInCombatAction = _cachedPlayer != null && (
+                _cachedPlayer.CombatModel.IsAttacking
+                || _cachedPlayer.CombatModel.IsParrying
+                || _cachedPlayer.CombatModel.IsBlocking
+                || _cachedPlayer.CombatModel.IsInvulnerable
+                || _cachedPlayer.CombatModel.IsSprinting
+                || _cachedPlayer.CombatModel.IsCharging
+                || _cachedPlayer.CombatModel.IsDrinkingFlask
+                || _cachedPlayer.CombatModel.IsIncapacitated
+                || _cachedPlayer.CombatModel.IsGettingUp
+                || _cachedPlayer.IsDrawingBow
+                || curHp < maxHp - 0.5f
+                || curStam < maxStam - 0.5f);
+
+            if (isBossScene || isInCombatAction)
+            {
+                _combatHudKeepAliveTimer = CombatHudFadeDelaySec;
+            }
+            else if (_combatHudKeepAliveTimer > 0f)
+            {
+                _combatHudKeepAliveTimer = Mathf.Max(0f, _combatHudKeepAliveTimer - Time.unscaledDeltaTime);
+            }
+
+            bool showCombatHud = isBossScene || _combatHudKeepAliveTimer > 0f;
+            if (_hpBarGo != null && _hpBarGo.activeSelf != showCombatHud) _hpBarGo.SetActive(showCombatHud);
+            if (_staminaBarGo != null && _staminaBarGo.activeSelf != showCombatHud) _staminaBarGo.SetActive(showCombatHud);
+            if (_buffRowGo != null && _buffRowGo.activeSelf != showCombatHud) _buffRowGo.SetActive(showCombatHud);
+            if (_combatLoadoutRowGo != null && _combatLoadoutRowGo.activeSelf != showCombatHud) _combatLoadoutRowGo.SetActive(showCombatHud);
+
+            if (_topLeftPanelImage != null)
+            {
+                _topLeftPanelImage.color = showCombatHud
+                    ? AFUiTheme.PanelBackground
+                    : new Color(0.06f, 0.08f, 0.12f, 0.52f);
+            }
+            if (_topLeftPanelOutline != null)
+            {
+                _topLeftPanelOutline.enabled = showCombatHud;
             }
 
             if (_hpFill != null) _hpFill.fillAmount = Mathf.Clamp01(curHp / maxHp);
@@ -988,7 +1165,64 @@ namespace AF.Client.UI
 
             UpdateBossHud(sceneName);
             UpdateVisitorBanner(session);
-            UpdateSkillActionBar(sceneName);
+        }
+
+        private void UpdateRangedCrosshair()
+        {
+            if (_crosshairGo == null) return;
+
+            if (_cachedBuildMode == null)
+            {
+                _cachedBuildMode = FindFirstObjectByType<HomesteadBuildModeController>();
+            }
+            bool buildActive = _cachedBuildMode != null && _cachedBuildMode.IsBuildModeActive;
+            bool modalOpen = IsAnyUiModalBlocking();
+            bool isRanged = _cachedPlayer != null
+                && _cachedPlayer.IsLocalControlActive
+                && !_cachedPlayer.CombatModel.IsDead
+                && _cachedPlayer.CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
+                && !modalOpen
+                && !buildActive;
+
+            if (_crosshairGo.activeSelf != isRanged)
+            {
+                _crosshairGo.SetActive(isRanged);
+            }
+            if (!isRanged) return;
+
+            float charge01 = _cachedPlayer.BowDrawCharge01;
+            float spread = _cachedPlayer.IsDrawingBow ? Mathf.Lerp(8.5f, 4.5f, charge01) : 8.5f;
+            if (_crosshairTopTick != null) _crosshairTopTick.anchoredPosition = new Vector2(0f, spread);
+            if (_crosshairBottomTick != null) _crosshairBottomTick.anchoredPosition = new Vector2(0f, -spread);
+            if (_crosshairLeftTick != null) _crosshairLeftTick.anchoredPosition = new Vector2(-spread, 0f);
+            if (_crosshairRightTick != null) _crosshairRightTick.anchoredPosition = new Vector2(spread, 0f);
+
+            Color col = _cachedPlayer.IsDrawingBow
+                ? Color.Lerp(new Color(1f, 1f, 1f, 0.65f), new Color(1f, 0.90f, 0.40f, 0.88f), charge01)
+                : new Color(1f, 1f, 1f, 0.42f);
+            if (_crosshairImages != null)
+            {
+                for (int i = 0; i < _crosshairImages.Length; i++)
+                {
+                    if (_crosshairImages[i] != null)
+                    {
+                        _crosshairImages[i].color = col;
+                    }
+                }
+            }
+        }
+
+        private static bool IsAnyUiModalBlocking()
+        {
+            return (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
+                   || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
+                   || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
+                   || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen)
+                   || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
+                   || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
+                   || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
+                   || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive)
+                   || (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen);
         }
 
         private void UpdateSkillActionBar(string sceneName)
@@ -1186,14 +1420,37 @@ namespace AF.Client.UI
                 prompt = LocalizationManager.Get("ui.interact_prefix") + prompt;
             }
 
+            if (_interactPillRect != null)
+            {
+                bool quickbarVisible = FarmSeedQuickbarUI.Instance != null && FarmSeedQuickbarUI.Instance.IsBarVisible;
+                float targetY = quickbarVisible ? 104f : 28f;
+                if (Mathf.Abs(_interactPillRect.anchoredPosition.y - targetY) > 0.5f)
+                {
+                    _interactPillRect.anchoredPosition = new Vector2(0f, targetY);
+                }
+            }
+
             _interactText.text = prompt;
             if (!_interactPill.activeSelf) _interactPill.SetActive(true);
         }
 
         private void UpdateToastText()
         {
+            bool hasToasts = _toasts.Count > 0;
+            if (_statusPanelImage != null)
+            {
+                _statusPanelImage.enabled = hasToasts;
+            }
+            if (_statusPanelOutline != null)
+            {
+                _statusPanelOutline.enabled = hasToasts;
+            }
+            if (_toastFeedText != null && _toastFeedText.gameObject.activeSelf != hasToasts)
+            {
+                _toastFeedText.gameObject.SetActive(hasToasts);
+            }
             if (_toastFeedText == null) return;
-            if (_toasts.Count == 0)
+            if (!hasToasts)
             {
                 _toastFeedText.text = string.Empty;
                 return;

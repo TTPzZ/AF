@@ -59,8 +59,8 @@ namespace AF.Client.Combat
             }
 
             var proj = go.AddComponent<CombatProjectile>();
-            Vector3 flatDir = new Vector3(direction.x, 0f, direction.z);
-            proj._direction = flatDir.sqrMagnitude > 0.001f ? flatDir.normalized : Vector3.forward;
+            Vector3 normDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
+            proj._direction = normDir;
             proj._speed = Mathf.Max(2f, speed);
             proj._damage = Mathf.Max(1f, damage);
             proj._hitRadius = Mathf.Max(0.25f, hitRadius);
@@ -99,6 +99,20 @@ namespace AF.Client.Combat
             transform.position += _direction * (_speed * dt);
             float pulse = 1f + Mathf.Sin(_age * 18f) * 0.12f;
             transform.localScale = Vector3.one * ((_fromPlayer ? 0.34f : 0.44f) * pulse);
+
+            if (transform.position.y <= 0.05f && _direction.y < -0.05f)
+            {
+                if (_hasAuthority)
+                {
+                    CombatFeedbackManager.SpawnImpactBurst(
+                        new Vector3(transform.position.x, 0.08f, transform.position.z),
+                        _fromPlayer ? new Color(0.35f, 0.92f, 1f) : new Color(0.95f, 0.22f, 0.45f),
+                        0.5f,
+                        0.15f);
+                }
+                Destroy(gameObject);
+                return;
+            }
 
             if (!_hasAuthority)
             {

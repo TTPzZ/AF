@@ -105,17 +105,20 @@ namespace AF.Client.Tests.PlayMode
             Assert.IsNotNull(indicator);
             var indicatorVisual = solo.transform.Find("SkillIndicatorVisual");
             Assert.IsNotNull(indicatorVisual);
-            ClientRuntimeConfig.SaveShowGroundIndicator(false);
-            yield return null;
-            Assert.IsFalse(indicatorVisual.gameObject.activeSelf, "GroundSkillIndicator must hide when disabled in settings.");
             ClientRuntimeConfig.SaveShowGroundIndicator(true);
             ClientRuntimeConfig.SaveCameraSensitivity(ClientRuntimeConfig.DefaultCameraSensitivity);
             yield return null;
-            Assert.IsTrue(indicatorVisual.gameObject.activeSelf, "GroundSkillIndicator must show when enabled in settings.");
+            Assert.IsFalse(indicatorVisual.gameObject.activeSelf, "GroundSkillIndicator must remain hidden (replaced by center crosshair).");
+
+            var diegeticRing = solo.transform.Find("DiegeticStaminaRing")?.GetComponent<LineRenderer>();
+            if (diegeticRing != null)
+            {
+                Assert.IsFalse(diegeticRing.enabled, "DiegeticStaminaRing under feet must remain disabled.");
+            }
 
             var nameplate = solo.transform.Find("OverheadNameplate");
             Assert.IsNotNull(nameplate, "Player OverheadNameplate missing.");
-            Assert.IsTrue(nameplate.gameObject.activeSelf, "Player OverheadNameplate must be visible in Solo mode.");
+            Assert.IsFalse(nameplate.gameObject.activeSelf, "Local player OverheadNameplate must remain hidden (no duplicate HP bar).");
             Assert.IsNotNull(nameplate.Find("LevelBadge/LevelText"));
             Assert.IsNotNull(nameplate.Find("HpTrack/Seg_1"));
 
@@ -124,6 +127,24 @@ namespace AF.Client.Tests.PlayMode
             {
                 Assert.IsNotNull(GameplayHudController.Instance.transform.Find($"HudRoot/ActionSkillBar/SkillSlot_{i}"), $"Missing SkillSlot_{i}");
             }
+            var actionBar = GameplayHudController.Instance.transform.Find("HudRoot/ActionSkillBar");
+            Assert.IsNotNull(actionBar);
+            Assert.IsFalse(actionBar.gameObject.activeSelf, "ActionSkillBar should stay hidden for minimalist Elden Ring HUD.");
+            var hotkeysPanel = GameplayHudController.Instance.transform.Find("HudRoot/HotkeysLegendPanel");
+            Assert.IsNotNull(hotkeysPanel);
+            Assert.IsFalse(hotkeysPanel.gameObject.activeSelf, "HotkeysLegendPanel should stay hidden for minimalist Elden Ring HUD.");
+
+            var crosshair = GameplayHudController.Instance.transform.Find("HudRoot/RangedCrosshair");
+            Assert.IsNotNull(crosshair, "RangedCrosshair missing from HudRoot.");
+            var soloCombat = solo.GetComponent<PlayerCombatController>();
+            Assert.IsNotNull(soloCombat);
+            soloCombat.CombatModel.SetWeaponArchetype(WeaponArchetype.LightSword);
+            yield return null;
+            Assert.IsFalse(crosshair.gameObject.activeSelf, "RangedCrosshair must hide for melee LightSword.");
+            soloCombat.CombatModel.SetWeaponArchetype(WeaponArchetype.RangedBowStaff);
+            yield return null;
+            Assert.IsTrue(crosshair.gameObject.activeSelf, "RangedCrosshair must show when RangedBowStaff is equipped.");
+            soloCombat.CombatModel.SetWeaponArchetype(WeaponArchetype.LightSword);
 
             Assert.IsNotNull(GameplayHudController.Instance.transform.Find("HudRoot/StatusFeedPanel/HeaderRow/OpenSkinButton"), "Missing OpenSkinButton on HUD.");
             Assert.IsNotNull(SkinSwitcherModalUI.Instance, "SkinSwitcherModalUI missing in HomesteadScene.");
@@ -254,9 +275,10 @@ namespace AF.Client.Tests.PlayMode
             for (int f = 0; f < 4; f++) yield return null;
             Assert.IsNull(GameObject.Find("VFX_DashAfterimage"), "Dodge must not spawn VFX_DashAfterimage.");
             Assert.IsNull(GameObject.Find("VFX_Burst"), "Dodge must not spawn VFX_Burst.");
-            int waitGuard = 0;
-            while (combat.CombatModel.IsInvulnerable && waitGuard++ < 300)
+            float waitElapsed = 0f;
+            while (combat.CombatModel.IsInvulnerable && waitElapsed < 2.0f)
             {
+                waitElapsed += Time.deltaTime;
                 yield return null;
             }
             yield return null;
@@ -265,7 +287,10 @@ namespace AF.Client.Tests.PlayMode
             SkinSwitcherModalUI.Instance.SetOpen(false);
             yield return null;
             combat.CombatModel.SetWeaponArchetype(WeaponArchetype.RangedBowStaff);
-            Assert.IsTrue(combat.TriggerAttack(), "TriggerAttack must succeed for WASD attack lock verification.");
+            var cmDiag = combat.CombatModel;
+            Assert.IsTrue(
+                combat.TriggerAttack(),
+                $"TriggerAttack must succeed for WASD attack lock verification (invuln={cmDiag.IsInvulnerable}, cd={cmDiag.AttackCooldownTimer:F3}, parryRec={cmDiag.IsInParryRecovery}, blk={cmDiag.IsBlocking}, stam={cmDiag.CurrentStamina:F1}, dead={cmDiag.IsDead}).");
             Assert.IsTrue(combat.CombatModel.IsAttacking, "CombatModel.IsAttacking must be true during active attack.");
             Vector3 attackStartPos = solo.transform.position;
             Press(_keyboard.wKey);
@@ -275,9 +300,10 @@ namespace AF.Client.Tests.PlayMode
                 new Vector2(attackStartPos.x, attackStartPos.z),
                 new Vector2(solo.transform.position.x, solo.transform.position.z));
             Assert.Less(horizDrift, 0.05f, $"Player should not move via WASD during active attack (drift={horizDrift:F3}m).");
-            waitGuard = 0;
-            while (combat.CombatModel.IsAttacking && waitGuard++ < 300)
+            waitElapsed = 0f;
+            while (combat.CombatModel.IsAttacking && waitElapsed < 2.0f)
             {
+                waitElapsed += Time.deltaTime;
                 yield return null;
             }
             combat.CombatModel.SetWeaponArchetype(WeaponArchetype.LightSword);
@@ -329,17 +355,56 @@ namespace AF.Client.Tests.PlayMode
             Assert.IsNotNull(cam, "TopDownCameraFollow must exist in BossArenaScene.");
             Assert.IsNotNull(cam.Target, "Camera must resolve local player target.");
 
-            // Default Souls framing (~6m distance, ~20 deg pitch)
+            // Default Elden Ring framing (~4.0m distance, ~12 deg pitch)
             Assert.GreaterOrEqual(cam.CurrentDistance, cam.MinDistance);
-            Assert.LessOrEqual(cam.CurrentDistance, 7.0f);
-            Assert.AreEqual(20f, cam.CurrentPitch, 2.5f);
+            Assert.LessOrEqual(cam.CurrentDistance, 5.0f);
+            Assert.AreEqual(12f, cam.CurrentPitch, 2.5f);
 
-            // Zoom clamp limits (4.8m Souls close-up .. 23m top-down overview)
+            // Zoom clamp limits (2.2m Elden Ring close-up .. 20m overview)
             cam.SetZoomDistance(1.0f);
             Assert.AreEqual(cam.MinDistance, cam.CurrentDistance, 0.01f);
             cam.SetZoomDistance(99.0f);
             Assert.AreEqual(cam.MaxDistance, cam.CurrentDistance, 0.01f);
-            cam.SetZoomDistance(6.0f);
+            cam.SetZoomDistance(4.0f);
+
+            // First-person mode hides ModelSlot renderers cleanly and restores them on exit
+            cam.SetFirstPerson(true);
+            yield return null;
+            Assert.IsTrue(cam.IsFirstPerson, "SetFirstPerson(true) must activate first-person mode.");
+            var modelSlot = cam.Target.Find("ModelSlot");
+            if (modelSlot != null)
+            {
+                foreach (var r in modelSlot.GetComponentsInChildren<Renderer>(true))
+                {
+                    Assert.IsTrue(r.forceRenderingOff, $"Renderer {r.name} under ModelSlot must be hidden in first-person.");
+                }
+            }
+            cam.SetFirstPerson(false);
+            yield return null;
+            Assert.IsFalse(cam.IsFirstPerson, "SetFirstPerson(false) must exit first-person mode.");
+            if (modelSlot != null)
+            {
+                foreach (var r in modelSlot.GetComponentsInChildren<Renderer>(true))
+                {
+                    Assert.IsFalse(r.forceRenderingOff, $"Renderer {r.name} under ModelSlot must restore rendering on exiting first-person.");
+                }
+            }
+
+            // Full 3D (360 deg) projectile aiming preserves positive Y pitch
+            Vector3 projOrigin = cam.Target.position + Vector3.up * 1.2f;
+            var pitchedProj = CombatProjectile.Spawn(
+                projOrigin,
+                new Vector3(0f, 0.7f, 0.7f),
+                12f,
+                10f,
+                fromPlayer: true,
+                Color.cyan,
+                hasAuthority: false);
+            Assert.Greater(pitchedProj.Direction.y, 0.5f, "CombatProjectile must preserve 3D vertical pitch for 360-degree aiming.");
+            yield return null;
+            yield return null;
+            Assert.Greater(pitchedProj.transform.position.y, projOrigin.y, "Upward-pitched projectile must ascend over frames.");
+            UnityEngine.Object.Destroy(pitchedProj.gameObject);
 
             // Free orbit & pitch limits (8..72 deg) + camera-relative forward basis
             cam.AdjustOrbit(90f, 100f, immediate: true);
@@ -352,7 +417,8 @@ namespace AF.Client.Tests.PlayMode
             Assert.AreEqual(cam.MinPitch, cam.CurrentPitch, 0.01f);
             yield return null;
             Assert.Greater(cam.transform.forward.y, 0.8f, "Negative pitch must genuinely aim camera upward toward the sky.");
-            Assert.GreaterOrEqual(cam.transform.position.y, cam.Target.position.y + 0.2f, "Camera must stay above ground when looking up.");
+            Assert.GreaterOrEqual(cam.transform.position.y, cam.Target.position.y - 0.80f, "Camera must stay above ground when looking up.");
+            Assert.GreaterOrEqual(cam.transform.position.y, 0.20f, "Camera world height must stay cleanly above terrain.");
 
             // Smart MMB/V toggle: locks onto ArenaSentinelBoss then unlocks cleanly
             var boss = GameObject.Find("ArenaSentinelBoss");

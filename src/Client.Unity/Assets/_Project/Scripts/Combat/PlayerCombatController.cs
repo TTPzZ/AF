@@ -172,6 +172,8 @@ namespace AF.Client.Combat
 
         public Vector3 AimDirection => _facingDirection;
         public bool IsLocalControlActive => !IsSpawned || IsOwner;
+        public bool IsDrawingBow => _isDrawingBow;
+        public float BowDrawCharge01 => _isDrawingBow ? Mathf.Clamp01(_bowDrawElapsed / 0.35f) : 0f;
 
         private void Awake()
         {
@@ -1045,8 +1047,9 @@ namespace AF.Client.Combat
             }
 
             if (camFollow != null
-                && CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
-                && (CombatModel.IsCharging || CombatModel.IsAttacking || _isDrawingBow))
+                && ((CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
+                     && (CombatModel.IsCharging || CombatModel.IsAttacking || _isDrawingBow))
+                    || (camFollow.IsFirstPerson && !CombatModel.IsInvulnerable)))
             {
                 _facingDirection = camFollow.GetCameraForwardXZ();
                 transform.forward = _facingDirection;
@@ -1440,8 +1443,24 @@ namespace AF.Client.Combat
                 float projSpeed = (isBow && isCharged) ? profile.ProjectileSpeed * 1.25f : profile.ProjectileSpeed;
                 float rangedDamage = (isBow && isCharged) ? damage * 1.45f : damage;
                 Vector3 spawnOrigin = isBow
-                    ? transform.position + _facingDirection * 0.90f + Vector3.up * 1.05f
-                    : transform.position + _facingDirection * 0.85f + Vector3.up * 0.95f;
+                    ? transform.position + _facingDirection * 0.90f + Vector3.up * 0.14f
+                    : transform.position + _facingDirection * 0.85f + Vector3.up * 0.06f;
+                Vector3 shotDir3D = ComputeRangedAimDirection3D(spawnOrigin);
+
+                var fpCamFollow = TopDownCameraFollow.Instance;
+                if (fpCamFollow != null && fpCamFollow.IsFirstPerson && Camera.main != null)
+                {
+                    spawnOrigin = Camera.main.transform.position + shotDir3D * 0.65f - Vector3.up * 0.12f;
+                    shotDir3D = ComputeRangedAimDirection3D(spawnOrigin);
+                }
+
+                Vector3 flatShot = new Vector3(shotDir3D.x, 0f, shotDir3D.z);
+                if (flatShot.sqrMagnitude > 0.0025f)
+                {
+                    _facingDirection = flatShot.normalized;
+                    transform.forward = _facingDirection;
+                }
+
                 Color boltColor = isStaff
                     ? new Color(0.65f, 0.35f, 1.0f)
                     : (isCharged ? new Color(1.0f, 0.88f, 0.32f) : new Color(0.35f, 0.92f, 1.0f));
@@ -1451,7 +1470,7 @@ namespace AF.Client.Combat
 
                 CombatProjectile.Spawn(
                     spawnOrigin,
-                    _facingDirection,
+                    shotDir3D,
                     projSpeed,
                     rangedDamage,
                     fromPlayer: true,
@@ -1558,6 +1577,66 @@ namespace AF.Client.Combat
             if (!_pendingSwing.Active) return;
             _pendingSwing.Active = false;
             ResolveHaonAvatar()?.SetActiveWeaponTrailEmitting(false);
+        }
+
+        private static readonly RaycastHit[] RangedAimRaycastBuffer = new RaycastHit[16];
+
+        private Vector3 ComputeRangedAimDirection3D(Vector3 spawnOrigin)
+        {
+            var camFollow = TopDownCameraFollow.Instance;
+            if (camFollow == null)
+            {
+                return _facingDirection.sqrMagnitude > 0.0001f ? _facingDirection.normalized : Vector3.forward;
+            }
+
+            if (camFollow.IsLockedOn && camFollow.LockOnTarget != null)
+            {
+                Vector3 lockDir = (camFollow.LockOnTarget.position + Vector3.up * 1.1f) - spawnOrigin;
+                if (lockDir.sqrMagnitude > 0.0001f)
+                {
+                    return lockDir.normalized;
+                }
+            }
+
+            Camera mainCam = Camera.main;
+            if (mainCam != null)
+            {
+                Ray ray = mainCam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+                int hitCount = Physics.RaycastNonAlloc(ray, RangedAimRaycastBuffer, 90f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                float bestDist = float.MaxValue;
+                Vector3 bestPoint = Vector3.zero;
+                bool hasHit = false;
+
+                for (int i = 0; i < hitCount; i++)
+                {
+                    RaycastHit hit = RangedAimRaycastBuffer[i];
+                    if (hit.collider == null) continue;
+                    Transform hitTf = hit.collider.transform;
+                    if (hitTf == transform || hitTf.IsChildOf(transform)) continue;
+                    if (hit.collider.GetComponentInParent<PlayerCombatController>() == this) continue;
+                    if (Vector3.Dot(hit.point - spawnOrigin, ray.direction) <= 0.25f) continue;
+
+                    if (hit.distance < bestDist)
+                    {
+                        bestDist = hit.distance;
+                        bestPoint = hit.point;
+                        hasHit = true;
+                    }
+                }
+
+                Vector3 targetPoint = hasHit ? bestPoint : ray.GetPoint(80f);
+                Vector3 dir3D = targetPoint - spawnOrigin;
+                if (dir3D.sqrMagnitude > 0.0001f)
+                {
+                    return dir3D.normalized;
+                }
+                if (ray.direction.sqrMagnitude > 0.0001f)
+                {
+                    return ray.direction.normalized;
+                }
+            }
+
+            return _facingDirection.sqrMagnitude > 0.0001f ? _facingDirection.normalized : Vector3.forward;
         }
 
         private void UpdatePendingMeleeSwing(float deltaTime)

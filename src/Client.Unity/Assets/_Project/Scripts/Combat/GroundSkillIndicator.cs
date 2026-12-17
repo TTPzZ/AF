@@ -16,7 +16,6 @@ namespace AF.Client.Combat
         private Mesh _arcLightMesh;
         private Mesh _arcHeavyMesh;
         private Mesh _laneArrowMesh;
-        private WeaponArchetype _lastArchetype = (WeaponArchetype)(-1);
         private bool _settingEnabled = true;
 
         private void Awake()
@@ -84,50 +83,10 @@ namespace AF.Client.Combat
         {
             if (_meshGo == null || _player == null) return;
 
-            if (_buildMode == null) _buildMode = FindFirstObjectByType<HomesteadBuildModeController>();
-            bool buildActive = _buildMode != null && _buildMode.IsBuildModeActive;
-            bool shouldShow = _settingEnabled && _player.IsLocalControlActive && !_player.CombatModel.IsDead && !buildActive;
-
-            if (_meshGo.activeSelf != shouldShow)
+            // Ground melee fan & ranged arrow retired in favor of center crosshair aiming.
+            if (_meshGo.activeSelf)
             {
-                _meshGo.SetActive(shouldShow);
-            }
-            if (!shouldShow) return;
-
-            Vector3 flatAim = _player.AimDirection;
-            flatAim.y = 0f;
-            if (flatAim.sqrMagnitude < 0.01f) flatAim = transform.forward;
-            flatAim.y = 0f;
-            if (flatAim.sqrMagnitude < 0.01f) flatAim = Vector3.forward;
-
-            Vector3 worldGroundPos = transform.position;
-            worldGroundPos.y = 0.06f;
-            _meshGo.transform.SetPositionAndRotation(worldGroundPos, Quaternion.LookRotation(flatAim.normalized, Vector3.up));
-
-            var archetype = _player.CombatModel.ActiveArchetype;
-            if (archetype != _lastArchetype)
-            {
-                _lastArchetype = archetype;
-                _mf.sharedMesh = archetype switch
-                {
-                    WeaponArchetype.HeavyGreatsword => _arcHeavyMesh,
-                    WeaponArchetype.RangedBowStaff => _laneArrowMesh,
-                    _ => _arcLightMesh
-                };
-            }
-
-            if (_mat != null)
-            {
-                Color col = archetype switch
-                {
-                    WeaponArchetype.HeavyGreatsword => _player.CombatModel.IsCharging
-                        ? new Color(1.0f, 0.72f, 0.16f, _player.CombatModel.IsChargeReady ? 0.56f : 0.44f)
-                        : new Color(1.0f, 0.62f, 0.18f, 0.28f),
-                    WeaponArchetype.RangedBowStaff => new Color(0.24f, 0.92f, 1.0f, 0.34f),
-                    _ => new Color(0.32f, 0.88f, 1.0f, 0.26f)
-                };
-                if (_mat.HasProperty("_BaseColor")) _mat.SetColor("_BaseColor", col);
-                _mat.color = col;
+                _meshGo.SetActive(false);
             }
         }
 

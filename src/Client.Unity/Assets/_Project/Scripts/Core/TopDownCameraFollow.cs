@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AF.Client.Combat;
 using AF.Client.Homestead;
 using AF.Client.UI;
@@ -8,7 +9,8 @@ using UnityEngine.InputSystem;
 namespace AF.Client.Core
 {
     /// <summary>
-    /// Souls-like free-orbit third-person camera with smooth zoom (4.8m Souls close-up to 23m top-down overview),
+    /// Elden Ring third-person free-orbit camera with smooth zoom (2.2m Elden Ring close-up to 20m overview),
+    /// seamless transition to First-Person mode (scroll in &lt; 1.55m or press P / F5),
     /// free vertical pitch, SphereCast collision avoidance, cursor lock management, smart MMB/V lock-on or reset,
     /// fishing scenic focus, and screen-shake/zoom-punch combat feedback.
     /// </summary>
@@ -16,18 +18,25 @@ namespace AF.Client.Core
     {
         public static TopDownCameraFollow Instance { get; private set; }
 
-        [Header("Target & Souls Orbit Framing")]
+        [Header("Target & Elden Ring Orbit Framing")]
         [SerializeField] private Transform target;
-        [SerializeField] private float defaultDistance = 6.0f;
-        [SerializeField] private float minDistance = 4.8f;
-        [SerializeField] private float maxDistance = 23.0f;
-        [SerializeField] private float defaultPitch = 20f;
-        [SerializeField] private float minPitch = -75f;
+        [SerializeField] private float defaultDistance = 4.0f;
+        [SerializeField] private float minDistance = 2.2f;
+        [SerializeField] private float maxDistance = 20.0f;
+        [SerializeField] private float defaultPitch = 12f;
+        [SerializeField] private float minPitch = -78f;
         [SerializeField] private float maxPitch = 82f;
-        [SerializeField] private float closeFov = 52f;
-        [SerializeField] private float farFov = 38f;
-        [SerializeField] private float closePivotHeight = 1.35f;
-        [SerializeField] private float farPivotHeight = 0.85f;
+        [SerializeField] private float closeFov = 58f;
+        [SerializeField] private float farFov = 42f;
+        [SerializeField] private float closePivotHeight = 0.22f;
+        [SerializeField] private float farPivotHeight = -0.30f;
+        [SerializeField] private float shoulderOffsetX = 0.22f;
+
+        [Header("First-Person Mode")]
+        [SerializeField] private float firstPersonFov = 68f;
+        [SerializeField] private float firstPersonEnterThreshold = 1.55f;
+        [SerializeField] private float firstPersonExitDistance = 2.6f;
+        [SerializeField] private float firstPersonEyeHeight = 0.30f;
 
         [Header("Input & Smoothing")]
         [SerializeField] private float mouseOrbitSpeed = 0.16f;
@@ -66,6 +75,12 @@ namespace AF.Client.Core
         private GameObject _lockOnReticle;
         private float _nextReticlePulse;
 
+        private bool _isFirstPerson;
+        private float _preFirstPersonDistance = 4.0f;
+        private Animator _cachedTargetAnimator;
+        private readonly HashSet<Renderer> _fpHiddenRenderers = new HashSet<Renderer>();
+        private readonly List<Renderer> _fpTempRenderers = new List<Renderer>();
+
         public float CurrentDistance => _currentDistance;
         public float TargetDistance => _targetDistance;
         public float MinDistance => minDistance;
@@ -78,6 +93,7 @@ namespace AF.Client.Core
         public float MaxPitch => maxPitch;
         public Transform LockOnTarget => _lockOnTarget;
         public bool IsLockedOn => _lockOnTarget != null;
+        public bool IsFirstPerson => _isFirstPerson;
         public bool IsFishingFocusActive => _fishingFocusActive;
         public bool IsCursorLockedGameplay => !Application.isBatchMode && Cursor.lockState == CursorLockMode.Locked;
         public bool IsAltCursorHeld { get; private set; }
@@ -106,8 +122,15 @@ namespace AF.Client.Core
             }
         }
 
+        private void OnDisable()
+        {
+            RestoreFirstPersonRenderers();
+        }
+
         private void OnDestroy()
         {
+            RestoreFirstPersonRenderers();
+
             if (_lockOnReticle != null)
             {
                 Destroy(_lockOnReticle);
@@ -166,8 +189,45 @@ namespace AF.Client.Core
             return right.sqrMagnitude > 0.0001f ? right.normalized : Vector3.right;
         }
 
+        public Vector3 GetCameraForward3D()
+        {
+            return (Quaternion.Euler(_currentPitch, _currentYaw, 0f) * Vector3.forward).normalized;
+        }
+
+        public void SetFirstPerson(bool enabled)
+        {
+            if (_isFirstPerson == enabled) return;
+
+            if (enabled)
+            {
+                _preFirstPersonDistance = Mathf.Clamp(_targetDistance, minDistance, maxDistance);
+                _isFirstPerson = true;
+                EnsureFirstPersonRenderersHidden();
+            }
+            else
+            {
+                _isFirstPerson = false;
+                RestoreFirstPersonRenderers();
+                float restoreDist = Mathf.Clamp(
+                    _preFirstPersonDistance > minDistance + 0.05f ? _preFirstPersonDistance : firstPersonExitDistance,
+                    minDistance,
+                    maxDistance);
+                _targetDistance = restoreDist;
+                _currentDistance = Mathf.Min(_currentDistance, restoreDist);
+            }
+        }
+
+        public void ToggleFirstPerson()
+        {
+            SetFirstPerson(!_isFirstPerson);
+        }
+
         public void SetZoomDistance(float distance)
         {
+            if (_isFirstPerson && distance >= minDistance)
+            {
+                SetFirstPerson(false);
+            }
             float clamped = Mathf.Clamp(distance, minDistance, maxDistance);
             _targetDistance = clamped;
             _currentDistance = clamped;
@@ -246,6 +306,7 @@ namespace AF.Client.Core
                 HandleZoomInput(anyModalOpen);
                 HandleOrbitInput(anyModalOpen, buildModeActive, freeCursorHeld);
                 HandleLockOnAndResetInput(anyModalOpen, buildModeActive, freeCursorHeld);
+                HandleFirstPersonToggleInput(anyModalOpen);
             }
 
             ValidateAndTrackLockOn();
@@ -260,6 +321,33 @@ namespace AF.Client.Core
             }
 
             _currentPitch = Mathf.Lerp(_currentPitch, _targetPitch, Mathf.Clamp01(dt * orbitSmoothing));
+
+            if (_isFirstPerson)
+            {
+                EnsureFirstPersonRenderersHidden();
+                if (_cam != null || TryGetComponent<Camera>(out _cam))
+                {
+                    _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, firstPersonFov, Mathf.Clamp01(dt * 12f));
+                }
+
+                Vector3 eyePos = ResolveFirstPersonEyePosition();
+                Vector3 fpShake = Vector3.zero;
+                if (_shakeTimer > 0f)
+                {
+                    _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
+                    float damper = _shakeDuration > 0f ? (_shakeTimer / _shakeDuration) : 0f;
+                    fpShake = Random.insideUnitSphere * (_shakeIntensity * damper * 0.65f);
+                }
+
+                transform.position = eyePos + fpShake;
+                transform.rotation = Quaternion.Euler(_currentPitch, _currentYaw, 0f);
+                if (IsLockedOn)
+                {
+                    UpdateLockOnReticle(visible: true);
+                }
+                return;
+            }
+
             _currentDistance = Mathf.Lerp(_currentDistance, _targetDistance, Mathf.Clamp01(dt * zoomSmoothing));
 
             float zoomT = Mathf.InverseLerp(minDistance, maxDistance, _currentDistance);
@@ -296,15 +384,19 @@ namespace AF.Client.Core
             }
 
             float pivotHeight = Mathf.Lerp(closePivotHeight, farPivotHeight, zoomT);
-            Vector3 focusPoint = target.position + Vector3.up * pivotHeight + _smoothedFocusOffset;
+            Vector3 shoulderVec = _fishingFocusActive
+                ? Vector3.zero
+                : (Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right) * (shoulderOffsetX * (1f - zoomT));
+            Vector3 focusPoint = target.position + Vector3.up * pivotHeight + shoulderVec + _smoothedFocusOffset;
             Quaternion orbitRot = Quaternion.Euler(_currentPitch, _currentYaw, 0f);
             Vector3 dirFromFocus = orbitRot * Vector3.back;
 
-            float desiredDist = Mathf.Clamp(effectiveDist - zoomDelta, 2.4f, maxDistance + 2f);
+            float desiredDist = Mathf.Clamp(effectiveDist - zoomDelta, minDistance, maxDistance + 2f);
             float safeDist = ResolveCollisionDistance(focusPoint, dirFromFocus, desiredDist);
 
+            float minCameraY = target.position.y - 0.75f;
             Vector3 desiredCamPos = focusPoint + dirFromFocus * safeDist;
-            desiredCamPos.y = Mathf.Max(desiredCamPos.y, target.position.y + 0.25f);
+            desiredCamPos.y = Mathf.Max(desiredCamPos.y, minCameraY);
 
             float posLerp = followSpeed > 0f ? Mathf.Clamp01(followSpeed * Time.deltaTime) : 1f;
             Vector3 finalPos = Vector3.Lerp(transform.position, desiredCamPos, posLerp);
@@ -312,6 +404,7 @@ namespace AF.Client.Core
             {
                 finalPos = desiredCamPos;
             }
+            finalPos.y = Mathf.Max(finalPos.y, minCameraY);
 
             Vector3 lookTarget = focusPoint;
             if (_shakeTimer > 0f)
@@ -400,7 +493,91 @@ namespace AF.Client.Core
             float step = Mathf.Sign(scrollY) * Mathf.Clamp(Mathf.Abs(scrollY) / 120f, 0.35f, 2.5f);
             float zoomFraction = Mathf.InverseLerp(minDistance, maxDistance, _targetDistance);
             float delta = -step * Mathf.Lerp(1.1f, 3.2f, zoomFraction);
+
+            if (_isFirstPerson)
+            {
+                if (delta > 0f)
+                {
+                    SetFirstPerson(false);
+                    _targetDistance = Mathf.Clamp(firstPersonExitDistance, minDistance, maxDistance);
+                }
+                return;
+            }
+
+            if (delta < 0f && (_targetDistance <= minDistance + 0.08f || _targetDistance + delta < firstPersonEnterThreshold))
+            {
+                SetFirstPerson(true);
+                return;
+            }
+
             AdjustZoom(delta);
+        }
+
+        private void HandleFirstPersonToggleInput(bool anyModalOpen)
+        {
+            if (anyModalOpen || Keyboard.current == null) return;
+            if (RpgMenuController.IsAnyInputFocused()) return;
+
+            if (Keyboard.current.pKey.wasPressedThisFrame || Keyboard.current.f5Key.wasPressedThisFrame)
+            {
+                ToggleFirstPerson();
+            }
+        }
+
+        private Vector3 ResolveFirstPersonEyePosition()
+        {
+            if (target == null) return transform.position;
+            if (_cachedTargetAnimator == null || _cachedTargetAnimator.gameObject != target.gameObject)
+            {
+                _cachedTargetAnimator = target.GetComponentInChildren<Animator>();
+            }
+            if (_cachedTargetAnimator != null && _cachedTargetAnimator.isHuman)
+            {
+                Transform head = _cachedTargetAnimator.GetBoneTransform(HumanBodyBones.Head);
+                if (head != null)
+                {
+                    return head.position + Vector3.up * 0.08f;
+                }
+            }
+            return target.position + Vector3.up * firstPersonEyeHeight;
+        }
+
+        private void EnsureFirstPersonRenderersHidden()
+        {
+            if (target == null) return;
+            Transform modelSlot = target.Find("ModelSlot");
+            Transform root = modelSlot != null ? modelSlot : target;
+            _fpTempRenderers.Clear();
+            root.GetComponentsInChildren(true, _fpTempRenderers);
+            for (int i = 0; i < _fpTempRenderers.Count; i++)
+            {
+                Renderer r = _fpTempRenderers[i];
+                if (r == null) continue;
+                if (modelSlot == null && (r.gameObject.name.StartsWith("SkillIndicator", System.StringComparison.Ordinal) ||
+                                          r.gameObject.name.StartsWith("Diegetic", System.StringComparison.Ordinal) ||
+                                          r.gameObject.name.StartsWith("Overhead", System.StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+                if (!r.forceRenderingOff)
+                {
+                    r.forceRenderingOff = true;
+                }
+                _fpHiddenRenderers.Add(r);
+            }
+        }
+
+        private void RestoreFirstPersonRenderers()
+        {
+            if (_fpHiddenRenderers.Count == 0) return;
+            foreach (Renderer r in _fpHiddenRenderers)
+            {
+                if (r != null)
+                {
+                    r.forceRenderingOff = false;
+                }
+            }
+            _fpHiddenRenderers.Clear();
         }
 
         private void HandleOrbitInput(bool anyModalOpen, bool buildModeActive, bool altHeld)
@@ -525,7 +702,7 @@ namespace AF.Client.Core
             {
                 var col = hits[i].collider;
                 if (col == null || ShouldIgnoreCollisionCollider(col)) continue;
-                float hitDist = Mathf.Max(1.2f, hits[i].distance - 0.15f);
+                float hitDist = Mathf.Max(0.9f, hits[i].distance - 0.15f);
                 if (hitDist < nearest)
                 {
                     nearest = hitDist;

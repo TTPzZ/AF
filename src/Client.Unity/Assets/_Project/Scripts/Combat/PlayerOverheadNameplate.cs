@@ -96,6 +96,13 @@ namespace AF.Client.Combat
         {
             if (_player == null || _rootGo == null) return;
 
+            bool isLocal = _player.IsLocalControlActive;
+            if (isLocal)
+            {
+                if (_rootGo.activeSelf) _rootGo.SetActive(false);
+                return;
+            }
+
             bool isDead = _player.IsSpawned && !_player.IsOwner
                 ? _player.NetworkHp.Value <= 0f
                 : _player.CombatModel.IsDead;
@@ -111,8 +118,6 @@ namespace AF.Client.Combat
             {
                 _rootGo.transform.rotation = _cachedCam.transform.rotation;
             }
-
-            bool isLocal = _player.IsLocalControlActive;
 
             if (_nameText != null)
             {

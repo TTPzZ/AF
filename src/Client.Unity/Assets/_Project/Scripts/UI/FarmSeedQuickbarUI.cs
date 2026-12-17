@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.Homestead;
 using AF.Shared.Enums;
@@ -34,6 +35,13 @@ namespace AF.Client.UI
         private int _pageIndex;
         private HomesteadBuildModeController _cachedBuildMode;
         private float _nextBuildScanTime;
+        private HomesteadPlotInteractable[] _cachedPlots;
+        private float _nextPlotScanTime;
+        private PlayerCombatController _cachedPlayer;
+        private float _nextPlayerScanTime;
+        private const float PlotProximityRadius = 4.2f;
+
+        public bool IsBarVisible => _barRoot != null && _barRoot.activeSelf;
 
         private int TotalPages => Mathf.Max(1, (_orderedItems.Length + SlotsPerPage - 1) / SlotsPerPage);
 
@@ -287,7 +295,13 @@ namespace AF.Client.UI
         {
             if (_barRoot == null) return;
             bool isHomestead = SceneManager.GetActiveScene().name == AFSceneNames.HomesteadScene;
-            if (isHomestead && _cachedBuildMode == null && Time.unscaledTime >= _nextBuildScanTime)
+            if (!isHomestead)
+            {
+                if (_barRoot.activeSelf) _barRoot.SetActive(false);
+                return;
+            }
+
+            if (_cachedBuildMode == null && Time.unscaledTime >= _nextBuildScanTime)
             {
                 _nextBuildScanTime = Time.unscaledTime + 0.5f;
                 _cachedBuildMode = FindFirstObjectByType<HomesteadBuildModeController>();
@@ -296,12 +310,60 @@ namespace AF.Client.UI
             bool modalOpen = (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
                              || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
                              || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
-                             || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen);
-            bool visible = isHomestead && !buildMode && !modalOpen;
+                             || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen)
+                             || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
+                             || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
+                             || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
+                             || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive)
+                             || (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen);
+
+            bool nearPlot = IsPlayerNearAnyFarmPlot();
+            bool visible = !buildMode && !modalOpen && nearPlot;
             if (_barRoot.activeSelf != visible)
             {
                 _barRoot.SetActive(visible);
             }
+        }
+
+        private bool IsPlayerNearAnyFarmPlot()
+        {
+            if ((_cachedPlayer == null || !_cachedPlayer.IsLocalControlActive) && Time.unscaledTime >= _nextPlayerScanTime)
+            {
+                _nextPlayerScanTime = Time.unscaledTime + 0.5f;
+                var players = FindObjectsByType<PlayerCombatController>(FindObjectsSortMode.None);
+                _cachedPlayer = null;
+                for (int i = 0; i < players.Length; i++)
+                {
+                    if (players[i] != null && players[i].IsLocalControlActive)
+                    {
+                        _cachedPlayer = players[i];
+                        break;
+                    }
+                }
+            }
+            if (_cachedPlayer == null) return false;
+
+            if ((_cachedPlots == null || _cachedPlots.Length == 0) && Time.unscaledTime >= _nextPlotScanTime)
+            {
+                _nextPlotScanTime = Time.unscaledTime + 0.75f;
+                _cachedPlots = FindObjectsByType<HomesteadPlotInteractable>(FindObjectsSortMode.None);
+            }
+            if (_cachedPlots == null || _cachedPlots.Length == 0) return false;
+
+            Vector3 pPos = _cachedPlayer.transform.position;
+            float maxSqr = PlotProximityRadius * PlotProximityRadius;
+            for (int i = 0; i < _cachedPlots.Length; i++)
+            {
+                var plot = _cachedPlots[i];
+                if (plot == null || !plot.gameObject.activeInHierarchy) continue;
+                Vector3 d = plot.transform.position - pPos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= maxSqr)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void RefreshSlots()

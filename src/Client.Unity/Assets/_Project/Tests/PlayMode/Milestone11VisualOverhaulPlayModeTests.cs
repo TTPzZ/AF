@@ -458,6 +458,30 @@ namespace AF.Client.Tests.PlayMode
                 float gsLen = Mathf.Max(rend.bounds.size.x, Mathf.Max(rend.bounds.size.y, rend.bounds.size.z));
                 Assert.IsTrue(gsLen >= 1.15f && gsLen <= 2.10f, $"Prop_GreatSword world length {gsLen:F2}m out of expected two-handed range.");
 
+                var gsTrail = gsProp.GetComponent<WeaponBladeTrail>();
+                Assert.IsNotNull(gsTrail, "Prop_GreatSword must attach a WeaponBladeTrail component.");
+                Assert.IsNotNull(haon.GreatSwordLeftHandGrip, "Prop_GreatSword must expose LeftHandGrip for 2-hand lower grip IK.");
+                float leftGripDist = Vector3.Distance(gsProp.position, haon.GreatSwordLeftHandGrip.position);
+                Assert.IsTrue(leftGripDist >= 0.04f && leftGripDist <= 0.20f, $"GreatSword LeftHandGrip distance {leftGripDist:F3}m should sit tightly below right hand on handle.");
+                Assert.IsNotNull(animator.GetComponent<TwoHandWeaponGripIK>(), "Humanoid Animator must attach TwoHandWeaponGripIK.");
+
+                Transform lsProp = null;
+                foreach (var tr in haon.ActiveAvatarRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (tr.name == "Prop_LightSword")
+                    {
+                        lsProp = tr;
+                        break;
+                    }
+                }
+                Assert.IsNotNull(lsProp, "Prop_LightSword must be mounted onto the character hand.");
+                Assert.IsNotNull(lsProp.GetComponent<WeaponBladeTrail>(), "Prop_LightSword must attach a WeaponBladeTrail component.");
+
+                haon.SetActiveWeaponTrailEmitting(true);
+                Assert.IsTrue(gsTrail.IsEmitting, "SetActiveWeaponTrailEmitting(true) must activate GreatSword WeaponBladeTrail.");
+                haon.SetActiveWeaponTrailEmitting(false);
+                Assert.IsFalse(gsTrail.IsEmitting, "SetActiveWeaponTrailEmitting(false) must stop WeaponBladeTrail.");
+
                 if (combatCtrl != null) combatCtrl.enabled = false;
                 driver.SetBlocking(true);
                 driver.TriggerBlockImpact();
@@ -475,6 +499,84 @@ namespace AF.Client.Tests.PlayMode
                 yield return null;
                 Assert.IsFalse(animator.GetBool("IsKnockedDown"));
                 Assert.IsTrue(animator.GetBool("IsGettingUp"));
+
+                driver.SetKnockdownState(false, false);
+                driver.TriggerDodge(2);
+                driver.TriggerDodge(3);
+                driver.SetMovementSpeed(5.2f);
+                driver.TriggerHitFlinch();
+                float strideMult = animator.GetFloat("LocomotionSpeedMult");
+                Assert.IsTrue(strideMult >= 1.2f && strideMult <= 1.65f, $"Expected calibrated stride multiplier near 1.49x for 5.2m/s, got {strideMult:F3}.");
+                driver.SetMovementSpeed(0f);
+
+                haon.SetWeaponArchetype(WeaponArchetype.RangedBowStaff, isBow: true);
+                driver.SetActiveWeaponKind(WeaponArchetype.RangedBowStaff, isBow: true);
+                driver.SetDrawingBow(true);
+                float strafeRamp = 0f;
+                while (strafeRamp < 0.14f)
+                {
+                    driver.SetStrafeState(true, 1f, 0f);
+                    yield return null;
+                    strafeRamp += Time.deltaTime;
+                }
+
+                Transform bowProp = null;
+                Transform staffProp = null;
+                foreach (var tr in haon.ActiveAvatarRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (tr.name == "Prop_ArcherBow") bowProp = tr;
+                    if (tr.name == "Prop_ArcaneStaff") staffProp = tr;
+                }
+                Assert.IsNotNull(bowProp, "Prop_ArcherBow must be mounted onto LeftHand.");
+                Assert.IsTrue(bowProp.gameObject.activeInHierarchy, "Prop_ArcherBow must be active when Bow is equipped.");
+                if (staffProp != null) Assert.IsFalse(staffProp.gameObject.activeSelf, "Prop_ArcaneStaff must remain hidden.");
+                Assert.IsTrue(animator.GetBool("IsDrawingBow"));
+                Assert.IsTrue(animator.GetBool("IsLockedOn"));
+                Assert.Greater(animator.GetFloat("MoveX"), 0.1f);
+
+                haon.SetWeaponArchetype(WeaponArchetype.RangedBowStaff, isBow: false);
+                driver.SetActiveWeaponKind(WeaponArchetype.RangedBowStaff, isBow: false);
+                driver.SetDrawingBow(false);
+                driver.SetStrafeState(false, 0f, 0f);
+                yield return null;
+                Assert.IsFalse(bowProp.gameObject.activeSelf, "Prop_ArcherBow must hide when bare-handed Mage is active.");
+                if (staffProp != null) Assert.IsFalse(staffProp.gameObject.activeSelf, "Mage casts bare-handed with Prop_ArcaneStaff hidden.");
+                haon.SetWeaponArchetype(WeaponArchetype.LightSword, isBow: false);
+                driver.SetActiveWeaponKind(WeaponArchetype.LightSword, isBow: false);
+                yield return null;
+
+                // Verify standing melee attack rotates character toward camera-forward XZ
+                if (combatCtrl != null)
+                {
+                    var camGo = new GameObject("TempSlashAimCam");
+                    camGo.AddComponent<Camera>();
+                    var camFollow = camGo.AddComponent<TopDownCameraFollow>();
+                    try
+                    {
+                        camFollow.AdjustOrbit(90f, 0f, immediate: true);
+                        combatCtrl.enabled = true;
+                        combatCtrl.CombatModel.ConfigureStats(200f, 200f, 10, 0, 1f, 1f, resetVitals: true);
+                        combatCtrl.CombatModel.SetWeaponArchetype(WeaponArchetype.LightSword);
+                        playerGo.transform.forward = Vector3.back;
+                        yield return null;
+                        Assert.IsTrue(combatCtrl.TriggerAttack(), "Standing LightSword TriggerAttack must succeed.");
+                        Assert.Greater(Vector3.Dot(playerGo.transform.forward.normalized, Vector3.right), 0.7f,
+                            "Standing melee slash should align player forward toward active camera direction.");
+
+                        float elapsed = 0f;
+                        while (elapsed < 0.25f)
+                        {
+                            yield return null;
+                            elapsed += Time.deltaTime;
+                        }
+                        Assert.IsNull(GameObject.Find("VFX_CrescentSlash"), "Player melee attack must not spawn HAON VFX_CrescentSlash.");
+                        Assert.IsNull(GameObject.Find("VFX_WhirlwindSpin"), "Player melee attack must not spawn HAON VFX_WhirlwindSpin.");
+                    }
+                    finally
+                    {
+                        UnityEngine.Object.DestroyImmediate(camGo);
+                    }
+                }
             }
             finally
             {

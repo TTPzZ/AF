@@ -264,7 +264,7 @@ namespace AF.Client.Combat
             return _sparkQuadMesh;
         }
 
-        public static void SpawnSlashArc(Vector3 origin, Vector3 forward, float radius, Color color, bool heavy = false, bool reverseSweep = false)
+        public static void SpawnSlashArc(Vector3 origin, Vector3 forward, float radius, Color color, bool heavy = false, bool reverseSweep = false, int comboIndex = 0)
         {
             if (!Application.isPlaying) return;
             var mgr = Instance;
@@ -280,14 +280,16 @@ namespace AF.Client.Combat
             var mr = go.AddComponent<MeshRenderer>();
 
             float baseYaw = Quaternion.LookRotation(flatFwd, Vector3.up).eulerAngles.y;
-            float sweepOffset = heavy ? 42f : 32f;
+            float sweepOffset = heavy ? 46f : 34f;
             float startYaw = reverseSweep ? baseYaw + sweepOffset : baseYaw - sweepOffset;
             float endYaw = reverseSweep ? baseYaw - sweepOffset : baseYaw + sweepOffset;
+            float rollDeg = comboIndex == 1 ? 20f : (comboIndex == 2 ? -8f : -22f);
+            float heightY = comboIndex == 2 ? 1.02f : 0.94f;
 
-            go.transform.position = origin + Vector3.up * 0.92f;
-            go.transform.rotation = Quaternion.Euler(0f, startYaw, reverseSweep ? 14f : -12f);
+            go.transform.position = origin + flatFwd * 0.16f + Vector3.up * heightY;
+            go.transform.rotation = Quaternion.Euler(heavy ? 6f : 4f, startYaw, rollDeg);
 
-            var glowMat = CreateGlowingSlashMaterial(color, heavy ? 2.6f : 2.1f);
+            var glowMat = CreateGlowingSlashMaterial(color, heavy ? 2.4f : 1.9f);
             if (glowMat != null)
             {
                 mr.sharedMaterial = glowMat;
@@ -295,14 +297,14 @@ namespace AF.Client.Combat
                 mr.receiveShadows = false;
             }
 
-            float arcScale = Mathf.Max(1.45f, radius * 0.98f);
+            float arcScale = Mathf.Max(1.25f, radius * 0.86f);
             mgr.RegisterVfx(
                 go,
                 mr,
                 color,
-                new Vector3(arcScale * 0.85f, 1f, arcScale * 0.85f),
-                new Vector3(arcScale * 1.18f, 1f, arcScale * 1.18f),
-                heavy ? 0.22f : 0.15f,
+                new Vector3(arcScale * 0.84f, 1f, arcScale * 0.84f),
+                new Vector3(arcScale * 1.15f, 1f, arcScale * 1.15f),
+                heavy ? 0.21f : 0.14f,
                 startYaw,
                 endYaw);
         }

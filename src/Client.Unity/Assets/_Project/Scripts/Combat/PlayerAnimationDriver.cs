@@ -19,12 +19,21 @@ namespace AF.Client.Combat
         private static readonly int LifeActionKindHash = Animator.StringToHash("LifeActionKind");
         private static readonly int IsChargedHash = Animator.StringToHash("IsCharged");
         private static readonly int DodgeBackHash = Animator.StringToHash("DodgeBack");
+        private static readonly int DodgeLeftHash = Animator.StringToHash("DodgeLeft");
+        private static readonly int DodgeRightHash = Animator.StringToHash("DodgeRight");
         private static readonly int IdleVariantHash = Animator.StringToHash("IdleVariant");
         private static readonly int IsBlockingHash = Animator.StringToHash("IsBlocking");
         private static readonly int BlockImpactHash = Animator.StringToHash("BlockImpact");
         private static readonly int IsStunnedHash = Animator.StringToHash("IsStunned");
         private static readonly int IsKnockedDownHash = Animator.StringToHash("IsKnockedDown");
         private static readonly int IsGettingUpHash = Animator.StringToHash("IsGettingUp");
+        private static readonly int IsDrawingBowHash = Animator.StringToHash("IsDrawingBow");
+        private static readonly int IsLockedOnHash = Animator.StringToHash("IsLockedOn");
+        private static readonly int MoveXHash = Animator.StringToHash("MoveX");
+        private static readonly int MoveYHash = Animator.StringToHash("MoveY");
+        private static readonly int LocomotionSpeedMultHash = Animator.StringToHash("LocomotionSpeedMult");
+        private static readonly int IsAttackingHash = Animator.StringToHash("IsAttacking");
+        private static readonly int HitFlinchHash = Animator.StringToHash("HitFlinch");
 
         public const float IdleVariantInitialDelaySec = 5.0f;
         public const float IdleVariantRestIntervalSec = 10.0f;
@@ -37,6 +46,9 @@ namespace AF.Client.Combat
         private Transform _rightArm;
         private Transform _leftLeg;
         private Transform _rightLeg;
+        private Transform _humanSpine;
+        private Transform _humanChest;
+        private float _bowMoveYawWeight;
 
         private float _moveSpeed;
         private bool _isParrying;
@@ -47,6 +59,7 @@ namespace AF.Client.Combat
         private int _activeWeaponKind;
         private bool _isDead;
         private bool _isCharging;
+        private bool _isDrawingBow;
         private bool _isDrinkingFlask;
         private float _attackTimer;
         private float _attackDuration = 0.28f;
@@ -104,6 +117,10 @@ namespace AF.Client.Combat
             _rightArm = FindDeepChild(searchRoot, "RightArm");
             _leftLeg = FindDeepChild(searchRoot, "LeftLeg");
             _rightLeg = FindDeepChild(searchRoot, "RightLeg");
+            _humanSpine = (_animator != null && _animator.isHuman) ? _animator.GetBoneTransform(HumanBodyBones.Spine) : null;
+            _humanChest = (_animator != null && _animator.isHuman)
+                ? (_animator.GetBoneTransform(HumanBodyBones.UpperChest) ?? _animator.GetBoneTransform(HumanBodyBones.Chest))
+                : null;
             _rigResolved = true;
         }
 
@@ -113,6 +130,14 @@ namespace AF.Client.Combat
             EnsureResolved();
             if (_animator != null)
             {
+                float naturalSpeed = _moveSpeed <= 2.2f
+                    ? 1.75f
+                    : (_moveSpeed <= 5.2f
+                        ? Mathf.Lerp(1.75f, 3.50f, (_moveSpeed - 2.2f) / 3.0f)
+                        : Mathf.Lerp(3.50f, 4.88f, Mathf.Clamp01((_moveSpeed - 5.2f) / 2.4f)));
+                float speedMult = _moveSpeed > 0.15f ? Mathf.Clamp(_moveSpeed / naturalSpeed, 0.72f, 1.62f) : 1.0f;
+                _animator.SetFloat(LocomotionSpeedMultHash, speedMult);
+
                 if (Application.isPlaying && Time.deltaTime > 0f)
                 {
                     _animator.SetFloat(MoveSpeedHash, _moveSpeed, 0.14f, Time.deltaTime);
@@ -121,6 +146,16 @@ namespace AF.Client.Combat
                 {
                     _animator.SetFloat(MoveSpeedHash, _moveSpeed);
                 }
+            }
+        }
+
+        public void TriggerHitFlinch()
+        {
+            ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetTrigger(HitFlinchHash);
             }
         }
 
@@ -140,8 +175,8 @@ namespace AF.Client.Combat
             _attackArchetype = archetype;
             _attackWasCharged = isCharged;
             _attackDuration = archetype == WeaponArchetype.HeavyGreatsword
-                ? (isCharged ? 0.42f : 0.36f)
-                : 0.24f;
+                ? (isCharged ? 0.82f : 0.68f)
+                : (archetype == WeaponArchetype.RangedBowStaff ? 0.32f : 0.42f);
             _attackTimer = _attackDuration;
             ResetIdleVariantCycle();
             EnsureResolved();
@@ -153,6 +188,7 @@ namespace AF.Client.Combat
                 _animator.SetInteger(WeaponKindHash, weaponKind);
                 _animator.SetInteger(ComboIndexHash, _comboIndex);
                 _animator.SetBool(IsChargedHash, isCharged);
+                _animator.SetBool(IsAttackingHash, true);
                 _animator.SetTrigger(AttackHash);
             }
         }
@@ -174,12 +210,12 @@ namespace AF.Client.Combat
             }
         }
 
-        public void SetActiveWeaponKind(WeaponArchetype archetype)
+        public void SetActiveWeaponKind(WeaponArchetype archetype, bool isBow = false)
         {
             int kind = archetype == WeaponArchetype.HeavyGreatsword
                 ? 1
-                : (archetype == WeaponArchetype.RangedBowStaff ? 2 : 0);
-            if (kind == 1)
+                : (archetype == WeaponArchetype.RangedBowStaff ? (isBow ? 3 : 2) : 0);
+            if (kind != 0)
             {
                 ResetIdleVariantCycle();
             }
@@ -189,6 +225,36 @@ namespace AF.Client.Combat
             if (_animator != null && _attackTimer <= 0f)
             {
                 _animator.SetInteger(WeaponKindHash, kind);
+            }
+        }
+
+        public void SetDrawingBow(bool isDrawingBow)
+        {
+            _isDrawingBow = isDrawingBow;
+            if (isDrawingBow) ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsDrawingBowHash, isDrawingBow);
+            }
+        }
+
+        public void SetStrafeState(bool isLockedOn, float moveX, float moveY)
+        {
+            EnsureResolved();
+            if (_animator == null) return;
+            _animator.SetBool(IsLockedOnHash, isLockedOn);
+            float clampedX = Mathf.Clamp(moveX, -1f, 1f);
+            float clampedY = Mathf.Clamp(moveY, -1f, 1f);
+            if (Application.isPlaying && Time.deltaTime > 0f)
+            {
+                _animator.SetFloat(MoveXHash, clampedX, 0.12f, Time.deltaTime);
+                _animator.SetFloat(MoveYHash, clampedY, 0.12f, Time.deltaTime);
+            }
+            else
+            {
+                _animator.SetFloat(MoveXHash, clampedX);
+                _animator.SetFloat(MoveYHash, clampedY);
             }
         }
 
@@ -265,17 +331,31 @@ namespace AF.Client.Combat
 
         public void TriggerDodge()
         {
-            TriggerDodge(isBackward: false);
+            TriggerDodge(0);
         }
 
         public void TriggerDodge(bool isBackward)
         {
+            TriggerDodge(isBackward ? 1 : 0);
+        }
+
+        public void TriggerDodge(int dodgeDir)
+        {
             _dodgeTimer = 0.35f;
+            _attackTimer = 0f;
             ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
             {
-                _animator.SetTrigger(isBackward ? DodgeBackHash : DodgeHash);
+                _animator.SetBool(IsAttackingHash, false);
+                int triggerHash = dodgeDir switch
+                {
+                    1 => DodgeBackHash,
+                    2 => DodgeLeftHash,
+                    3 => DodgeRightHash,
+                    _ => DodgeHash
+                };
+                _animator.SetTrigger(triggerHash);
             }
         }
 
@@ -289,7 +369,7 @@ namespace AF.Client.Combat
 
             if (_animator != null)
             {
-                int lifeKind = (_farmActionType == 3 || _farmActionType == 4) ? 1 : 0;
+                int lifeKind = _farmActionType == 3 ? 1 : (_farmActionType == 4 ? 2 : 0);
                 _animator.SetInteger(LifeActionKindHash, lifeKind);
                 _animator.SetTrigger(FarmActionHash);
             }
@@ -332,9 +412,10 @@ namespace AF.Client.Combat
                                   && !_isStunned
                                   && !_isKnockedDown
                                   && !_isGettingUp
-                                  && _activeWeaponKind != 1
+                                  && _activeWeaponKind == 0
                                   && !_isDead
                                   && !_isCharging
+                                  && !_isDrawingBow
                                   && !_isDrinkingFlask
                                   && _attackTimer <= 0f
                                   && _dodgeTimer <= 0f
@@ -372,20 +453,57 @@ namespace AF.Client.Combat
                 if (_animator != null) _animator.speed = 0f;
                 return;
             }
-            else if (_animator != null && _animator.speed != 1f)
+            else if (_animator != null)
             {
-                _animator.speed = 1f;
+                if (_attackTimer > 0f && _attackArchetype != WeaponArchetype.RangedBowStaff)
+                {
+                    float p = 1f - (_attackTimer / Mathf.Max(0.05f, _attackDuration));
+                    float speedMult = _attackArchetype == WeaponArchetype.HeavyGreatsword
+                        ? (p < 0.34f ? 0.68f : (p < 0.62f ? 1.58f : 0.76f))
+                        : (p < 0.26f ? 0.95f : (p < 0.62f ? 1.18f : 0.92f));
+                    _animator.speed = speedMult;
+                }
+                else if (_animator.speed != 1f)
+                {
+                    _animator.speed = 1f;
+                }
             }
 
             if (_attackTimer > 0f) _attackTimer = Mathf.Max(0f, _attackTimer - Time.deltaTime);
+            if (_animator != null)
+            {
+                _animator.SetBool(IsAttackingHash, _attackTimer > 0f);
+            }
             if (_dodgeTimer > 0f) _dodgeTimer = Mathf.Max(0f, _dodgeTimer - Time.deltaTime);
             if (_farmActionTimer > 0f) _farmActionTimer = Mathf.Max(0f, _farmActionTimer - Time.deltaTime);
             UpdateIdleVariantScheduler(Time.deltaTime);
 
-            // When a Humanoid avatar (e.g., Mixamo .fbx) is bound inside ModelSlot,
-            // let Unity's Humanoid Animator drive all skeleton transforms directly.
+            // When a Humanoid avatar (e.g., Mixamo .fbx / Kevin Iglesias) is bound inside ModelSlot,
+            // align UpperBody bow aim yaw smoothly when walking+drawing (standing uses full-body Base Layer rotation).
             if (_animator != null && _animator.isHuman)
             {
+                bool shouldAlignMovingBow = _activeWeaponKind == 3
+                                            && _moveSpeed > 0.1f
+                                            && (_isDrawingBow || (_attackTimer > 0f && _attackArchetype == WeaponArchetype.RangedBowStaff));
+                float targetYawWeight = shouldAlignMovingBow ? 1f : 0f;
+                _bowMoveYawWeight = Time.deltaTime > 0f
+                    ? Mathf.MoveTowards(_bowMoveYawWeight, targetYawWeight, Time.deltaTime * 12f)
+                    : targetYawWeight;
+
+                if (_bowMoveYawWeight > 0.001f && _humanSpine != null)
+                {
+                    float totalYaw = 72f * _bowMoveYawWeight;
+                    if (_humanChest != null)
+                    {
+                        Quaternion halfYaw = Quaternion.AngleAxis(totalYaw * 0.5f, transform.up);
+                        _humanSpine.rotation = halfYaw * _humanSpine.rotation;
+                        _humanChest.rotation = halfYaw * _humanChest.rotation;
+                    }
+                    else
+                    {
+                        _humanSpine.rotation = Quaternion.AngleAxis(totalYaw, transform.up) * _humanSpine.rotation;
+                    }
+                }
                 return;
             }
 

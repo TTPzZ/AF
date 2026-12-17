@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -24,60 +25,146 @@ namespace AF.Client.Editor
             var fallbackDodge = CreateOrUpdateClip("Anim_Dodge", 0.35f, loop: false, yOffsetPeak: -0.10f);
             var fallbackDeath = CreateOrUpdateClip("Anim_Death", 0.6f, loop: false, yOffsetPeak: -0.65f);
 
-            // Male Base Idle + Locomotion + Mixamo clips from Assets/Art/
+            // Hybrid Best-of-3-Packs:
+            // - Kevin Iglesias: Walk/Run/Sprint/Strafe, 1H Combat Idle, Bow, Mage, Mirrored Parry (AttackShield01)
+            // - DoubleL: LightSword combo (Attack_A_1..3 + Recover) & Heavy 1H GreatSword combo (Attack_B_1..3 + Enemy_Attack_1 + Recover)
+            // - KayKit Rig_Medium: Horizontal Weapon Guard Hold (Melee_2H_Idle without 2H IK), Block Impact (Melee_Block_Hit), Reactions/Death/Flask/Fishing/Tools
+            // - Original Mixamo: Roll Dodge & Backstep
             var fallbackStand = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/Common/StandA.FBX", "StandA@loop") ?? fallbackIdle;
-            var idleClip = LoadFbxClip(AFAssetPaths.AnimIdleMaleFbx, null) ?? fallbackStand;
+            var idleClip = LoadFbxClip(AFAssetPaths.KevinCombatIdle1HFbx, null)
+                           ?? LoadFbxClip(AFAssetPaths.DoubleLOneHandIdleFbx, null)
+                           ?? LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Idle_A")
+                           ?? fallbackStand;
+            var locoIdleClip = LoadFbxClip(AFAssetPaths.KevinIdle01Fbx, null) ?? idleClip;
             var runClip = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/Common/RunA_Front.FBX", "RunA_front@loop") ?? fallbackRun;
 
-            var walkClip = LoadFbxClip(AFAssetPaths.AnimWalkFbx, null) ?? runClip;
-            var slowRunClip = LoadFbxClip(AFAssetPaths.AnimSlowRunFbx, null) ?? runClip;
-            var fastRunClip = LoadFbxClip(AFAssetPaths.AnimFastRunFbx, null) ?? slowRunClip;
-            var idleVariantClip = LoadFbxClip(AFAssetPaths.AnimIdleVariantFbx, null) ?? idleClip;
-            var dodgeBackClip = LoadFbxClip(AFAssetPaths.AnimDodgeBackwardFbx, null) ?? fallbackDodge;
+            var walkClip = LoadFbxClip(AFAssetPaths.KevinWalkForwardFbx, null)
+                           ?? LoadKayKitClip(AFAssetPaths.KayKitMovementBasicFbx, "Walking_A")
+                           ?? runClip;
+            var slowRunClip = LoadFbxClip(AFAssetPaths.KevinRunForwardFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitMovementBasicFbx, "Running_A")
+                              ?? runClip;
+            var fastRunClip = LoadFbxClip(AFAssetPaths.KevinSprintForwardFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitMovementBasicFbx, "Running_B")
+                              ?? slowRunClip;
+            var runBackClip = LoadFbxClip(AFAssetPaths.KevinRunBackwardFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Walking_Backwards")
+                              ?? slowRunClip;
+            var strafeLeftClip = LoadFbxClip(AFAssetPaths.KevinStrafeLeftFbx, null)
+                                 ?? LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Running_Strafe_Left")
+                                 ?? slowRunClip;
+            var strafeRightClip = LoadFbxClip(AFAssetPaths.KevinStrafeRightFbx, null)
+                                  ?? LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Running_Strafe_Right")
+                                  ?? slowRunClip;
+            var strafeFwdLeftClip = LoadFbxClip(AFAssetPaths.KevinStrafeForwardLeftFbx, null) ?? strafeLeftClip;
+            var strafeFwdRightClip = LoadFbxClip(AFAssetPaths.KevinStrafeForwardRightFbx, null) ?? strafeRightClip;
+            var strafeBackLeftClip = LoadFbxClip(AFAssetPaths.KevinStrafeBackwardLeftFbx, null) ?? runBackClip;
+            var strafeBackRightClip = LoadFbxClip(AFAssetPaths.KevinStrafeBackwardRightFbx, null) ?? runBackClip;
+
+            var idleVariantClip = LoadFbxClip(AFAssetPaths.KevinIdle02Fbx, null)
+                                  ?? LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Idle_B")
+                                  ?? idleClip;
+            var dodgeClip = LoadFbxClip(AFAssetPaths.KnightSkinAndDodgeFbx, null)
+                            ?? LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Dodge_Forward")
+                            ?? fallbackDodge;
+            var dodgeBackClip = LoadFbxClip(AFAssetPaths.AnimDodgeBackwardFbx, null)
+                                ?? LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Dodge_Backward")
+                                ?? fallbackDodge;
+            var dodgeLeftClip = dodgeClip;
+            var dodgeRightClip = dodgeClip;
 
             var wtdA1 = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA1 np") ?? fallbackAttack;
-            var wtdA2 = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA2 np") ?? wtdA1;
-            var wtdA3 = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Twin dagger(WTD)/WTD_AttackA np.FBX", "WTD_AttackA3 np") ?? wtdA1;
-
             var wgsA1 = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA1") ?? fallbackAttack;
-            var wgsA2 = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA2") ?? wgsA1;
-            var wgsA3Haon = LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/WeaponMaster Greatsword(WGS)/WGS_AttackA_set.FBX", "WGS_attackA3") ?? wgsA1;
 
-            // Mixamo clips from Assets/Art/
-            var dodgeClip = LoadFbxClip(AFAssetPaths.KnightSkinAndDodgeFbx, null)
-                            ?? LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/Action Adventure(Adv)/Jump_One-cycle-Type(root).FBX", "Jump_Small root")
-                            ?? fallbackDodge;
-            var parryClip = LoadFbxClip(AFAssetPaths.AnimBlockParryFbx, "Block_Parry")
-                            ?? LoadFbxClip(AFAssetPaths.AnimBlockParryFbx, null)
-                            ?? LoadFbxClip($"{AFAssetPaths.HaonAnimRoot}/Common/StandB.FBX", "StandB@Loop")
-                            ?? fallbackParry;
-            var lightGuardHoldClip = LoadFbxClip(AFAssetPaths.AnimBlockParryFbx, "LightSword_GuardHold") ?? parryClip;
-            var deathClip = LoadFbxClip(AFAssetPaths.AnimDeathFbx, null) ?? fallbackDeath;
-            var drinkClip = LoadFbxClip(AFAssetPaths.AnimDrinkFlaskFbx, null) ?? idleClip;
-            var heavyFinisherClip = LoadFbxClip(AFAssetPaths.AnimHeavySwingFbx, null) ?? wgsA3Haon;
-            var gsChargedClip = LoadFbxClip(AFAssetPaths.AnimGreatswordChargedFbx, null) ?? heavyFinisherClip;
-            var bowShootClip = LoadFbxClip(AFAssetPaths.AnimBowShootFbx, null) ?? fallbackAttack;
-            var cast1Clip = LoadFbxClip(AFAssetPaths.AnimCastSpellComboFbx, "CastSpell_1") ?? fallbackAttack;
-            var cast2Clip = LoadFbxClip(AFAssetPaths.AnimCastSpellComboFbx, "CastSpell_2") ?? cast1Clip;
-            var cast3Clip = LoadFbxClip(AFAssetPaths.AnimCastSpellComboFbx, "CastSpell_3") ?? cast1Clip;
-            var sword1Clip = LoadFbxClip(AFAssetPaths.AnimLightSwordComboFbx, "SwordCombo_1") ?? wtdA1;
-            var sword2Clip = LoadFbxClip(AFAssetPaths.AnimLightSwordComboFbx, "SwordCombo_2") ?? wtdA2;
-            var sword3Clip = LoadFbxClip(AFAssetPaths.AnimLightSwordComboFbx, "SwordCombo_3") ?? wtdA3;
-            var swordRecoverClip = LoadFbxClip(AFAssetPaths.AnimLightSwordComboFbx, "SwordCombo_Recover") ?? idleClip;
-            var gsIdleClip = LoadFbxClip(AFAssetPaths.AnimGreatSwordIdleFbx, null) ?? idleClip;
-            var gs1Clip = LoadFbxClip(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_1") ?? wgsA1;
-            var gs2Clip = LoadFbxClip(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_2") ?? wgsA2;
-            var gs3Clip = LoadFbxClip(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_3") ?? heavyFinisherClip;
-            var gsRecoverClip = LoadFbxClip(AFAssetPaths.AnimGreatSwordSlashFbx, "GreatSword_Recover") ?? gsIdleClip;
-            var gsGuardHoldClip = LoadFbxClip(AFAssetPaths.AnimGreatSwordBlockImpactFbx, "GreatSword_GuardHold") ?? parryClip;
-            var gsBlockImpactClip = LoadFbxClip(AFAssetPaths.AnimGreatSwordBlockImpactFbx, "GreatSword_BlockImpact") ?? parryClip;
+            // Ensure procedural chibi clips remain valid assets on disk; wire user-requested Parry & Guard clips.
+            var fallbackChibiGuard1H = EnsureChibiGuardClip(AFAssetPaths.AnimChibiGuard1HClip, "Anim_ChibiGuard_1H", 0.8f, loop: true, isTwoHanded: false, isImpact: false);
+            var fallbackChibiImpact1H = EnsureChibiGuardClip(AFAssetPaths.AnimChibiBlockImpact1HClip, "Anim_ChibiBlockImpact_1H", 0.34f, loop: false, isTwoHanded: false, isImpact: true);
+            EnsureChibiGuardClip(AFAssetPaths.AnimChibiGuard2HClip, "Anim_ChibiGuard_2H", 0.8f, loop: true, isTwoHanded: true, isImpact: false);
+            EnsureChibiGuardClip(AFAssetPaths.AnimChibiBlockImpact2HClip, "Anim_ChibiBlockImpact_2H", 0.38f, loop: false, isTwoHanded: true, isImpact: true);
+
+            var parryActionClip = LoadFbxClip(AFAssetPaths.KevinAttackShield01Fbx, null) ?? fallbackParry;
+            var horizontalGuardHoldClip = LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_2H_Idle") ?? fallbackChibiGuard1H;
+            var blockImpactClip = LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_Block_Hit") ?? fallbackChibiImpact1H;
+            var lightGuardHoldClip = horizontalGuardHoldClip;
+            var lightBlockImpactClip = blockImpactClip;
+            var gsGuardHoldClip = horizontalGuardHoldClip;
+            var gsBlockImpactClip = blockImpactClip;
+            var fingerGripClip = EnsureChibiFingerGripClip();
+
+            var deathClip = LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Death_A")
+                            ?? LoadFbxClip(AFAssetPaths.KevinDeath01Fbx, null)
+                            ?? fallbackDeath;
+            var drinkClip = LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Use_Item")
+                            ?? LoadFbxClip(AFAssetPaths.AnimDrinkFlaskFbx, null)
+                            ?? idleClip;
+            var heavyFinisherClip = LoadFbxClip(AFAssetPaths.AnimHeavySwingFbx, null) ?? wgsA1;
+            var gsChargedClip = LoadFbxClip(AFAssetPaths.DoubleLHeavyChargedFbx, null)
+                                ?? LoadFbxClip(AFAssetPaths.KevinAttack2HFbx, "Kevin_Attack2H_Charged")
+                                ?? heavyFinisherClip;
+            var hitFlinchClip = LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Hit_A")
+                                ?? LoadFbxClip(AFAssetPaths.KevinCombatDamage01Fbx, null)
+                                ?? fallbackParry;
+            var mageIdleClip = LoadFbxClip(AFAssetPaths.KevinCastingIdleFbx, null)
+                               ?? LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_Unarmed_Idle")
+                               ?? idleClip;
+            var bowIdleClip = LoadFbxClip(AFAssetPaths.KevinBowIdleFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Bow_Idle")
+                              ?? idleClip;
+            var bowLoadClip = LoadFbxClip(AFAssetPaths.KevinBowLoadFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Bow_Draw")
+                              ?? fallbackAttack;
+            var bowHoldClip = LoadFbxClip(AFAssetPaths.KevinBowHoldFbx, null)
+                              ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Bow_Aiming_Idle")
+                              ?? bowIdleClip;
+            var bowShootClip = LoadFbxClip(AFAssetPaths.KevinBowReleaseFbx, null)
+                               ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Bow_Release")
+                               ?? fallbackAttack;
+            var bowRunHoldClip = LoadKayKitClip(AFAssetPaths.KayKitMovementAdvancedFbx, "Running_HoldingBow") ?? bowIdleClip;
+            var cast1Clip = LoadFbxClip(AFAssetPaths.KevinMagicDirect1HRFbx, null)
+                            ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Magic_Shoot")
+                            ?? fallbackAttack;
+            var cast2Clip = LoadFbxClip(AFAssetPaths.KevinMagicDirect1HLFbx, null)
+                            ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Magic_Spellcasting")
+                            ?? cast1Clip;
+            var cast3Clip = LoadFbxClip(AFAssetPaths.KevinMagicDirect2HFbx, null)
+                            ?? LoadKayKitClip(AFAssetPaths.KayKitCombatRangedFbx, "Ranged_Magic_Raise")
+                            ?? cast1Clip;
+            var sword1Clip = LoadFbxClip(AFAssetPaths.DoubleLOneHandAttack1Fbx, "DoubleL_LightSlash_1")
+                             ?? LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_1H_Attack_Slice_Diagonal")
+                             ?? wtdA1;
+            var sword2Clip = LoadFbxClip(AFAssetPaths.DoubleLOneHandAttack2Fbx, "DoubleL_LightSlash_2")
+                             ?? LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_1H_Attack_Slice_Horizontal")
+                             ?? sword1Clip;
+            var sword3Clip = LoadFbxClip(AFAssetPaths.DoubleLOneHandAttack3Fbx, "DoubleL_LightSlash_3")
+                             ?? LoadKayKitClip(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_1H_Attack_Chop")
+                             ?? sword1Clip;
+            var swordRecoverClip = LoadFbxClip(AFAssetPaths.DoubleLOneHandAttack1Fbx, "DoubleL_LightRecover") ?? idleClip;
+            var gsIdleClip = idleClip;
+            var weaponHold2HClip = gsIdleClip;
+            var gs1Clip = LoadFbxClip(AFAssetPaths.DoubleLHeavyAttack1Fbx, "DoubleL_HeavySlash_1") ?? wgsA1;
+            var gs2Clip = LoadFbxClip(AFAssetPaths.DoubleLHeavyAttack2Fbx, "DoubleL_HeavySlash_2") ?? gs1Clip;
+            var gs3Clip = LoadFbxClip(AFAssetPaths.DoubleLHeavyAttack3Fbx, "DoubleL_HeavySlash_3") ?? gs1Clip;
+            var gsRecoverClip = LoadFbxClip(AFAssetPaths.DoubleLHeavyAttack1Fbx, "DoubleL_HeavyRecover") ?? gsIdleClip;
             var fallingDownClip = LoadFbxClip(AFAssetPaths.AnimFallingDownFbx, null) ?? deathClip;
             var gettingUpClip = LoadFbxClip(AFAssetPaths.AnimGettingUpFbx, null) ?? idleClip;
-            var stunnedClip = EnsureGuardBreakStunClip();
-            var fishingCastClip = LoadFbxClip(AFAssetPaths.AnimFishingCastFbx, null) ?? wtdA1;
-            var fishingIdleClip = LoadFbxClip(AFAssetPaths.AnimFishingIdleFbx, null) ?? idleClip;
-            var lifePickClip = LoadFbxClip(AFAssetPaths.AnimPickHarvestFbx, null) ?? wtdA1;
-            var lifeMineChopClip = LoadFbxClip(AFAssetPaths.AnimMineChopFbx, null) ?? heavyFinisherClip;
+            var stunnedClip = LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "Hit_B")
+                              ?? LoadFbxClip(AFAssetPaths.DoubleLHitStaggerFbx, null)
+                              ?? EnsureGuardBreakStunClip();
+            var fishingCastClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Fishing_Cast")
+                                  ?? LoadFbxClip(AFAssetPaths.AnimFishingCastFbx, null)
+                                  ?? wtdA1;
+            var fishingIdleClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Fishing_Idle")
+                                  ?? LoadFbxClip(AFAssetPaths.AnimFishingIdleFbx, null)
+                                  ?? idleClip;
+            var fishingReelClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Fishing_Reeling") ?? fishingIdleClip;
+            var fishingCatchClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Fishing_Catch") ?? fishingCastClip;
+            var lifePickClip = LoadKayKitClip(AFAssetPaths.KayKitGeneralFbx, "PickUp")
+                               ?? LoadFbxClip(AFAssetPaths.AnimPickHarvestFbx, null)
+                               ?? wtdA1;
+            var lifeMineChopClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Chopping")
+                                   ?? LoadFbxClip(AFAssetPaths.AnimMineChopFbx, null)
+                                   ?? heavyFinisherClip;
+            var lifeMinePickaxeClip = LoadKayKitClip(AFAssetPaths.KayKitToolsFbx, "Pickaxing") ?? lifeMineChopClip;
 
             if (File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", ControllerPath))))
             {
@@ -104,6 +191,44 @@ namespace AF.Client.Editor
             controller.AddParameter("IsStunned", AnimatorControllerParameterType.Bool);
             controller.AddParameter("IsKnockedDown", AnimatorControllerParameterType.Bool);
             controller.AddParameter("IsGettingUp", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("IsDrawingBow", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("IsLockedOn", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+            controller.AddParameter("MoveY", AnimatorControllerParameterType.Float);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "LocomotionSpeedMult",
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = 1f
+            });
+            controller.AddParameter("IsAttacking", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("HitFlinch", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("DodgeLeft", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("DodgeRight", AnimatorControllerParameterType.Trigger);
+
+            var armsHoldMask = CreateOrUpdateHumanoidMask($"{AnimationsDir}/ArmsHoldMask.mask", includeBody: false, includeHead: false, includeArms: true);
+            var upperBodyMask = CreateOrUpdateHumanoidMask($"{AnimationsDir}/UpperBodyMask.mask", includeBody: true, includeHead: true, includeArms: true);
+            var handsGripMask = CreateOrUpdateFingerMask($"{AnimationsDir}/HandsGripMask.mask");
+
+            controller.AddLayer("ArmsHold");
+            controller.AddLayer("UpperBody");
+            controller.AddLayer("HandsGrip");
+            var allLayers = controller.layers;
+            allLayers[1].defaultWeight = 1f;
+            allLayers[1].avatarMask = armsHoldMask;
+            allLayers[1].blendingMode = AnimatorLayerBlendingMode.Override;
+            allLayers[1].iKPass = false;
+
+            allLayers[2].defaultWeight = 1f;
+            allLayers[2].avatarMask = upperBodyMask;
+            allLayers[2].blendingMode = AnimatorLayerBlendingMode.Override;
+            allLayers[2].iKPass = true;
+
+            allLayers[3].defaultWeight = 1f;
+            allLayers[3].avatarMask = handsGripMask;
+            allLayers[3].blendingMode = AnimatorLayerBlendingMode.Override;
+            allLayers[3].iKPass = false;
+            controller.layers = allLayers;
 
             var sm = controller.layers[0].stateMachine;
 
@@ -113,6 +238,12 @@ namespace AF.Client.Editor
 
             var idleGreatSwordState = sm.AddState("IdleGreatSword", new Vector3(260, 120, 0));
             idleGreatSwordState.motion = gsIdleClip;
+
+            var idleMageState = sm.AddState("IdleMage", new Vector3(40, 40, 0));
+            idleMageState.motion = mageIdleClip;
+
+            var idleBowState = sm.AddState("IdleBow", new Vector3(40, 120, 0));
+            idleBowState.motion = bowIdleClip;
 
             var idleVariantState = sm.AddState("IdleVariant", new Vector3(260, -70, 0));
             idleVariantState.motion = idleVariantClip;
@@ -124,18 +255,40 @@ namespace AF.Client.Editor
                 blendParameter = "MoveSpeed",
                 useAutomaticThresholds = false
             };
-            locomotionTree.AddChild(idleClip, 0.0f);
-            locomotionTree.AddChild(walkClip, 2.8f);
-            locomotionTree.AddChild(slowRunClip, 5.8f);
-            locomotionTree.AddChild(fastRunClip, 8.7f);
+            locomotionTree.AddChild(locoIdleClip, 0.0f);
+            locomotionTree.AddChild(walkClip, 2.2f);
+            locomotionTree.AddChild(slowRunClip, 5.2f);
+            locomotionTree.AddChild(fastRunClip, 7.6f);
             AssetDatabase.AddObjectToAsset(locomotionTree, controller);
 
             var runState = sm.AddState("Run", new Vector3(540, 40, 0));
             runState.motion = locomotionTree;
+            runState.speedParameterActive = true;
+            runState.speedParameter = "LocomotionSpeedMult";
 
-            var parryState = sm.AddState("Parry", new Vector3(540, 150, 0));
-            parryState.motion = lightGuardHoldClip;
-            parryState.speed = 0f;
+            var strafeTree = new BlendTree
+            {
+                name = "StrafeRunBlendTree",
+                blendType = BlendTreeType.FreeformDirectional2D,
+                blendParameter = "MoveX",
+                blendParameterY = "MoveY",
+                useAutomaticThresholds = false
+            };
+            strafeTree.AddChild(locoIdleClip, new Vector2(0f, 0f));
+            strafeTree.AddChild(slowRunClip, new Vector2(0f, 1f));
+            strafeTree.AddChild(runBackClip, new Vector2(0f, -1f));
+            strafeTree.AddChild(strafeLeftClip, new Vector2(-1f, 0f));
+            strafeTree.AddChild(strafeRightClip, new Vector2(1f, 0f));
+            strafeTree.AddChild(strafeFwdLeftClip, new Vector2(-0.707f, 0.707f));
+            strafeTree.AddChild(strafeFwdRightClip, new Vector2(0.707f, 0.707f));
+            strafeTree.AddChild(strafeBackLeftClip, new Vector2(-0.707f, -0.707f));
+            strafeTree.AddChild(strafeBackRightClip, new Vector2(0.707f, -0.707f));
+            AssetDatabase.AddObjectToAsset(strafeTree, controller);
+
+            var strafeRunState = sm.AddState("StrafeRun", new Vector3(540, -50, 0));
+            strafeRunState.motion = strafeTree;
+            strafeRunState.speedParameterActive = true;
+            strafeRunState.speedParameter = "LocomotionSpeedMult";
 
             var dodgeState = sm.AddState("Dodge", new Vector3(260, 260, 0));
             dodgeState.motion = dodgeClip;
@@ -143,147 +296,170 @@ namespace AF.Client.Editor
 
             var dodgeBackState = sm.AddState("DodgeBack", new Vector3(40, 260, 0));
             dodgeBackState.motion = dodgeBackClip;
-            dodgeBackState.speed = 2.2f;
+            dodgeBackState.speed = 2.20f;
+
+            var dodgeLeftState = sm.AddState("DodgeLeft", new Vector3(260, 310, 0));
+            dodgeLeftState.motion = dodgeLeftClip;
+            dodgeLeftState.speed = 2.85f;
+
+            var dodgeRightState = sm.AddState("DodgeRight", new Vector3(40, 310, 0));
+            dodgeRightState.motion = dodgeRightClip;
+            dodgeRightState.speed = 2.85f;
 
             var deathState = sm.AddState("Death", new Vector3(540, 260, 0));
             deathState.motion = deathClip;
 
             var drinkState = sm.AddState("Drink", new Vector3(800, 150, 0));
             drinkState.motion = drinkClip;
+            drinkState.speed = 1.35f;
 
             var fishingCastState = sm.AddState("FishingCast", new Vector3(800, 40, 0));
             fishingCastState.motion = fishingCastClip;
+            fishingCastState.speed = 1.55f;
 
             var fishingIdleState = sm.AddState("FishingIdle", new Vector3(800, -50, 0));
             fishingIdleState.motion = fishingIdleClip;
 
+            var fishingReelState = sm.AddState("FishingReel", new Vector3(1020, -50, 0));
+            fishingReelState.motion = fishingReelClip;
+
+            var fishingCatchState = sm.AddState("FishingCatch", new Vector3(1020, 40, 0));
+            fishingCatchState.motion = fishingCatchClip;
+            fishingCatchState.speed = 1.60f;
+
             var lifePickState = sm.AddState("LifePick", new Vector3(800, 260, 0));
             lifePickState.motion = lifePickClip;
+            lifePickState.speed = 1.65f;
 
             var lifeMineChopState = sm.AddState("LifeMineChop", new Vector3(800, 350, 0));
             lifeMineChopState.motion = lifeMineChopClip;
+            lifeMineChopState.speed = 1.55f;
 
-            // One-Hand Sword / Light Attacks (combo 0, 1, 2 + interruptible return-to-idle recovery)
+            var lifeMinePickaxeState = sm.AddState("LifeMinePickaxe", new Vector3(1020, 350, 0));
+            lifeMinePickaxeState.motion = lifeMinePickaxeClip;
+            lifeMinePickaxeState.speed = 2.20f;
+
+            // One-Hand Sword / Light Attacks (DoubleL Attack_A combo 0, 1, 2 + Recover)
             var atkLight0 = sm.AddState("AttackLight0", new Vector3(40, 360, 0));
             atkLight0.motion = sword1Clip;
             atkLight0.speed = 1.85f;
             var atkLight1 = sm.AddState("AttackLight1", new Vector3(260, 360, 0));
             atkLight1.motion = sword2Clip;
-            atkLight1.speed = 1.85f;
+            atkLight1.speed = 2.05f;
             var atkLight2 = sm.AddState("AttackLight2", new Vector3(480, 360, 0));
             atkLight2.motion = sword3Clip;
-            atkLight2.speed = 1.85f;
+            atkLight2.speed = 1.95f;
             var atkLightRecover = sm.AddState("AttackLightRecover", new Vector3(700, 360, 0));
             atkLightRecover.motion = swordRecoverClip;
             atkLightRecover.speed = 0.85f;
 
-            // Greatsword Attacks (combo 0, 1, 2 + slow recovery + Charged)
+            // Greatsword 1H Heavy Attacks (DoubleL Attack_B combo 0, 1, 2 + Recover + Enemy_Attack_1 Charged)
             var atkHeavy0 = sm.AddState("AttackHeavy0", new Vector3(40, 450, 0));
             atkHeavy0.motion = gs1Clip;
-            atkHeavy0.speed = 1.15f;
+            atkHeavy0.speed = 1.18f;
+            atkHeavy0.mirror = false;
             var atkHeavy1 = sm.AddState("AttackHeavy1", new Vector3(260, 450, 0));
             atkHeavy1.motion = gs2Clip;
-            atkHeavy1.speed = 1.15f;
+            atkHeavy1.speed = 1.24f;
+            atkHeavy1.mirror = false;
             var atkHeavy2 = sm.AddState("AttackHeavy2", new Vector3(480, 450, 0));
             atkHeavy2.motion = gs3Clip;
-            atkHeavy2.speed = 1.15f;
+            atkHeavy2.speed = 1.16f;
+            atkHeavy2.mirror = false;
             var atkHeavyRecover = sm.AddState("AttackHeavyRecover", new Vector3(700, 450, 0));
             atkHeavyRecover.motion = gsRecoverClip;
             atkHeavyRecover.speed = 0.85f;
 
             var atkHeavyCharged = sm.AddState("AttackHeavyCharged", new Vector3(920, 450, 0));
             atkHeavyCharged.motion = gsChargedClip;
-            atkHeavyCharged.speed = 1.65f;
+            atkHeavyCharged.speed = 1.18f;
 
-            // Guard Hold, Block Impact, Guard Break Stun, and Knockdown (FallingDown -> GettingUp)
-            var blockHoldHeavyState = sm.AddState("BlockHoldHeavy", new Vector3(40, 640, 0));
-            blockHoldHeavyState.motion = gsGuardHoldClip;
-            blockHoldHeavyState.speed = 0f;
-            var blockHoldLightState = sm.AddState("BlockHoldLight", new Vector3(260, 640, 0));
-            blockHoldLightState.motion = lightGuardHoldClip;
-            blockHoldLightState.speed = 0f;
-            var blockImpactState = sm.AddState("BlockImpact", new Vector3(480, 640, 0));
-            blockImpactState.motion = gsBlockImpactClip;
-            blockImpactState.speed = 1.15f;
+            // Standing full-body Bow draw/shoot states on Base Layer (Kevin Iglesias BowShot01)
+            var baseBowLoadState = sm.AddState("BowLoad", new Vector3(40, 620, 0));
+            baseBowLoadState.motion = bowLoadClip;
+            baseBowLoadState.speed = 1.65f;
+            var baseBowHoldState = sm.AddState("BowHold", new Vector3(260, 620, 0));
+            baseBowHoldState.motion = bowHoldClip;
+            baseBowHoldState.speed = 1.0f;
+            var atkBowState = sm.AddState("AttackBow", new Vector3(480, 620, 0));
+            atkBowState.motion = bowShootClip;
+            atkBowState.speed = 1.60f;
+
+            // Guard Break Stun & Knockdown (FallingDown -> GettingUp) on Base Layer;
+            // Guard/Parry/BowDraw/HitFlinch live on UpperBody Layer so legs keep stepping naturally.
             var stunnedState = sm.AddState("Stunned", new Vector3(700, 640, 0));
             stunnedState.motion = stunnedClip;
+            stunnedState.speed = 1.15f;
             var fallingDownState = sm.AddState("FallingDown", new Vector3(40, 720, 0));
             fallingDownState.motion = fallingDownClip;
             fallingDownState.speed = 1.38f;
             var gettingUpState = sm.AddState("GettingUp", new Vector3(260, 720, 0));
             gettingUpState.motion = gettingUpClip;
 
-            // Cast Spell Combo (WeaponKind == 2: individual hits exit to Idle/Run; fast clicks/hold chain 0 -> 1 -> 2 -> 0)
+            // Cast Spell Combo (WeaponKind == 2: Kevin Iglesias bare-handed spellcasting)
             var atkCast0 = sm.AddState("AttackCast0", new Vector3(40, 540, 0));
             atkCast0.motion = cast1Clip;
             atkCast0.speed = 1.35f;
             var atkCast1 = sm.AddState("AttackCast1", new Vector3(260, 540, 0));
             atkCast1.motion = cast2Clip;
-            atkCast1.speed = 1.25f;
+            atkCast1.speed = 1.35f;
             var atkCast2 = sm.AddState("AttackCast2", new Vector3(480, 540, 0));
             atkCast2.motion = cast3Clip;
-            atkCast2.speed = 1.35f;
+            atkCast2.speed = 1.30f;
 
-            // Bow (WeaponKind == 3)
-            var atkBow = sm.AddState("AttackBow", new Vector3(700, 540, 0));
-            atkBow.motion = bowShootClip;
-            atkBow.speed = 1.45f;
-
-            // Idle <-> IdleGreatSword <-> IdleVariant & Idle <-> Run
-            var idleToGreatSword = idleState.AddTransition(idleGreatSwordState);
-            idleToGreatSword.hasExitTime = false;
-            idleToGreatSword.duration = 0.24f;
-            idleToGreatSword.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
-
-            var greatSwordToIdle = idleGreatSwordState.AddTransition(idleState);
-            greatSwordToIdle.hasExitTime = false;
-            greatSwordToIdle.duration = 0.24f;
-            greatSwordToIdle.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
-
-            var greatSwordToRun = idleGreatSwordState.AddTransition(runState);
-            greatSwordToRun.hasExitTime = false;
-            greatSwordToRun.duration = 0.18f;
-            greatSwordToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            // Idle <-> IdleGreatSword <-> IdleMage <-> IdleBow & Idle <-> Run / StrafeRun
+            var weaponIdles = new (AnimatorState state, int kind)[]
+            {
+                (idleState, 0),
+                (idleGreatSwordState, 1),
+                (idleMageState, 2),
+                (idleBowState, 3)
+            };
+            foreach (var src in weaponIdles)
+            {
+                foreach (var dst in weaponIdles)
+                {
+                    if (src.kind == dst.kind) continue;
+                    var sw = src.state.AddTransition(dst.state);
+                    sw.hasExitTime = false;
+                    sw.duration = 0.22f;
+                    sw.AddCondition(AnimatorConditionMode.Equals, dst.kind, "WeaponKind");
+                }
+                AddMoveTransitions(src.state, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.18f);
+            }
 
             var toIdleVariant = idleState.AddTransition(idleVariantState);
             toIdleVariant.hasExitTime = false;
             toIdleVariant.duration = 0.26f;
             toIdleVariant.AddCondition(AnimatorConditionMode.If, 0f, "IdleVariant");
-            toIdleVariant.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            toIdleVariant.AddCondition(AnimatorConditionMode.Equals, 0, "WeaponKind");
 
             var idleVariantToIdle = idleVariantState.AddTransition(idleState);
             idleVariantToIdle.hasExitTime = true;
             idleVariantToIdle.exitTime = 0.95f;
             idleVariantToIdle.duration = 0.28f;
 
-            var idleVariantToRun = idleVariantState.AddTransition(runState);
-            idleVariantToRun.hasExitTime = false;
-            idleVariantToRun.duration = 0.16f;
-            idleVariantToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddMoveTransitions(idleVariantState, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.16f);
 
-            var toRun = idleState.AddTransition(runState);
-            toRun.hasExitTime = false;
-            toRun.duration = 0.18f;
-            toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            var runToStrafe = runState.AddTransition(strafeRunState);
+            runToStrafe.hasExitTime = false;
+            runToStrafe.duration = 0.14f;
+            runToStrafe.AddCondition(AnimatorConditionMode.If, 0f, "IsLockedOn");
 
-            var toIdleGreatSwordFromRun = runState.AddTransition(idleGreatSwordState);
-            toIdleGreatSwordFromRun.hasExitTime = false;
-            toIdleGreatSwordFromRun.duration = 0.22f;
-            toIdleGreatSwordFromRun.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
-            toIdleGreatSwordFromRun.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            var strafeToRun = strafeRunState.AddTransition(runState);
+            strafeToRun.hasExitTime = false;
+            strafeToRun.duration = 0.14f;
+            strafeToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsLockedOn");
 
-            var toIdle = runState.AddTransition(idleState);
-            toIdle.hasExitTime = false;
-            toIdle.duration = 0.22f;
-            toIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
-            toIdle.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            AddReturnToIdleTransitions(runState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0f, duration: 0.22f, AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
+            AddReturnToIdleTransitions(strafeRunState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0f, duration: 0.22f, AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
 
             // Attack transitions
             ConfigureSwordComboTransitions(
-                sm, atkLight0, atkLight1, atkLight2, atkLightRecover, runState, idleState, idleGreatSwordState,
+                sm, atkLight0, atkLight1, atkLight2, atkLightRecover, runState, strafeRunState, idleState, idleGreatSwordState, idleMageState, idleBowState,
                 weaponKind: 0, filterNotCharged: false, recoverExitTime0: 0.88f, recoverExitTime1: 0.88f, recoverExitTime2: 0.94f);
             ConfigureSwordComboTransitions(
-                sm, atkHeavy0, atkHeavy1, atkHeavy2, atkHeavyRecover, runState, idleState, idleGreatSwordState,
+                sm, atkHeavy0, atkHeavy1, atkHeavy2, atkHeavyRecover, runState, strafeRunState, idleState, idleGreatSwordState, idleMageState, idleBowState,
                 weaponKind: 1, filterNotCharged: true, recoverExitTime0: 0.86f, recoverExitTime1: 0.86f, recoverExitTime2: 0.92f);
 
             var anyToHeavyCharged = sm.AddAnyStateTransition(atkHeavyCharged);
@@ -294,11 +470,7 @@ namespace AF.Client.Editor
             anyToHeavyCharged.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
             anyToHeavyCharged.AddCondition(AnimatorConditionMode.If, 0f, "IsCharged");
 
-            var heavyChargedToRun = atkHeavyCharged.AddTransition(runState);
-            heavyChargedToRun.hasExitTime = true;
-            heavyChargedToRun.exitTime = 0.80f;
-            heavyChargedToRun.duration = 0.16f;
-            heavyChargedToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddMoveTransitions(atkHeavyCharged, runState, strafeRunState, hasExitTime: true, exitTime: 0.80f, duration: 0.16f);
 
             var heavyChargedToIdle = atkHeavyCharged.AddTransition(idleGreatSwordState);
             heavyChargedToIdle.hasExitTime = true;
@@ -306,9 +478,9 @@ namespace AF.Client.Editor
             heavyChargedToIdle.duration = 0.22f;
 
             // Cast Spell transitions (WeaponKind == 2)
-            AddAttackExits(sm, atkCast0, runState, idleState, comboIdx: 0, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
-            AddAttackExits(sm, atkCast1, runState, idleState, comboIdx: 1, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
-            AddAttackExits(sm, atkCast2, runState, idleState, comboIdx: 2, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
+            AddAttackExits(sm, atkCast0, runState, strafeRunState, idleMageState, comboIdx: 0, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
+            AddAttackExits(sm, atkCast1, runState, strafeRunState, idleMageState, comboIdx: 1, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
+            AddAttackExits(sm, atkCast2, runState, strafeRunState, idleMageState, comboIdx: 2, weaponKind: 2, runExitTime: 0.86f, idleExitTime: 0.94f);
 
             var cast0ToCast1 = atkCast0.AddTransition(atkCast1);
             cast0ToCast1.hasExitTime = false;
@@ -331,115 +503,53 @@ namespace AF.Client.Editor
             cast2ToCast0.AddCondition(AnimatorConditionMode.Equals, 2, "WeaponKind");
             cast2ToCast0.AddCondition(AnimatorConditionMode.Equals, 0, "ComboIndex");
 
-            // Bow transitions (WeaponKind == 3)
-            var anyToBow = sm.AddAnyStateTransition(atkBow);
-            anyToBow.hasExitTime = false;
-            anyToBow.duration = 0.10f;
-            anyToBow.canTransitionToSelf = true;
-            anyToBow.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
-            anyToBow.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
-
-            var bowToRun = atkBow.AddTransition(runState);
-            bowToRun.hasExitTime = true;
-            bowToRun.exitTime = 0.78f;
-            bowToRun.duration = 0.16f;
-            bowToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
-
-            var bowToIdle = atkBow.AddTransition(idleState);
-            bowToIdle.hasExitTime = true;
-            bowToIdle.exitTime = 0.88f;
-            bowToIdle.duration = 0.22f;
-
-            // Parry (raises static guard pose unless already blocking)
-            var anyToParry = sm.AddAnyStateTransition(parryState);
-            anyToParry.hasExitTime = false;
-            anyToParry.duration = 0.10f;
-            anyToParry.canTransitionToSelf = false;
-            anyToParry.AddCondition(AnimatorConditionMode.If, 0f, "Parry");
-            anyToParry.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
-
-            AddReturnToIdleTransitions(parryState, idleState, idleGreatSwordState, hasExitTime: false, exitTime: 0.9f, duration: 0.18f, AnimatorConditionMode.IfNot, 0f, "Parry");
-
-            // Continuous Hold-Guard & Block Impact
-            var guardSources = new[] { idleState, idleGreatSwordState, idleVariantState, runState, atkLightRecover, atkHeavyRecover, parryState };
-            foreach (var src in guardSources)
+            // Standing Full-Body Bow Draw & Shoot (WeaponKind == 3, MoveSpeed < 0.1f)
+            foreach (var bowSrcIdle in new[] { idleBowState, idleState })
             {
-                var toHeavyBlock = src.AddTransition(blockHoldHeavyState);
-                toHeavyBlock.hasExitTime = false;
-                toHeavyBlock.duration = 0.14f;
-                toHeavyBlock.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-                toHeavyBlock.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
-                toHeavyBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
-                toHeavyBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsKnockedDown");
-                toHeavyBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
-                toHeavyBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
-
-                var toLightBlock = src.AddTransition(blockHoldLightState);
-                toLightBlock.hasExitTime = false;
-                toLightBlock.duration = 0.14f;
-                toLightBlock.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-                toLightBlock.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
-                toLightBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
-                toLightBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsKnockedDown");
-                toLightBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
-                toLightBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+                var toBaseBowLoad = bowSrcIdle.AddTransition(baseBowLoadState);
+                toBaseBowLoad.hasExitTime = false;
+                toBaseBowLoad.duration = 0.10f;
+                toBaseBowLoad.AddCondition(AnimatorConditionMode.If, 0f, "IsDrawingBow");
+                toBaseBowLoad.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+                toBaseBowLoad.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
             }
 
-            var heavyBlockSwitchToLight = blockHoldHeavyState.AddTransition(blockHoldLightState);
-            heavyBlockSwitchToLight.hasExitTime = false;
-            heavyBlockSwitchToLight.duration = 0.16f;
-            heavyBlockSwitchToLight.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-            heavyBlockSwitchToLight.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            var baseBowLoadToHold = baseBowLoadState.AddTransition(baseBowHoldState);
+            baseBowLoadToHold.hasExitTime = true;
+            baseBowLoadToHold.exitTime = 0.88f;
+            baseBowLoadToHold.duration = 0.08f;
+            baseBowLoadToHold.AddCondition(AnimatorConditionMode.If, 0f, "IsDrawingBow");
 
-            var lightBlockSwitchToHeavy = blockHoldLightState.AddTransition(blockHoldHeavyState);
-            lightBlockSwitchToHeavy.hasExitTime = false;
-            lightBlockSwitchToHeavy.duration = 0.16f;
-            lightBlockSwitchToHeavy.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-            lightBlockSwitchToHeavy.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
-
-            foreach (var holdState in new[] { blockHoldHeavyState, blockHoldLightState })
+            foreach (var baseDrawState in new[] { baseBowLoadState, baseBowHoldState })
             {
-                var toImpact = holdState.AddTransition(blockImpactState);
-                toImpact.hasExitTime = false;
-                toImpact.duration = 0.06f;
-                toImpact.AddCondition(AnimatorConditionMode.If, 0f, "BlockImpact");
+                var baseDrawToShoot = baseDrawState.AddTransition(atkBowState);
+                baseDrawToShoot.hasExitTime = false;
+                baseDrawToShoot.duration = 0.05f;
+                baseDrawToShoot.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                baseDrawToShoot.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
 
-                var toRunOnRelease = holdState.AddTransition(runState);
-                toRunOnRelease.hasExitTime = false;
-                toRunOnRelease.duration = 0.16f;
-                toRunOnRelease.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
-                toRunOnRelease.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+                AddMoveTransitions(baseDrawState, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.14f);
 
-                AddReturnToIdleTransitions(holdState, idleState, idleGreatSwordState, hasExitTime: false, exitTime: 0.9f, duration: 0.20f, AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+                var cancelBaseDraw = baseDrawState.AddTransition(idleBowState);
+                cancelBaseDraw.hasExitTime = false;
+                cancelBaseDraw.duration = 0.14f;
+                cancelBaseDraw.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDrawingBow");
             }
 
-            var impactSelf = blockImpactState.AddTransition(blockImpactState);
-            impactSelf.hasExitTime = false;
-            impactSelf.duration = 0.04f;
-            impactSelf.AddCondition(AnimatorConditionMode.If, 0f, "BlockImpact");
+            var anyToBaseBow = sm.AddAnyStateTransition(atkBowState);
+            anyToBaseBow.hasExitTime = false;
+            anyToBaseBow.duration = 0.06f;
+            anyToBaseBow.canTransitionToSelf = true;
+            anyToBaseBow.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+            anyToBaseBow.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+            anyToBaseBow.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
 
-            var impactToHeavyHold = blockImpactState.AddTransition(blockHoldHeavyState);
-            impactToHeavyHold.hasExitTime = true;
-            impactToHeavyHold.exitTime = 0.90f;
-            impactToHeavyHold.duration = 0.16f;
-            impactToHeavyHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-            impactToHeavyHold.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            AddMoveTransitions(atkBowState, runState, strafeRunState, hasExitTime: true, exitTime: 0.72f, duration: 0.14f);
 
-            var impactToLightHold = blockImpactState.AddTransition(blockHoldLightState);
-            impactToLightHold.hasExitTime = true;
-            impactToLightHold.exitTime = 0.90f;
-            impactToLightHold.duration = 0.16f;
-            impactToLightHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
-            impactToLightHold.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
-
-            var impactToRun = blockImpactState.AddTransition(runState);
-            impactToRun.hasExitTime = true;
-            impactToRun.exitTime = 0.85f;
-            impactToRun.duration = 0.20f;
-            impactToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
-            impactToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
-
-            AddReturnToIdleTransitions(blockImpactState, idleState, idleGreatSwordState, hasExitTime: true, exitTime: 0.88f, duration: 0.20f, AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+            var baseBowToIdle = atkBowState.AddTransition(idleBowState);
+            baseBowToIdle.hasExitTime = true;
+            baseBowToIdle.exitTime = 0.88f;
+            baseBowToIdle.duration = 0.16f;
 
             // Guard Break Stun
             var anyToStunned = sm.AddAnyStateTransition(stunnedState);
@@ -449,13 +559,8 @@ namespace AF.Client.Editor
             anyToStunned.AddCondition(AnimatorConditionMode.If, 0f, "IsStunned");
             anyToStunned.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
 
-            var stunnedToRun = stunnedState.AddTransition(runState);
-            stunnedToRun.hasExitTime = false;
-            stunnedToRun.duration = 0.20f;
-            stunnedToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
-            stunnedToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
-
-            AddReturnToIdleTransitions(stunnedState, idleState, idleGreatSwordState, hasExitTime: false, exitTime: 0.9f, duration: 0.22f, AnimatorConditionMode.IfNot, 0f, "IsStunned");
+            AddMoveTransitions(stunnedState, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.20f, AnimatorConditionMode.IfNot, 0f, "IsStunned");
+            AddReturnToIdleTransitions(stunnedState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0.9f, duration: 0.22f, AnimatorConditionMode.IfNot, 0f, "IsStunned");
 
             // Knockdown: FallingDown (immune, no dodge-cancel) -> GettingUp (vulnerable, dodge-cancellable)
             var anyToFallingDown = sm.AddAnyStateTransition(fallingDownState);
@@ -476,42 +581,27 @@ namespace AF.Client.Editor
             fallingToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsKnockedDown");
             fallingToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
 
-            var gettingUpToRun = gettingUpState.AddTransition(runState);
-            gettingUpToRun.hasExitTime = false;
-            gettingUpToRun.duration = 0.20f;
-            gettingUpToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
-            gettingUpToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddMoveTransitions(gettingUpState, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.20f, AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
+            AddReturnToIdleTransitions(gettingUpState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0.9f, duration: 0.24f, AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
 
-            AddReturnToIdleTransitions(gettingUpState, idleState, idleGreatSwordState, hasExitTime: false, exitTime: 0.9f, duration: 0.24f, AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
+            // 4-Directional Dodge (Forward / Backstep / Left / Right)
+            foreach (var (dState, dTrigger) in new[]
+            {
+                (dodgeState, "Dodge"),
+                (dodgeBackState, "DodgeBack"),
+                (dodgeLeftState, "DodgeLeft"),
+                (dodgeRightState, "DodgeRight")
+            })
+            {
+                var anyToD = sm.AddAnyStateTransition(dState);
+                anyToD.hasExitTime = false;
+                anyToD.duration = 0.08f;
+                anyToD.canTransitionToSelf = false;
+                anyToD.AddCondition(AnimatorConditionMode.If, 0f, dTrigger);
 
-            // Dodge (Roll forward/sideways vs Backstep)
-            var anyToDodge = sm.AddAnyStateTransition(dodgeState);
-            anyToDodge.hasExitTime = false;
-            anyToDodge.duration = 0.08f;
-            anyToDodge.canTransitionToSelf = false;
-            anyToDodge.AddCondition(AnimatorConditionMode.If, 0f, "Dodge");
-
-            var dodgeToRun = dodgeState.AddTransition(runState);
-            dodgeToRun.hasExitTime = true;
-            dodgeToRun.exitTime = 0.78f;
-            dodgeToRun.duration = 0.16f;
-            dodgeToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
-
-            AddReturnToIdleTransitions(dodgeState, idleState, idleGreatSwordState, hasExitTime: true, exitTime: 0.88f, duration: 0.18f);
-
-            var anyToDodgeBack = sm.AddAnyStateTransition(dodgeBackState);
-            anyToDodgeBack.hasExitTime = false;
-            anyToDodgeBack.duration = 0.08f;
-            anyToDodgeBack.canTransitionToSelf = false;
-            anyToDodgeBack.AddCondition(AnimatorConditionMode.If, 0f, "DodgeBack");
-
-            var dodgeBackToRun = dodgeBackState.AddTransition(runState);
-            dodgeBackToRun.hasExitTime = true;
-            dodgeBackToRun.exitTime = 0.78f;
-            dodgeBackToRun.duration = 0.16f;
-            dodgeBackToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
-
-            AddReturnToIdleTransitions(dodgeBackState, idleState, idleGreatSwordState, hasExitTime: true, exitTime: 0.88f, duration: 0.18f);
+                AddMoveTransitions(dState, runState, strafeRunState, hasExitTime: true, exitTime: 0.78f, duration: 0.16f);
+                AddReturnToIdleTransitions(dState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: true, exitTime: 0.88f, duration: 0.18f);
+            }
 
             // Drink Flask
             var anyToDrink = sm.AddAnyStateTransition(drinkState);
@@ -520,18 +610,21 @@ namespace AF.Client.Editor
             anyToDrink.canTransitionToSelf = false;
             anyToDrink.AddCondition(AnimatorConditionMode.If, 0f, "IsDrinking");
 
-            AddReturnToIdleTransitions(drinkState, idleState, idleGreatSwordState, hasExitTime: false, exitTime: 0.9f, duration: 0.18f, AnimatorConditionMode.IfNot, 0f, "IsDrinking");
+            AddReturnToIdleTransitions(drinkState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0.9f, duration: 0.18f, AnimatorConditionMode.IfNot, 0f, "IsDrinking");
 
-            // Fishing transitions (non-retriggering state flow)
-            var idleToFishCast = idleState.AddTransition(fishingCastState);
-            idleToFishCast.hasExitTime = false;
-            idleToFishCast.duration = 0.16f;
-            idleToFishCast.AddCondition(AnimatorConditionMode.Equals, 1, "FishingMode");
+            // Fishing transitions (non-retriggering state flow: Idle/Cast -> Wait -> Reeling -> Catch)
+            foreach (var fishIdleSrc in new[] { idleState, idleGreatSwordState, idleMageState, idleBowState })
+            {
+                var toFishCast = fishIdleSrc.AddTransition(fishingCastState);
+                toFishCast.hasExitTime = false;
+                toFishCast.duration = 0.16f;
+                toFishCast.AddCondition(AnimatorConditionMode.Equals, 1, "FishingMode");
 
-            var idleToFishWait = idleState.AddTransition(fishingIdleState);
-            idleToFishWait.hasExitTime = false;
-            idleToFishWait.duration = 0.18f;
-            idleToFishWait.AddCondition(AnimatorConditionMode.Greater, 1, "FishingMode");
+                var toFishWait = fishIdleSrc.AddTransition(fishingIdleState);
+                toFishWait.hasExitTime = false;
+                toFishWait.duration = 0.18f;
+                toFishWait.AddCondition(AnimatorConditionMode.Greater, 1, "FishingMode");
+            }
 
             var runToFishWait = runState.AddTransition(fishingIdleState);
             runToFishWait.hasExitTime = false;
@@ -543,40 +636,47 @@ namespace AF.Client.Editor
             fishCastToWait.exitTime = 0.85f;
             fishCastToWait.duration = 0.20f;
 
-            var fishCastCancel = fishingCastState.AddTransition(idleState);
-            fishCastCancel.hasExitTime = false;
-            fishCastCancel.duration = 0.18f;
-            fishCastCancel.AddCondition(AnimatorConditionMode.Equals, 0, "FishingMode");
+            var fishWaitToReel = fishingIdleState.AddTransition(fishingReelState);
+            fishWaitToReel.hasExitTime = false;
+            fishWaitToReel.duration = 0.14f;
+            fishWaitToReel.AddCondition(AnimatorConditionMode.Equals, 3, "FishingMode");
 
-            var fishWaitToIdle = fishingIdleState.AddTransition(idleState);
-            fishWaitToIdle.hasExitTime = false;
-            fishWaitToIdle.duration = 0.20f;
-            fishWaitToIdle.AddCondition(AnimatorConditionMode.Equals, 0, "FishingMode");
+            var fishReelToWait = fishingReelState.AddTransition(fishingIdleState);
+            fishReelToWait.hasExitTime = false;
+            fishReelToWait.duration = 0.14f;
+            fishReelToWait.AddCondition(AnimatorConditionMode.Equals, 2, "FishingMode");
 
-            // Life skill actions (Pick vs Mine/Chop)
-            var anyToPick = sm.AddAnyStateTransition(lifePickState);
-            anyToPick.hasExitTime = false;
-            anyToPick.duration = 0.14f;
-            anyToPick.canTransitionToSelf = true;
-            anyToPick.AddCondition(AnimatorConditionMode.If, 0f, "FarmAction");
-            anyToPick.AddCondition(AnimatorConditionMode.Equals, 0, "LifeActionKind");
+            foreach (var fishActiveSrc in new[] { fishingIdleState, fishingReelState })
+            {
+                var toCatch = fishActiveSrc.AddTransition(fishingCatchState);
+                toCatch.hasExitTime = false;
+                toCatch.duration = 0.12f;
+                toCatch.AddCondition(AnimatorConditionMode.Equals, 4, "FishingMode");
+            }
 
-            var pickToIdle = lifePickState.AddTransition(idleState);
-            pickToIdle.hasExitTime = true;
-            pickToIdle.exitTime = 0.85f;
-            pickToIdle.duration = 0.20f;
+            foreach (var fishExitSrc in new[] { fishingCastState, fishingIdleState, fishingReelState, fishingCatchState })
+            {
+                AddReturnToIdleTransitions(fishExitSrc, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0f, duration: 0.18f, AnimatorConditionMode.Equals, 0, "FishingMode");
+            }
+            AddReturnToIdleTransitions(fishingCatchState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: true, exitTime: 0.90f, duration: 0.18f);
 
-            var anyToMineChop = sm.AddAnyStateTransition(lifeMineChopState);
-            anyToMineChop.hasExitTime = false;
-            anyToMineChop.duration = 0.14f;
-            anyToMineChop.canTransitionToSelf = true;
-            anyToMineChop.AddCondition(AnimatorConditionMode.If, 0f, "FarmAction");
-            anyToMineChop.AddCondition(AnimatorConditionMode.Equals, 1, "LifeActionKind");
+            // Life skill actions (0=Pick, 1=Chop, 2=Pickaxe Mine)
+            foreach (var (lifeState, lifeKind) in new[]
+            {
+                (lifePickState, 0),
+                (lifeMineChopState, 1),
+                (lifeMinePickaxeState, 2)
+            })
+            {
+                var anyToLife = sm.AddAnyStateTransition(lifeState);
+                anyToLife.hasExitTime = false;
+                anyToLife.duration = 0.14f;
+                anyToLife.canTransitionToSelf = true;
+                anyToLife.AddCondition(AnimatorConditionMode.If, 0f, "FarmAction");
+                anyToLife.AddCondition(AnimatorConditionMode.Equals, lifeKind, "LifeActionKind");
 
-            var mineToIdle = lifeMineChopState.AddTransition(idleState);
-            mineToIdle.hasExitTime = true;
-            mineToIdle.exitTime = 0.85f;
-            mineToIdle.duration = 0.20f;
+                AddReturnToIdleTransitions(lifeState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: true, exitTime: 0.85f, duration: 0.20f);
+            }
 
             // Death
             var anyToDeath = sm.AddAnyStateTransition(deathState);
@@ -585,14 +685,437 @@ namespace AF.Client.Editor
             anyToDeath.canTransitionToSelf = false;
             anyToDeath.AddCondition(AnimatorConditionMode.If, 0f, "IsDead");
 
-            var deathToIdle = deathState.AddTransition(idleState);
-            deathToIdle.hasExitTime = false;
-            deathToIdle.duration = 0.22f;
-            deathToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+            AddReturnToIdleTransitions(deathState, idleState, idleGreatSwordState, idleMageState, idleBowState, hasExitTime: false, exitTime: 0f, duration: 0.22f, AnimatorConditionMode.IfNot, 0f, "IsDead");
+
+            BuildArmsHoldLayer(controller.layers[1].stateMachine, weaponHold2HClip, bowRunHoldClip);
+            BuildUpperBodyLayer(
+                controller.layers[2].stateMachine,
+                parryActionClip,
+                lightGuardHoldClip,
+                lightBlockImpactClip,
+                gsGuardHoldClip,
+                gsBlockImpactClip,
+                bowLoadClip,
+                bowHoldClip,
+                bowShootClip,
+                hitFlinchClip);
+            BuildHandsGripLayer(controller.layers[3].stateMachine, fingerGripClip);
 
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             return controller;
+        }
+
+        private static AvatarMask CreateOrUpdateFingerMask(string assetPath)
+        {
+            return CreateOrUpdateHumanoidMask(assetPath, includeBody: false, includeHead: false, includeArms: false, includeFingers: true);
+        }
+
+        private static AvatarMask CreateOrUpdateHumanoidMask(string assetPath, bool includeBody, bool includeHead, bool includeArms, bool? includeFingers = null)
+        {
+            var mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(assetPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, assetPath);
+            }
+
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+            {
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+            }
+
+            if (includeBody) mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Body, true);
+            if (includeHead) mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Head, true);
+            if (includeArms)
+            {
+                mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
+                mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            }
+            if (includeFingers ?? includeArms)
+            {
+                mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+                mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            }
+
+            EditorUtility.SetDirty(mask);
+            return mask;
+        }
+
+        private static void BuildArmsHoldLayer(AnimatorStateMachine armsSm, AnimationClip weaponHold2HClip, AnimationClip bowRunHoldClip)
+        {
+            var emptyState = armsSm.AddState("ArmsEmpty", new Vector3(240, 40, 0));
+            armsSm.defaultState = emptyState;
+
+            var hold2HState = armsSm.AddState("HoldGreatSword2H", new Vector3(520, 10, 0));
+            hold2HState.motion = weaponHold2HClip;
+
+            var holdBowRunState = armsSm.AddState("HoldBowRun", new Vector3(520, 100, 0));
+            holdBowRunState.motion = bowRunHoldClip;
+
+            var enterHold = emptyState.AddTransition(hold2HState);
+            enterHold.hasExitTime = false;
+            enterHold.duration = 0.14f;
+            enterHold.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            enterHold.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddArmsHoldEligibleConditions(enterHold);
+
+            var enterBowRunHold = emptyState.AddTransition(holdBowRunState);
+            enterBowRunHold.hasExitTime = false;
+            enterBowRunHold.duration = 0.14f;
+            enterBowRunHold.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+            enterBowRunHold.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            enterBowRunHold.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDrawingBow");
+            AddArmsHoldEligibleConditions(enterBowRunHold);
+
+            var commonExitConds = new (AnimatorConditionMode mode, float threshold, string param)[]
+            {
+                (AnimatorConditionMode.Less, 0.1f, "MoveSpeed"),
+                (AnimatorConditionMode.If, 0f, "IsBlocking"),
+                (AnimatorConditionMode.If, 0f, "Parry"),
+                (AnimatorConditionMode.If, 0f, "IsAttacking"),
+                (AnimatorConditionMode.If, 0f, "IsDead"),
+                (AnimatorConditionMode.If, 0f, "IsStunned"),
+                (AnimatorConditionMode.If, 0f, "IsKnockedDown"),
+                (AnimatorConditionMode.If, 0f, "IsGettingUp"),
+                (AnimatorConditionMode.If, 0f, "IsDrinking")
+            };
+
+            foreach (var c in commonExitConds)
+            {
+                var exit2H = hold2HState.AddTransition(emptyState);
+                exit2H.hasExitTime = false;
+                exit2H.duration = 0.12f;
+                exit2H.AddCondition(c.mode, c.threshold, c.param);
+
+                var exitBow = holdBowRunState.AddTransition(emptyState);
+                exitBow.hasExitTime = false;
+                exitBow.duration = 0.12f;
+                exitBow.AddCondition(c.mode, c.threshold, c.param);
+            }
+
+            var exit2HWeapon = hold2HState.AddTransition(emptyState);
+            exit2HWeapon.hasExitTime = false;
+            exit2HWeapon.duration = 0.12f;
+            exit2HWeapon.AddCondition(AnimatorConditionMode.NotEqual, 1f, "WeaponKind");
+
+            var exitBowWeapon = holdBowRunState.AddTransition(emptyState);
+            exitBowWeapon.hasExitTime = false;
+            exitBowWeapon.duration = 0.12f;
+            exitBowWeapon.AddCondition(AnimatorConditionMode.NotEqual, 3f, "WeaponKind");
+
+            var exitBowDraw = holdBowRunState.AddTransition(emptyState);
+            exitBowDraw.hasExitTime = false;
+            exitBowDraw.duration = 0.10f;
+            exitBowDraw.AddCondition(AnimatorConditionMode.If, 0f, "IsDrawingBow");
+        }
+
+        private static void AddArmsHoldEligibleConditions(AnimatorStateTransition tr)
+        {
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsAttacking");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsKnockedDown");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDrinking");
+        }
+
+        private static void BuildHandsGripLayer(AnimatorStateMachine handsSm, AnimationClip fingerGripClip)
+        {
+            var emptyState = handsSm.AddState("HandsEmpty", new Vector3(240, 40, 0));
+            handsSm.defaultState = emptyState;
+
+            var gripState = handsSm.AddState("HandsWeaponGrip", new Vector3(520, 40, 0));
+            gripState.motion = fingerGripClip;
+
+            var toGrip = emptyState.AddTransition(gripState);
+            toGrip.hasExitTime = false;
+            toGrip.duration = 0.12f;
+            toGrip.AddCondition(AnimatorConditionMode.NotEqual, 2, "WeaponKind");
+            toGrip.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+            toGrip.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
+
+            foreach (var (mode, val, param) in new[]
+            {
+                (AnimatorConditionMode.Equals, 2f, "WeaponKind"),
+                (AnimatorConditionMode.If, 0f, "IsDead"),
+                (AnimatorConditionMode.If, 0f, "IsStunned")
+            })
+            {
+                var exitGrip = gripState.AddTransition(emptyState);
+                exitGrip.hasExitTime = false;
+                exitGrip.duration = 0.12f;
+                exitGrip.AddCondition(mode, val, param);
+            }
+        }
+
+        private static void BuildUpperBodyLayer(
+            AnimatorStateMachine upperSm,
+            AnimationClip parryActionClip,
+            AnimationClip lightGuardHoldClip,
+            AnimationClip lightBlockImpactClip,
+            AnimationClip gsGuardHoldClip,
+            AnimationClip gsBlockImpactClip,
+            AnimationClip bowLoadClip,
+            AnimationClip bowHoldClip,
+            AnimationClip bowShootClip,
+            AnimationClip hitFlinchClip)
+        {
+            var emptyState = upperSm.AddState("UpperEmpty", new Vector3(260, 40, 0));
+            upperSm.defaultState = emptyState;
+
+            var parryState = upperSm.AddState("Parry", new Vector3(540, -60, 0));
+            parryState.motion = parryActionClip;
+            parryState.speed = 1.95f;
+            parryState.mirror = true;
+
+            var parryHeavyState = upperSm.AddState("ParryHeavy", new Vector3(760, -60, 0));
+            parryHeavyState.motion = parryActionClip;
+            parryHeavyState.speed = 1.85f;
+            parryHeavyState.mirror = true;
+
+            var blockHoldHeavyState = upperSm.AddState("BlockHoldHeavy", new Vector3(40, 220, 0));
+            blockHoldHeavyState.motion = gsGuardHoldClip;
+            blockHoldHeavyState.speed = 1.0f;
+
+            var blockHoldLightState = upperSm.AddState("BlockHoldLight", new Vector3(260, 220, 0));
+            blockHoldLightState.motion = lightGuardHoldClip;
+            blockHoldLightState.speed = 1.0f;
+
+            var blockImpactState = upperSm.AddState("BlockImpact", new Vector3(40, 340, 0));
+            blockImpactState.motion = gsBlockImpactClip;
+            blockImpactState.speed = 1.35f;
+
+            var blockImpactLightState = upperSm.AddState("BlockImpactLight", new Vector3(260, 340, 0));
+            blockImpactLightState.motion = lightBlockImpactClip;
+            blockImpactLightState.speed = 1.45f;
+
+            var bowMoveLoadState = upperSm.AddState("BowMoveLoad", new Vector3(540, 140, 0));
+            bowMoveLoadState.motion = bowLoadClip;
+            bowMoveLoadState.speed = 1.65f;
+
+            var bowMoveHoldState = upperSm.AddState("BowMoveHold", new Vector3(760, 140, 0));
+            bowMoveHoldState.motion = bowHoldClip;
+            bowMoveHoldState.speed = 1.0f;
+
+            var bowMoveShootState = upperSm.AddState("BowMoveShoot", new Vector3(540, 240, 0));
+            bowMoveShootState.motion = bowShootClip;
+            bowMoveShootState.speed = 1.60f;
+
+            var hitFlinchState = upperSm.AddState("HitFlinch", new Vector3(260, -100, 0));
+            hitFlinchState.motion = hitFlinchClip;
+            hitFlinchState.speed = 1.65f;
+
+            // UpperEmpty -> Parry / ParryHeavy (fires first on RMB tap) or BlockHold (once parry window hands off)
+            var toHeavyBlock = emptyState.AddTransition(blockHoldHeavyState);
+            toHeavyBlock.hasExitTime = false;
+            toHeavyBlock.duration = 0.10f;
+            toHeavyBlock.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+            toHeavyBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+            toHeavyBlock.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            AddUpperBodyAliveConditions(toHeavyBlock);
+
+            var toLightBlock = emptyState.AddTransition(blockHoldLightState);
+            toLightBlock.hasExitTime = false;
+            toLightBlock.duration = 0.10f;
+            toLightBlock.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+            toLightBlock.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+            toLightBlock.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            AddUpperBodyAliveConditions(toLightBlock);
+
+            var toParryHeavy = emptyState.AddTransition(parryHeavyState);
+            toParryHeavy.hasExitTime = false;
+            toParryHeavy.duration = 0.06f;
+            toParryHeavy.AddCondition(AnimatorConditionMode.If, 0f, "Parry");
+            toParryHeavy.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            AddUpperBodyAliveConditions(toParryHeavy);
+
+            var toParry = emptyState.AddTransition(parryState);
+            toParry.hasExitTime = false;
+            toParry.duration = 0.06f;
+            toParry.AddCondition(AnimatorConditionMode.If, 0f, "Parry");
+            toParry.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            AddUpperBodyAliveConditions(toParry);
+
+            foreach (var pState in new[] { parryState, parryHeavyState })
+            {
+                var pRelease = pState.AddTransition(emptyState);
+                pRelease.hasExitTime = false;
+                pRelease.duration = 0.14f;
+                pRelease.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+                pRelease.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+
+                var pToHeavyHold = pState.AddTransition(blockHoldHeavyState);
+                pToHeavyHold.hasExitTime = false;
+                pToHeavyHold.duration = 0.10f;
+                pToHeavyHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+                pToHeavyHold.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+                pToHeavyHold.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+
+                var pToLightHold = pState.AddTransition(blockHoldLightState);
+                pToLightHold.hasExitTime = false;
+                pToLightHold.duration = 0.10f;
+                pToLightHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+                pToLightHold.AddCondition(AnimatorConditionMode.IfNot, 0f, "Parry");
+                pToLightHold.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+
+                var pImpact = pState.AddTransition(pState == parryHeavyState ? blockImpactState : blockImpactLightState);
+                pImpact.hasExitTime = false;
+                pImpact.duration = 0.05f;
+                pImpact.AddCondition(AnimatorConditionMode.If, 0f, "BlockImpact");
+            }
+
+            var heavyToLightHold = blockHoldHeavyState.AddTransition(blockHoldLightState);
+            heavyToLightHold.hasExitTime = false;
+            heavyToLightHold.duration = 0.14f;
+            heavyToLightHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+            heavyToLightHold.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+
+            var lightToHeavyHold = blockHoldLightState.AddTransition(blockHoldHeavyState);
+            lightToHeavyHold.hasExitTime = false;
+            lightToHeavyHold.duration = 0.14f;
+            lightToHeavyHold.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+            lightToHeavyHold.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+
+            foreach (var holdState in new[] { blockHoldHeavyState, blockHoldLightState })
+            {
+                var impactDest = holdState == blockHoldHeavyState ? blockImpactState : blockImpactLightState;
+                var toImpact = holdState.AddTransition(impactDest);
+                toImpact.hasExitTime = false;
+                toImpact.duration = 0.05f;
+                toImpact.AddCondition(AnimatorConditionMode.If, 0f, "BlockImpact");
+
+                var releaseHold = holdState.AddTransition(emptyState);
+                releaseHold.hasExitTime = false;
+                releaseHold.duration = 0.14f;
+                releaseHold.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+            }
+
+            foreach (var impactState in new[] { blockImpactState, blockImpactLightState })
+            {
+                var self = impactState.AddTransition(impactState);
+                self.hasExitTime = false;
+                self.duration = 0.04f;
+                self.AddCondition(AnimatorConditionMode.If, 0f, "BlockImpact");
+
+                var toHeavy = impactState.AddTransition(blockHoldHeavyState);
+                toHeavy.hasExitTime = true;
+                toHeavy.exitTime = 0.88f;
+                toHeavy.duration = 0.14f;
+                toHeavy.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+                toHeavy.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+
+                var toLight = impactState.AddTransition(blockHoldLightState);
+                toLight.hasExitTime = true;
+                toLight.exitTime = 0.88f;
+                toLight.duration = 0.14f;
+                toLight.AddCondition(AnimatorConditionMode.If, 0f, "IsBlocking");
+                toLight.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+
+                var toEmpty = impactState.AddTransition(emptyState);
+                toEmpty.hasExitTime = true;
+                toEmpty.exitTime = 0.88f;
+                toEmpty.duration = 0.16f;
+                toEmpty.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+            }
+
+            // Bow Draw & Release on UpperBody ONLY when moving (standing Bow runs full-body on Base Layer)
+            var toBowMoveLoad = emptyState.AddTransition(bowMoveLoadState);
+            toBowMoveLoad.hasExitTime = false;
+            toBowMoveLoad.duration = 0.10f;
+            toBowMoveLoad.AddCondition(AnimatorConditionMode.If, 0f, "IsDrawingBow");
+            toBowMoveLoad.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+            toBowMoveLoad.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddUpperBodyAliveConditions(toBowMoveLoad);
+
+            var bowMoveLoadToHold = bowMoveLoadState.AddTransition(bowMoveHoldState);
+            bowMoveLoadToHold.hasExitTime = true;
+            bowMoveLoadToHold.exitTime = 0.88f;
+            bowMoveLoadToHold.duration = 0.08f;
+            bowMoveLoadToHold.AddCondition(AnimatorConditionMode.If, 0f, "IsDrawingBow");
+
+            foreach (var drawState in new[] { bowMoveLoadState, bowMoveHoldState })
+            {
+                var drawToShoot = drawState.AddTransition(bowMoveShootState);
+                drawToShoot.hasExitTime = false;
+                drawToShoot.duration = 0.05f;
+                drawToShoot.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                drawToShoot.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+
+                var cancelDraw = drawState.AddTransition(emptyState);
+                cancelDraw.hasExitTime = false;
+                cancelDraw.duration = 0.12f;
+                cancelDraw.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDrawingBow");
+
+                var stopMoveToBaseBow = drawState.AddTransition(emptyState);
+                stopMoveToBaseBow.hasExitTime = false;
+                stopMoveToBaseBow.duration = 0.12f;
+                stopMoveToBaseBow.AddCondition(AnimatorConditionMode.Less, 0.1f, "MoveSpeed");
+            }
+
+            var anyToBowMoveShoot = upperSm.AddAnyStateTransition(bowMoveShootState);
+            anyToBowMoveShoot.hasExitTime = false;
+            anyToBowMoveShoot.duration = 0.06f;
+            anyToBowMoveShoot.canTransitionToSelf = true;
+            anyToBowMoveShoot.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+            anyToBowMoveShoot.AddCondition(AnimatorConditionMode.Equals, 3, "WeaponKind");
+            anyToBowMoveShoot.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+
+            var bowMoveToEmpty = bowMoveShootState.AddTransition(emptyState);
+            bowMoveToEmpty.hasExitTime = true;
+            bowMoveToEmpty.exitTime = 0.88f;
+            bowMoveToEmpty.duration = 0.14f;
+
+            // Light Hit Flinch on UpperBody
+            var anyToFlinch = upperSm.AddAnyStateTransition(hitFlinchState);
+            anyToFlinch.hasExitTime = false;
+            anyToFlinch.duration = 0.05f;
+            anyToFlinch.canTransitionToSelf = true;
+            anyToFlinch.AddCondition(AnimatorConditionMode.If, 0f, "HitFlinch");
+            AddUpperBodyAliveConditions(anyToFlinch);
+            anyToFlinch.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsBlocking");
+
+            var flinchToEmpty = hitFlinchState.AddTransition(emptyState);
+            flinchToEmpty.hasExitTime = true;
+            flinchToEmpty.exitTime = 0.85f;
+            flinchToEmpty.duration = 0.14f;
+
+            // Cancel non-empty UpperBody states cleanly on incapacitation, death, or melee/cast attack
+            var activeUpperStates = new[]
+            {
+                parryState, parryHeavyState, blockHoldHeavyState, blockHoldLightState, blockImpactState, blockImpactLightState,
+                bowMoveLoadState, bowMoveHoldState, bowMoveShootState, hitFlinchState
+            };
+            var hardCancelParams = new[] { "IsDead", "IsStunned", "IsKnockedDown", "IsGettingUp" };
+            foreach (var src in activeUpperStates)
+            {
+                foreach (var p in hardCancelParams)
+                {
+                    var cancel = src.AddTransition(emptyState);
+                    cancel.hasExitTime = false;
+                    cancel.duration = 0.08f;
+                    cancel.AddCondition(AnimatorConditionMode.If, 0f, p);
+                }
+
+                if (src != bowMoveShootState)
+                {
+                    var cancelAtk = src.AddTransition(emptyState);
+                    cancelAtk.hasExitTime = false;
+                    cancelAtk.duration = 0.08f;
+                    cancelAtk.AddCondition(AnimatorConditionMode.If, 0f, "IsAttacking");
+                    cancelAtk.AddCondition(AnimatorConditionMode.NotEqual, 3, "WeaponKind");
+                }
+            }
+        }
+
+        private static void AddUpperBodyAliveConditions(AnimatorStateTransition tr)
+        {
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsStunned");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsKnockedDown");
+            tr.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGettingUp");
         }
 
         private static void EnsureKnightMixamoAssetsConfigured()
@@ -673,6 +1196,530 @@ namespace AF.Client.Editor
             ConfigureSingleMixamoClip(AFAssetPaths.AnimFallingDownFbx, null, 4f, 64f, loopTime: false, lockRoot: true);
             ConfigureSingleMixamoClip(AFAssetPaths.AnimGettingUpFbx, null, 6f, 62f, loopTime: false, lockRoot: true, rotationOffsetY: 45f);
             EnsureGuardBreakStunClip();
+            EnsureDoubleLAssetsConfigured();
+        }
+
+        private static void EnsureDoubleLAssetsConfigured()
+        {
+            string tPoseFullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", AFAssetPaths.DoubleLTPoseFbx));
+            if (!File.Exists(tPoseFullPath)) return;
+
+            if (AssetImporter.GetAtPath(AFAssetPaths.DoubleLTPoseFbx) is ModelImporter tPoseImp)
+            {
+                if (EnsureHumanoidAvatarSetup(tPoseImp, null))
+                {
+                    tPoseImp.SaveAndReimport();
+                }
+            }
+
+            Avatar doubleLAvatar = LoadHumanoidAvatar(AFAssetPaths.DoubleLTPoseFbx);
+            if (doubleLAvatar == null) return;
+
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandIdleFbx, doubleLAvatar, 0f, 60f, loopTime: true);
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandWalkFbx, doubleLAvatar, 0f, 32f, loopTime: true);
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandRunFbx, doubleLAvatar, 0f, 20f, loopTime: true);
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandSprintFbx, doubleLAvatar, 0f, 20f, loopTime: true);
+
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLOneHandAttack1Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_LightSlash_1", 6f, 30f, false),
+                    ("DoubleL_LightRecover", 36f, 66f, false)
+                });
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLOneHandAttack2Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_LightSlash_2", 10f, 38f, false)
+                });
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLOneHandAttack3Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_LightSlash_3", 6f, 34f, false)
+                });
+
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandBlockIdleFbx, doubleLAvatar, 0f, 105f, loopTime: true);
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLOneHandBlockHitFbx, doubleLAvatar, 0f, 24f, loopTime: false);
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLHitStaggerFbx, doubleLAvatar, 0f, 55f, loopTime: false);
+
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLHeavyAttack1Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_HeavySlash_1", 22f, 48f, false),
+                    ("DoubleL_HeavyRecover", 48f, 84f, false)
+                });
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLHeavyAttack2Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_HeavySlash_2", 8f, 38f, false)
+                });
+            ConfigureMultiClipDoubleLFbx(
+                AFAssetPaths.DoubleLHeavyAttack3Fbx,
+                doubleLAvatar,
+                new[]
+                {
+                    ("DoubleL_HeavySlash_3", 14f, 42f, false)
+                });
+            ConfigureSingleDoubleLClip(AFAssetPaths.DoubleLHeavyChargedFbx, doubleLAvatar, 0f, 34f, loopTime: false);
+            EnsureKevinIglesiasAssetsConfigured();
+        }
+
+        private static void EnsureKevinIglesiasAssetsConfigured()
+        {
+            string modelFullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", AFAssetPaths.KevinHumanMModelFbx));
+            if (!File.Exists(modelFullPath)) return;
+
+            if (AssetImporter.GetAtPath(AFAssetPaths.KevinHumanMModelFbx) is ModelImporter modelImp)
+            {
+                if (EnsureHumanoidAvatarSetup(modelImp, null))
+                {
+                    modelImp.SaveAndReimport();
+                }
+            }
+
+            Avatar kevinAvatar = LoadHumanoidAvatar(AFAssetPaths.KevinHumanMModelFbx);
+            if (kevinAvatar == null) return;
+
+            ConfigureSingleKevinClip(AFAssetPaths.KevinIdle01Fbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinIdle02Fbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinWalkForwardFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinRunForwardFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinRunBackwardFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinSprintForwardFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeLeftFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeRightFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeForwardLeftFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeForwardRightFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeBackwardLeftFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinStrafeBackwardRightFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinDeath01Fbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinCombatDamage01Fbx, kevinAvatar, loopTime: false);
+
+            ConfigureSingleKevinClip(AFAssetPaths.KevinCombatIdle1HFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinCombatIdle2HFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinAttack2HFbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinAttackShield01Fbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinWeaponHold2HFbx, kevinAvatar, loopTime: true);
+
+            ConfigureSingleKevinClip(AFAssetPaths.KevinBowIdleFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinBowLoadFbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinBowHoldFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinBowReleaseFbx, kevinAvatar, loopTime: false);
+
+            ConfigureSingleKevinClip(AFAssetPaths.KevinCastingIdleFbx, kevinAvatar, loopTime: true);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinMagicDirect1HRFbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinMagicDirect1HLFbx, kevinAvatar, loopTime: false);
+            ConfigureSingleKevinClip(AFAssetPaths.KevinMagicDirect2HFbx, kevinAvatar, loopTime: false);
+            EnsureKayKitAssetsConfigured();
+        }
+
+        private static void EnsureKayKitAssetsConfigured()
+        {
+            string modelFullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", AFAssetPaths.KayKitMannequinMediumFbx));
+            if (!File.Exists(modelFullPath)) return;
+
+            if (AssetImporter.GetAtPath(AFAssetPaths.KayKitMannequinMediumFbx) is ModelImporter kImp)
+            {
+                if (EnsureHumanoidAvatarSetup(kImp, null) || kImp.importAnimation)
+                {
+                    kImp.importAnimation = false;
+                    kImp.SaveAndReimport();
+                }
+
+                var desiredMap = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    { "LeftUpperArm", "upperarm.l" },
+                    { "LeftLowerArm", "lowerarm.l" },
+                    { "LeftHand", "hand.l" },
+                    { "RightUpperArm", "upperarm.r" },
+                    { "RightLowerArm", "lowerarm.r" },
+                    { "RightHand", "hand.r" }
+                };
+
+                var desc = kImp.humanDescription;
+                var list = desc.human != null ? new List<HumanBone>(desc.human) : new List<HumanBone>();
+                var seen = new HashSet<string>(System.StringComparer.Ordinal);
+                bool descChanged = false;
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var hb = list[i];
+                    seen.Add(hb.humanName);
+                    if (desiredMap.TryGetValue(hb.humanName, out string targetBone) && !string.Equals(hb.boneName, targetBone, System.StringComparison.Ordinal))
+                    {
+                        hb.boneName = targetBone;
+                        list[i] = hb;
+                        descChanged = true;
+                    }
+                }
+
+                foreach (var kv in desiredMap)
+                {
+                    if (!seen.Contains(kv.Key))
+                    {
+                        list.Add(new HumanBone
+                        {
+                            humanName = kv.Key,
+                            boneName = kv.Value,
+                            limit = new HumanLimit { useDefaultValues = true }
+                        });
+                        descChanged = true;
+                    }
+                }
+
+                if (descChanged)
+                {
+                    desc.human = list.ToArray();
+                    kImp.humanDescription = desc;
+                    kImp.SaveAndReimport();
+                }
+            }
+
+            Avatar kayKitAvatar = LoadHumanoidAvatar(AFAssetPaths.KayKitMannequinMediumFbx);
+            if (kayKitAvatar == null)
+            {
+                Debug.LogWarning("[HumanoidControllerBuilder] Failed to load valid Humanoid Avatar for KayKit Mannequin_Medium.");
+                return;
+            }
+
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitGeneralFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Idle_A", "Idle_B", "Hit_B"
+            });
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitMovementBasicFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Walking_A", "Walking_B", "Walking_C", "Running_A", "Running_B", "Jump_Idle"
+            });
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitMovementAdvancedFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", "Running_HoldingBow", "Running_HoldingRifle", "Sneaking", "Crouching", "Crawling"
+            });
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitCombatMeleeFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Melee_2H_Idle", "Melee_Unarmed_Idle", "Melee_Blocking", "Melee_2H_Attack_Spinning"
+            });
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitCombatRangedFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Ranged_Bow_Idle", "Ranged_Bow_Aiming_Idle", "Ranged_1H_Aiming", "Ranged_2H_Aiming"
+            });
+            ConfigureKayKitAnimationFbx(AFAssetPaths.KayKitToolsFbx, kayKitAvatar, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                "Fishing_Idle", "Fishing_Reeling", "Fishing_Struggling", "Holding_A", "Holding_B", "Holding_C"
+            });
+        }
+
+        private static string ExtractKayKitClipName(string rawName)
+        {
+            if (string.IsNullOrEmpty(rawName)) return rawName;
+            int pipeIdx = rawName.LastIndexOf('|');
+            return pipeIdx >= 0 && pipeIdx + 1 < rawName.Length ? rawName.Substring(pipeIdx + 1) : rawName;
+        }
+
+        private static void ConfigureKayKitAnimationFbx(string fbxPath, Avatar kayKitAvatar, HashSet<string> loopingClipNames)
+        {
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", fbxPath)))) return;
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+
+            bool dirty = EnsureHumanoidAvatarSetup(imp, kayKitAvatar);
+            if (imp.animationCompression != ModelImporterAnimationCompression.Off)
+            {
+                imp.animationCompression = ModelImporterAnimationCompression.Off;
+                dirty = true;
+            }
+
+            var defaults = imp.defaultClipAnimations;
+            if (defaults != null && defaults.Length > 0)
+            {
+                bool needsClipUpdate = imp.clipAnimations == null || imp.clipAnimations.Length != defaults.Length;
+                if (!needsClipUpdate)
+                {
+                    for (int i = 0; i < defaults.Length; i++)
+                    {
+                        var existing = imp.clipAnimations[i];
+                        var def = defaults[i];
+                        string normalizedName = ExtractKayKitClipName(def.name);
+                        bool hasDuration = def.lastFrame > def.firstFrame + 0.01f;
+                        if (hasDuration && !IsRootLockedClipMatching(existing, normalizedName, def.firstFrame, def.lastFrame, loopingClipNames.Contains(normalizedName)))
+                        {
+                            needsClipUpdate = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (needsClipUpdate)
+                {
+                    var clips = new ModelImporterClipAnimation[defaults.Length];
+                    for (int i = 0; i < defaults.Length; i++)
+                    {
+                        var def = defaults[i];
+                        string normalizedName = ExtractKayKitClipName(def.name);
+                        var clip = new ModelImporterClipAnimation
+                        {
+                            name = normalizedName,
+                            takeName = def.takeName
+                        };
+                        if (def.lastFrame > def.firstFrame + 0.01f)
+                        {
+                            ApplyLockedRootSettings(clip, def.firstFrame, def.lastFrame, loopingClipNames.Contains(normalizedName));
+                        }
+                        else
+                        {
+                            clip.firstFrame = def.firstFrame;
+                            clip.lastFrame = def.lastFrame;
+                        }
+                        clips[i] = clip;
+                    }
+                    imp.clipAnimations = clips;
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static void ConfigureSingleKevinClip(string fbxPath, Avatar kevinAvatar, bool loopTime)
+        {
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", fbxPath)))) return;
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+
+            bool dirty = EnsureHumanoidAvatarSetup(imp, kevinAvatar);
+            if (imp.animationCompression != ModelImporterAnimationCompression.Off)
+            {
+                imp.animationCompression = ModelImporterAnimationCompression.Off;
+                dirty = true;
+            }
+
+            var defaults = imp.defaultClipAnimations;
+            if (defaults != null && defaults.Length > 0)
+            {
+                float firstFrame = 0f;
+                float lastFrame = defaults[0].lastFrame;
+                bool needsClipUpdate = imp.clipAnimations == null
+                    || imp.clipAnimations.Length != 1
+                    || !IsRootLockedClipMatching(imp.clipAnimations[0], imp.clipAnimations[0].name, firstFrame, lastFrame, loopTime);
+
+                if (needsClipUpdate)
+                {
+                    var clip = defaults[0];
+                    ApplyLockedRootSettings(clip, firstFrame, lastFrame, loopTime);
+                    imp.clipAnimations = new[] { clip };
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static void ConfigureMultiClipKevinFbx(
+            string fbxPath,
+            Avatar kevinAvatar,
+            (string name, float first, float last, bool loopTime)[] specs)
+        {
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", fbxPath)))) return;
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+
+            bool dirty = EnsureHumanoidAvatarSetup(imp, kevinAvatar);
+            if (imp.animationCompression != ModelImporterAnimationCompression.Off)
+            {
+                imp.animationCompression = ModelImporterAnimationCompression.Off;
+                dirty = true;
+            }
+
+            var defaults = imp.defaultClipAnimations;
+            if (defaults != null && defaults.Length > 0)
+            {
+                string takeName = defaults[0].takeName;
+                float maxFrame = defaults[0].lastFrame;
+
+                bool needsClipUpdate = imp.clipAnimations == null || imp.clipAnimations.Length != specs.Length;
+                if (!needsClipUpdate)
+                {
+                    for (int i = 0; i < specs.Length; i++)
+                    {
+                        float clampedFirst = Mathf.Min(specs[i].first, Mathf.Max(0f, maxFrame - 2f));
+                        float clampedLast = Mathf.Min(specs[i].last, maxFrame);
+                        if (!IsRootLockedClipMatching(imp.clipAnimations[i], specs[i].name, clampedFirst, clampedLast, specs[i].loopTime))
+                        {
+                            needsClipUpdate = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (needsClipUpdate)
+                {
+                    var clips = new ModelImporterClipAnimation[specs.Length];
+                    for (int i = 0; i < specs.Length; i++)
+                    {
+                        float clampedFirst = Mathf.Min(specs[i].first, Mathf.Max(0f, maxFrame - 2f));
+                        float clampedLast = Mathf.Min(specs[i].last, maxFrame);
+                        var clip = new ModelImporterClipAnimation
+                        {
+                            name = specs[i].name,
+                            takeName = takeName
+                        };
+                        ApplyLockedRootSettings(clip, clampedFirst, clampedLast, specs[i].loopTime);
+                        clips[i] = clip;
+                    }
+                    imp.clipAnimations = clips;
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static void ConfigureSingleDoubleLClip(
+            string fbxPath,
+            Avatar doubleLAvatar,
+            float firstFrame,
+            float lastFrame,
+            bool loopTime)
+        {
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", fbxPath)))) return;
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+
+            bool dirty = EnsureHumanoidAvatarSetup(imp, doubleLAvatar);
+            if (imp.animationCompression != ModelImporterAnimationCompression.Off)
+            {
+                imp.animationCompression = ModelImporterAnimationCompression.Off;
+                dirty = true;
+            }
+
+            var defaults = imp.defaultClipAnimations;
+            if (defaults != null && defaults.Length > 0)
+            {
+                float clampedFirst = Mathf.Clamp(firstFrame, 0f, Mathf.Max(0f, defaults[0].lastFrame - 2f));
+                float clampedLast = Mathf.Clamp(lastFrame, clampedFirst + 2f, defaults[0].lastFrame);
+                bool needsClipUpdate = imp.clipAnimations == null
+                    || imp.clipAnimations.Length != 1
+                    || !IsRootLockedClipMatching(imp.clipAnimations[0], imp.clipAnimations[0].name, clampedFirst, clampedLast, loopTime);
+
+                if (needsClipUpdate)
+                {
+                    var clip = defaults[0];
+                    ApplyLockedRootSettings(clip, clampedFirst, clampedLast, loopTime);
+                    imp.clipAnimations = new[] { clip };
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static void ConfigureMultiClipDoubleLFbx(
+            string fbxPath,
+            Avatar doubleLAvatar,
+            (string name, float first, float last, bool loopTime)[] specs)
+        {
+            if (!File.Exists(Path.GetFullPath(Path.Combine(Application.dataPath, "..", fbxPath)))) return;
+            if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter imp) return;
+
+            bool dirty = EnsureHumanoidAvatarSetup(imp, doubleLAvatar);
+            if (imp.animationCompression != ModelImporterAnimationCompression.Off)
+            {
+                imp.animationCompression = ModelImporterAnimationCompression.Off;
+                dirty = true;
+            }
+
+            var defaults = imp.defaultClipAnimations;
+            if (defaults != null && defaults.Length > 0)
+            {
+                string takeName = defaults[0].takeName;
+                float maxFrame = defaults[0].lastFrame;
+
+                bool needsClipUpdate = imp.clipAnimations == null || imp.clipAnimations.Length != specs.Length;
+                if (!needsClipUpdate)
+                {
+                    for (int i = 0; i < specs.Length; i++)
+                    {
+                        float clampedLast = Mathf.Min(specs[i].last, maxFrame);
+                        if (!IsRootLockedClipMatching(imp.clipAnimations[i], specs[i].name, specs[i].first, clampedLast, specs[i].loopTime))
+                        {
+                            needsClipUpdate = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (needsClipUpdate)
+                {
+                    var clips = new ModelImporterClipAnimation[specs.Length];
+                    for (int i = 0; i < specs.Length; i++)
+                    {
+                        var clip = new ModelImporterClipAnimation
+                        {
+                            name = specs[i].name,
+                            takeName = takeName
+                        };
+                        ApplyLockedRootSettings(clip, specs[i].first, Mathf.Min(specs[i].last, maxFrame), specs[i].loopTime);
+                        clips[i] = clip;
+                    }
+                    imp.clipAnimations = clips;
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                imp.SaveAndReimport();
+            }
+        }
+
+        private static bool IsRootLockedClipMatching(
+            ModelImporterClipAnimation existing,
+            string expectedName,
+            float expectedFirst,
+            float expectedLast,
+            bool expectedLoop)
+        {
+            return string.Equals(existing.name, expectedName, System.StringComparison.Ordinal)
+                && existing.loopTime == expectedLoop
+                && existing.lockRootPositionXZ
+                && existing.lockRootHeightY
+                && existing.lockRootRotation
+                && existing.heightFromFeet
+                && !existing.keepOriginalPositionY
+                && !existing.keepOriginalPositionXZ
+                && existing.keepOriginalOrientation
+                && Mathf.Abs(existing.firstFrame - expectedFirst) <= 0.5f
+                && Mathf.Abs(existing.lastFrame - expectedLast) <= 0.5f;
+        }
+
+        private static void ApplyLockedRootSettings(ModelImporterClipAnimation clip, float firstFrame, float lastFrame, bool loopTime)
+        {
+            clip.firstFrame = firstFrame;
+            clip.lastFrame = lastFrame;
+            clip.loopTime = loopTime;
+            clip.lockRootPositionXZ = true;
+            clip.lockRootHeightY = true;
+            clip.lockRootRotation = true;
+            clip.heightFromFeet = true;
+            clip.keepOriginalPositionY = false;
+            clip.keepOriginalPositionXZ = false;
+            clip.keepOriginalOrientation = true;
         }
 
         private static Avatar EnsureXBotTPoseAvatar()
@@ -1080,8 +2127,11 @@ namespace AF.Client.Editor
             AnimatorState atk2,
             AnimatorState atkRecover,
             AnimatorState runState,
+            AnimatorState strafeRunState,
             AnimatorState idleState,
             AnimatorState idleGreatSwordState,
+            AnimatorState idleMageState,
+            AnimatorState idleBowState,
             int weaponKind,
             bool filterNotCharged,
             float recoverExitTime0,
@@ -1111,12 +2161,10 @@ namespace AF.Client.Editor
             r2.exitTime = recoverExitTime2;
             r2.duration = 0.12f;
 
-            var recoverToRun = atkRecover.AddTransition(runState);
-            recoverToRun.hasExitTime = false;
-            recoverToRun.duration = 0.16f;
-            recoverToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddMoveTransitions(atkRecover, runState, strafeRunState, hasExitTime: false, exitTime: 0f, duration: 0.16f);
 
-            var recoverToIdle = atkRecover.AddTransition(weaponKind == 1 ? idleGreatSwordState : idleState);
+            var idleTarget = weaponKind == 1 ? idleGreatSwordState : (weaponKind == 2 ? idleMageState : (weaponKind == 3 ? idleBowState : idleState));
+            var recoverToIdle = atkRecover.AddTransition(idleTarget);
             recoverToIdle.hasExitTime = true;
             recoverToIdle.exitTime = 0.92f;
             recoverToIdle.duration = 0.24f;
@@ -1163,10 +2211,10 @@ namespace AF.Client.Editor
             }
         }
 
-        private static void AddReturnToIdleTransitions(
+        private static void AddMoveTransitions(
             AnimatorState src,
-            AnimatorState idleState,
-            AnimatorState idleGreatSwordState,
+            AnimatorState runState,
+            AnimatorState strafeRunState,
             bool hasExitTime,
             float exitTime,
             float duration,
@@ -1174,24 +2222,60 @@ namespace AF.Client.Editor
             float extraThreshold = 0f,
             string extraParam = null)
         {
-            var toGs = src.AddTransition(idleGreatSwordState);
-            toGs.hasExitTime = hasExitTime;
-            toGs.exitTime = exitTime;
-            toGs.duration = duration;
-            toGs.AddCondition(AnimatorConditionMode.Equals, 1, "WeaponKind");
+            var toRun = src.AddTransition(runState);
+            toRun.hasExitTime = hasExitTime;
+            toRun.exitTime = exitTime;
+            toRun.duration = duration;
+            toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            toRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsLockedOn");
             if (extraMode.HasValue && !string.IsNullOrEmpty(extraParam))
             {
-                toGs.AddCondition(extraMode.Value, extraThreshold, extraParam);
+                toRun.AddCondition(extraMode.Value, extraThreshold, extraParam);
             }
 
-            var toDefault = src.AddTransition(idleState);
-            toDefault.hasExitTime = hasExitTime;
-            toDefault.exitTime = exitTime;
-            toDefault.duration = duration;
-            toDefault.AddCondition(AnimatorConditionMode.NotEqual, 1, "WeaponKind");
+            var toStrafe = src.AddTransition(strafeRunState);
+            toStrafe.hasExitTime = hasExitTime;
+            toStrafe.exitTime = exitTime;
+            toStrafe.duration = duration;
+            toStrafe.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            toStrafe.AddCondition(AnimatorConditionMode.If, 0f, "IsLockedOn");
             if (extraMode.HasValue && !string.IsNullOrEmpty(extraParam))
             {
-                toDefault.AddCondition(extraMode.Value, extraThreshold, extraParam);
+                toStrafe.AddCondition(extraMode.Value, extraThreshold, extraParam);
+            }
+        }
+
+        private static void AddReturnToIdleTransitions(
+            AnimatorState src,
+            AnimatorState idleState,
+            AnimatorState idleGreatSwordState,
+            AnimatorState idleMageState,
+            AnimatorState idleBowState,
+            bool hasExitTime,
+            float exitTime,
+            float duration,
+            AnimatorConditionMode? extraMode = null,
+            float extraThreshold = 0f,
+            string extraParam = null)
+        {
+            var targets = new (AnimatorState state, int kind)[]
+            {
+                (idleState, 0),
+                (idleGreatSwordState, 1),
+                (idleMageState, 2),
+                (idleBowState, 3)
+            };
+            foreach (var target in targets)
+            {
+                var tr = src.AddTransition(target.state);
+                tr.hasExitTime = hasExitTime;
+                tr.exitTime = exitTime;
+                tr.duration = duration;
+                tr.AddCondition(AnimatorConditionMode.Equals, target.kind, "WeaponKind");
+                if (extraMode.HasValue && !string.IsNullOrEmpty(extraParam))
+                {
+                    tr.AddCondition(extraMode.Value, extraThreshold, extraParam);
+                }
             }
         }
 
@@ -1243,6 +2327,182 @@ namespace AF.Client.Editor
             return clip;
         }
 
+        private static AnimationClip EnsureChibiGuardClip(
+            string path,
+            string clipName,
+            float duration,
+            bool loop,
+            bool isTwoHanded,
+            bool isImpact)
+        {
+            EnsureFolder("Assets/Art/04_Animations", "Combat");
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            if (clip == null)
+            {
+                clip = new AnimationClip();
+                AssetDatabase.CreateAsset(clip, path);
+            }
+            else
+            {
+                clip.ClearCurves();
+            }
+
+            clip.name = clipName;
+            var allMuscles = HumanTrait.MuscleName;
+
+            void SetMuscleCurve(string muscleName, params (float t, float v)[] keys)
+            {
+                if (System.Array.IndexOf(allMuscles, muscleName) < 0)
+                {
+                    throw new System.InvalidOperationException($"Unknown Humanoid muscle '{muscleName}' for {clipName}.");
+                }
+                var kfs = new Keyframe[keys.Length];
+                for (int i = 0; i < keys.Length; i++) kfs[i] = new Keyframe(keys[i].t, keys[i].v);
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(string.Empty, typeof(Animator), muscleName), new AnimationCurve(kfs));
+            }
+
+            void SetHoldOrPulse(string muscleName, float baseVal, float midDelta, float impactVal)
+            {
+                if (isImpact)
+                {
+                    float impactT = Mathf.Clamp(duration * 0.27f, 0.06f, 0.12f);
+                    SetMuscleCurve(muscleName, (0f, baseVal), (impactT, impactVal), (duration, baseVal));
+                }
+                else
+                {
+                    SetMuscleCurve(muscleName, (0f, baseVal), (duration * 0.5f, baseVal + midDelta), (duration, baseVal));
+                }
+            }
+
+            if (isTwoHanded)
+            {
+                // 2H Chibi Guard: pommel stays waist/chest-low; blade points diagonally UP & FORWARD-LEFT clear of head.
+                SetHoldOrPulse("Spine Front-Back", 0.10f, 0.02f, -0.20f);
+                SetHoldOrPulse("Spine Twist Left-Right", -0.14f, 0f, -0.06f);
+                SetHoldOrPulse("Chest Front-Back", 0.06f, 0.02f, -0.22f);
+                SetHoldOrPulse("Chest Twist Left-Right", -0.12f, 0f, -0.04f);
+                SetHoldOrPulse("Neck Nod Down-Up", 0.04f, 0f, -0.10f);
+                SetHoldOrPulse("Head Turn Left-Right", 0.22f, 0f, 0.14f);
+
+                SetHoldOrPulse("Right Shoulder Down-Up", 0.08f, 0.01f, 0.12f);
+                SetHoldOrPulse("Right Shoulder Front-Back", 0.30f, 0.01f, 0.18f);
+                SetHoldOrPulse("Right Arm Down-Up", 0.05f, 0.02f, 0.14f);
+                SetHoldOrPulse("Right Arm Front-Back", 0.64f, 0.02f, 0.44f);
+                SetHoldOrPulse("Right Arm Twist In-Out", 0.16f, 0f, 0.08f);
+                SetHoldOrPulse("Right Forearm Stretch", 0.36f, 0.02f, 0.14f);
+                SetHoldOrPulse("Right Forearm Twist In-Out", -0.16f, 0f, -0.10f);
+                SetHoldOrPulse("Right Hand Down-Up", -0.04f, 0f, 0.10f);
+                SetHoldOrPulse("Right Hand In-Out", -0.14f, 0f, -0.08f);
+
+                SetHoldOrPulse("Left Shoulder Front-Back", 0.28f, 0.01f, 0.16f);
+                SetHoldOrPulse("Left Arm Down-Up", -0.10f, 0.02f, 0.02f);
+                SetHoldOrPulse("Left Arm Front-Back", 0.56f, 0.02f, 0.38f);
+                SetHoldOrPulse("Left Arm Twist In-Out", 0.08f, 0f, 0.04f);
+                SetHoldOrPulse("Left Forearm Stretch", 0.32f, 0.02f, 0.16f);
+                SetHoldOrPulse("Left Forearm Twist In-Out", 0.0f, 0f, 0f);
+                SetHoldOrPulse("Left Hand Down-Up", 0.0f, 0f, 0.06f);
+                SetHoldOrPulse("Left Hand In-Out", 0.0f, 0f, 0f);
+            }
+            else
+            {
+                // 1H Chibi Guard: sword extended cleanly in front of chest/shoulder with natural neutral wrist.
+                SetHoldOrPulse("Spine Front-Back", 0.08f, 0.02f, -0.16f);
+                SetHoldOrPulse("Spine Twist Left-Right", -0.18f, 0f, -0.08f);
+                SetHoldOrPulse("Chest Front-Back", 0.05f, 0.02f, -0.18f);
+                SetHoldOrPulse("Chest Twist Left-Right", -0.15f, 0f, -0.06f);
+                SetHoldOrPulse("Neck Nod Down-Up", 0.03f, 0f, -0.08f);
+                SetHoldOrPulse("Head Turn Left-Right", 0.24f, 0f, 0.16f);
+
+                SetHoldOrPulse("Right Shoulder Down-Up", 0.06f, 0.01f, 0.10f);
+                SetHoldOrPulse("Right Shoulder Front-Back", 0.26f, 0.01f, 0.14f);
+                SetHoldOrPulse("Right Arm Down-Up", 0.10f, 0.02f, 0.18f);
+                SetHoldOrPulse("Right Arm Front-Back", 0.58f, 0.02f, 0.36f);
+                SetHoldOrPulse("Right Arm Twist In-Out", 0.28f, 0f, 0.18f);
+                SetHoldOrPulse("Right Forearm Stretch", 0.26f, 0.02f, 0.02f);
+                SetHoldOrPulse("Right Forearm Twist In-Out", 0.08f, 0f, 0.04f);
+                SetHoldOrPulse("Right Hand Down-Up", 0.04f, 0f, 0.12f);
+                SetHoldOrPulse("Right Hand In-Out", -0.12f, 0f, -0.08f);
+
+                SetHoldOrPulse("Left Shoulder Front-Back", 0.14f, 0.01f, 0.04f);
+                SetHoldOrPulse("Left Arm Down-Up", -0.22f, 0.02f, -0.12f);
+                SetHoldOrPulse("Left Arm Front-Back", 0.32f, 0.02f, 0.16f);
+                SetHoldOrPulse("Left Arm Twist In-Out", 0.15f, 0f, 0.08f);
+                SetHoldOrPulse("Left Forearm Stretch", 0.12f, 0.02f, 0.02f);
+                SetHoldOrPulse("Left Forearm Twist In-Out", 0.0f, 0f, 0f);
+                SetHoldOrPulse("Left Hand Down-Up", 0.0f, 0f, 0f);
+                SetHoldOrPulse("Left Hand In-Out", 0.0f, 0f, 0f);
+            }
+
+            // Curled natural weapon grip on fingers (resolves exact HumanTrait finger muscle names across Unity versions)
+            ApplyCurledFingerCurves(clip, duration);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = loop;
+            settings.stopTime = duration;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            EditorUtility.SetDirty(clip);
+            AssetDatabase.SaveAssets();
+            return clip;
+        }
+
+        private static AnimationClip EnsureChibiFingerGripClip()
+        {
+            EnsureFolder("Assets/Art/04_Animations", "Combat");
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(AFAssetPaths.AnimChibiFingerGripClip);
+            if (clip == null)
+            {
+                clip = new AnimationClip();
+                AssetDatabase.CreateAsset(clip, AFAssetPaths.AnimChibiFingerGripClip);
+            }
+            else
+            {
+                clip.ClearCurves();
+            }
+
+            clip.name = "Anim_ChibiFingerGrip";
+            const float dur = 0.5f;
+            ApplyCurledFingerCurves(clip, dur);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            settings.stopTime = dur;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            EditorUtility.SetDirty(clip);
+            AssetDatabase.SaveAssets();
+            return clip;
+        }
+
+        private static void ApplyCurledFingerCurves(AnimationClip clip, float duration)
+        {
+            foreach (string muscleName in HumanTrait.MuscleName)
+            {
+                bool isFinger = muscleName.Contains("Index")
+                                || muscleName.Contains("Middle")
+                                || muscleName.Contains("Ring")
+                                || muscleName.Contains("Little")
+                                || muscleName.Contains("Thumb");
+                if (!isFinger) continue;
+
+                float? val = null;
+                if (muscleName.Contains("Stretched"))
+                {
+                    val = muscleName.Contains("Thumb") ? -0.35f : -0.72f;
+                }
+                else if (muscleName.Contains("Thumb") && muscleName.Contains("Spread"))
+                {
+                    val = 0.25f;
+                }
+
+                if (val.HasValue)
+                {
+                    var curve = new AnimationCurve(new Keyframe(0f, val.Value), new Keyframe(duration, val.Value));
+                    AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(string.Empty, typeof(Animator), muscleName), curve);
+                }
+            }
+        }
+
         private static void AddAttackTransition(
             AnimatorStateMachine sm,
             AnimatorState atkState,
@@ -1281,6 +2541,7 @@ namespace AF.Client.Editor
             AnimatorStateMachine sm,
             AnimatorState atkState,
             AnimatorState runState,
+            AnimatorState strafeRunState,
             AnimatorState idleState,
             int comboIdx,
             int weaponKind,
@@ -1295,11 +2556,7 @@ namespace AF.Client.Editor
             t.AddCondition(AnimatorConditionMode.Equals, weaponKind, "WeaponKind");
             t.AddCondition(AnimatorConditionMode.Equals, comboIdx, "ComboIndex");
 
-            var toRun = atkState.AddTransition(runState);
-            toRun.hasExitTime = true;
-            toRun.exitTime = runExitTime;
-            toRun.duration = 0.16f;
-            toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "MoveSpeed");
+            AddMoveTransitions(atkState, runState, strafeRunState, hasExitTime: true, exitTime: runExitTime, duration: 0.16f);
 
             var toIdle = atkState.AddTransition(idleState);
             toIdle.hasExitTime = true;
@@ -1307,7 +2564,17 @@ namespace AF.Client.Editor
             toIdle.duration = 0.22f;
         }
 
-        private static AnimationClip LoadFbxClip(string fbxPath, string preferredName)
+        private static AnimationClip LoadKayKitClip(string fbxPath, string preferredName)
+        {
+            var clip = LoadFbxClip(fbxPath, preferredName, strict: true);
+            if (clip == null)
+            {
+                Debug.LogWarning($"[HumanoidControllerBuilder] Missing KayKit clip '{preferredName}' inside '{fbxPath}'.");
+            }
+            return clip;
+        }
+
+        private static AnimationClip LoadFbxClip(string fbxPath, string preferredName, bool strict = false)
         {
             var assets = AssetDatabase.LoadAllAssetsAtPath(fbxPath);
             if (assets == null) return null;
@@ -1318,13 +2585,15 @@ namespace AF.Client.Editor
                 if (assets[i] is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
                 {
                     if (fallback == null) fallback = clip;
-                    if (!string.IsNullOrEmpty(preferredName) && string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrEmpty(preferredName)
+                        && (string.Equals(clip.name, preferredName, System.StringComparison.OrdinalIgnoreCase)
+                            || clip.name.EndsWith("|" + preferredName, System.StringComparison.OrdinalIgnoreCase)))
                     {
                         return clip;
                     }
                 }
             }
-            return fallback;
+            return strict && !string.IsNullOrEmpty(preferredName) ? null : fallback;
         }
 
         private static AnimationClip CreateOrUpdateClip(string clipName, float duration, bool loop, float yOffsetPeak)

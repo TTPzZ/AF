@@ -729,6 +729,9 @@ namespace AF.Client.Editor
             var customGreatSwordTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.GreatSwordTexture);
             haonAvatar.ConfigureGreatSwordAsset(customGreatSword, customGreatSwordTex);
 
+            var customBow = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.KevinArcherBowPrefab);
+            haonAvatar.ConfigureBowAsset(customBow);
+
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
             modelSlot.transform.SetParent(root.transform, false);

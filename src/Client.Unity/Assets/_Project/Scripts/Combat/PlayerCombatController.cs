@@ -29,7 +29,7 @@ namespace AF.Client.Combat
     [RequireComponent(typeof(CharacterController))]
     public class PlayerCombatController : NetworkBehaviour
     {
-        [SerializeField] private float moveSpeed = 7.4f;
+        [SerializeField] private float moveSpeed = 5.2f;
         [SerializeField] private float moveAccel = 95f;
         [SerializeField] private float moveDecel = 75f;
         [SerializeField] private float dashStartSpeed = 21f;
@@ -126,7 +126,31 @@ namespace AF.Client.Combat
         private Vector3 _baseSwordScale = Vector3.one;
         private int _lastTintState = -1;
 
+        private struct PendingMeleeSwing
+        {
+            public bool Active;
+            public float Elapsed;
+            public float TrailStartSec;
+            public float HitSec;
+            public float TrailEndSec;
+            public bool TrailStarted;
+            public bool HitFired;
+            public float Damage;
+            public int ComboIndex;
+            public WeaponArchetype Archetype;
+            public bool IsCharged;
+            public bool IsRiposte;
+            public float Range;
+            public float LungeSpeed;
+            public Color SlashColor;
+        }
+
+        private PendingMeleeSwing _pendingSwing;
+        private AF.Client.Visuals.HaonAvatarController _haonAvatar;
         private bool _isBuildModeActive;
+        private bool _isDrawingBow;
+        private float _bowDrawElapsed;
+        private float _hitFlinchTimer;
         private float _lastServerAttackTime = -10f;
         private float _lastServerParryTime = -10f;
         private float _lungeTimer;
@@ -423,7 +447,7 @@ namespace AF.Client.Combat
                 ? (WeaponArchetype)archetypeVal
                 : WeaponArchetype.LightSword;
             CombatModel.SetWeaponArchetype(archetype);
-            UpdateWeaponVisual(archetype);
+            UpdateWeaponVisual(archetype, (NetworkStateFlags.Value & 16) != 0);
         }
 
         private void OnRemoteSkinChanged(CoopPlayerLabel prev, CoopPlayerLabel next) => ApplyRemoteSkin(next);
@@ -456,21 +480,11 @@ namespace AF.Client.Combat
             switch (actionKind)
             {
                 case 1:
+                    UpdateWeaponVisual(archetype, isBow);
                     _animDriver?.TriggerAttack(comboIndex, archetype, isCharged, isBow);
-                    if (archetype != WeaponArchetype.RangedBowStaff)
-                    {
-                        var profile = CombatMath.GetWeaponProfile(archetype);
-                        bool heavy = archetype == WeaponArchetype.HeavyGreatsword || isCharged;
-                        Color slashCol = heavy ? new Color(1.0f, 0.56f, 0.18f, 0.88f) : new Color(0.85f, 0.95f, 1.0f, 0.84f);
-                        CombatFeedbackManager.SpawnSlashArc(transform.position, transform.forward, profile.Range, slashCol, heavy, comboIndex == 1);
-                        if (comboIndex == 2 || isCharged)
-                        {
-                            CombatFeedbackManager.SpawnWhirlwindSpin(transform.position, profile.Range * 0.95f, slashCol);
-                        }
-                    }
                     break;
                 case 2:
-                    _animDriver?.TriggerDodge(isBackward: comboIndex == 1);
+                    _animDriver?.TriggerDodge(comboIndex);
                     break;
                 case 3:
                     _animDriver?.SetParrying(true);
@@ -527,11 +541,21 @@ namespace AF.Client.Combat
             }
         }
 
-        private void UpdateWeaponVisual(WeaponArchetype archetype)
+        private bool IsActiveWeaponBow(WeaponArchetype archetype)
         {
+            if (archetype != WeaponArchetype.RangedBowStaff) return false;
+            var activeWeapon = GameSessionState.HasInstance ? GameSessionState.Instance.GetActiveWeapon() : null;
+            return activeWeapon != null
+                && !string.IsNullOrEmpty(activeWeapon.ItemId)
+                && activeWeapon.ItemId.IndexOf("bow", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void UpdateWeaponVisual(WeaponArchetype archetype, bool? bowOverride = null)
+        {
+            bool isBow = bowOverride ?? IsActiveWeaponBow(archetype);
             if (TryGetComponent<AF.Client.Visuals.HaonAvatarController>(out var haonAvatar))
             {
-                haonAvatar.SetWeaponArchetype(archetype);
+                haonAvatar.SetWeaponArchetype(archetype, isBow);
             }
 
             if (_swordVisualTransform == null) return;
@@ -577,12 +601,17 @@ namespace AF.Client.Combat
             {
                 _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - Time.deltaTime);
             }
+            if (_hitFlinchTimer > 0f)
+            {
+                _hitFlinchTimer = Mathf.Max(0f, _hitFlinchTimer - Time.deltaTime);
+            }
 
             CombatModel.Tick(Time.deltaTime);
             HandlePostTickEvents();
 
             HandleInputs();
             TryExecuteBufferedAction();
+            UpdatePendingMeleeSwing(Time.deltaTime);
             MoveCharacter();
 
             if (_animDriver != null)
@@ -592,10 +621,23 @@ namespace AF.Client.Combat
                 {
                     horizSpeed = dashStartSpeed;
                 }
-                _animDriver.SetActiveWeaponKind(CombatModel.ActiveArchetype);
+                bool isBow = IsActiveWeaponBow(CombatModel.ActiveArchetype);
+                bool isLockedOn = TopDownCameraFollow.Instance != null && TopDownCameraFollow.Instance.IsLockedOn;
+                float moveX = 0f;
+                float moveY = 0f;
+                if (_currentMoveVelocity.sqrMagnitude > 0.001f && moveSpeed > 0.01f)
+                {
+                    Vector3 localVel = transform.InverseTransformDirection(_currentMoveVelocity) / moveSpeed;
+                    moveX = Mathf.Clamp(localVel.x, -1f, 1f);
+                    moveY = Mathf.Clamp(localVel.z, -1f, 1f);
+                }
+
+                _animDriver.SetActiveWeaponKind(CombatModel.ActiveArchetype, isBow);
                 _animDriver.SetMovementSpeed(horizSpeed);
+                _animDriver.SetStrafeState(isLockedOn || _isDrawingBow, moveX, moveY);
+                _animDriver.SetDrawingBow(_isDrawingBow);
                 _animDriver.SetParrying(CombatModel.IsParrying);
-                _animDriver.SetBlocking(CombatModel.IsBlocking || CombatModel.IsParrying);
+                _animDriver.SetBlocking(CombatModel.IsBlocking);
                 _animDriver.SetStunned(CombatModel.IsStunned);
                 _animDriver.SetKnockdownState(CombatModel.IsKnockedDown, CombatModel.IsGettingUp);
                 _animDriver.SetCharging(CombatModel.IsCharging);
@@ -731,6 +773,8 @@ namespace AF.Client.Combat
                 _wantsWalk = false;
                 _parryPressedLatch = false;
                 _rmbHoldActive = false;
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
                 CombatModel.ReleaseGuard();
                 CombatModel.CancelCharge();
                 CombatModel.UpdateSprint(false, false, 0f);
@@ -758,6 +802,8 @@ namespace AF.Client.Combat
             bool swapPressed = _swapWeaponAction != null && _swapWeaponAction.WasPressedThisFrame();
             if (swapPressed)
             {
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
                 TriggerSwapWeapon();
             }
 
@@ -766,11 +812,15 @@ namespace AF.Client.Combat
                 if (Keyboard.current.digit1Key.wasPressedThisFrame
                     && GameSessionState.Instance.ActiveWeaponSlot != EquippedSlotKind.PrimaryWeapon)
                 {
+                    _isDrawingBow = false;
+                    _bowDrawElapsed = 0f;
                     TriggerSwapWeapon();
                 }
                 else if (Keyboard.current.digit2Key.wasPressedThisFrame
                          && GameSessionState.Instance.ActiveWeaponSlot != EquippedSlotKind.SecondaryWeapon)
                 {
+                    _isDrawingBow = false;
+                    _bowDrawElapsed = 0f;
                     TriggerSwapWeapon();
                 }
             }
@@ -785,6 +835,8 @@ namespace AF.Client.Combat
 
             if (_dodgeAction != null && _dodgeAction.WasPressedThisFrame())
             {
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
                 TriggerDodge();
             }
 
@@ -798,6 +850,8 @@ namespace AF.Client.Combat
 
             if (freeCursorHeld || CombatModel.IsDead || CombatModel.IsIncapacitated || CombatModel.IsGettingUp || CombatModel.IsInvulnerable)
             {
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
                 if (_rmbHoldActive || CombatModel.IsBlocking)
                 {
                     _rmbHoldActive = false;
@@ -808,6 +862,8 @@ namespace AF.Client.Combat
             {
                 if (!pointerOverUi && rmbPressedThisFrame)
                 {
+                    _isDrawingBow = false;
+                    _bowDrawElapsed = 0f;
                     OrientFacingForDefense();
                     if (CombatModel.TryBeginGuardOrParry())
                     {
@@ -837,6 +893,7 @@ namespace AF.Client.Combat
             if (!freeCursorHeld && !IsBuildModeBlockingAttack() && !pointerOverUi && _attackAction != null)
             {
                 var profile = CombatMath.GetWeaponProfile(CombatModel.ActiveArchetype);
+                bool isBow = IsActiveWeaponBow(profile.Archetype);
                 if (profile.SupportsCharge)
                 {
                     if (_attackAction.WasPressedThisFrame())
@@ -853,6 +910,44 @@ namespace AF.Client.Combat
                         TriggerAttack(isCharged: charged);
                     }
                 }
+                else if (isBow)
+                {
+                    if (_attackAction.WasPressedThisFrame())
+                    {
+                        if (!CombatModel.IsDead
+                            && !CombatModel.IsIncapacitated
+                            && !CombatModel.IsGettingUp
+                            && !CombatModel.IsInvulnerable
+                            && !CombatModel.IsParrying
+                            && !CombatModel.IsBlocking
+                            && !CombatModel.IsDrinkingFlask
+                            && !CombatModel.IsAttackLocked)
+                        {
+                            _isDrawingBow = true;
+                            _bowDrawElapsed = 0f;
+                        }
+                    }
+
+                    if (_isDrawingBow)
+                    {
+                        if (_attackAction.WasReleasedThisFrame())
+                        {
+                            bool fullDraw = _bowDrawElapsed >= 0.35f;
+                            _isDrawingBow = false;
+                            _bowDrawElapsed = 0f;
+                            TriggerAttack(isCharged: fullDraw);
+                        }
+                        else if (_attackAction.IsPressed())
+                        {
+                            _bowDrawElapsed += Time.deltaTime;
+                        }
+                        else
+                        {
+                            _isDrawingBow = false;
+                            _bowDrawElapsed = 0f;
+                        }
+                    }
+                }
                 else if (_attackAction.WasPressedThisFrame())
                 {
                     TriggerAttack();
@@ -866,6 +961,11 @@ namespace AF.Client.Combat
                 {
                     TriggerAttack();
                 }
+            }
+            else if (_isDrawingBow)
+            {
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
             }
 
             if (_interactAction != null && _interactAction.WasPressedThisFrame())
@@ -898,7 +998,7 @@ namespace AF.Client.Combat
 
             var camFollow = TopDownCameraFollow.Instance;
             Vector3 moveDir = GetCameraRelativeMoveDir();
-            bool combatActionLockFacing = CombatModel.IsAttacking || CombatModel.IsParrying || CombatModel.IsCharging;
+            bool combatActionLockFacing = CombatModel.IsAttacking || CombatModel.IsParrying || CombatModel.IsCharging || _isDrawingBow;
 
             if (camFollow != null && camFollow.IsLockedOn)
             {
@@ -946,7 +1046,7 @@ namespace AF.Client.Combat
 
             if (camFollow != null
                 && CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
-                && (CombatModel.IsCharging || CombatModel.IsAttacking))
+                && (CombatModel.IsCharging || CombatModel.IsAttacking || _isDrawingBow))
             {
                 _facingDirection = camFollow.GetCameraForwardXZ();
                 transform.forward = _facingDirection;
@@ -1033,15 +1133,19 @@ namespace AF.Client.Combat
             }
 
             bool isMoving = moveDir.sqrMagnitude > 0.01f;
-            bool isSprinting = CombatModel.UpdateSprint(_wantsSprint && !_wantsWalk, isMoving, Time.deltaTime);
+            bool isSprinting = CombatModel.UpdateSprint(_wantsSprint && !_wantsWalk && !_isDrawingBow, isMoving, Time.deltaTime);
 
-            float targetMaxSpeed = (CombatModel.IsDrinkingFlask || CombatModel.IsBlocking)
+            float targetMaxSpeed = (CombatModel.IsDrinkingFlask || CombatModel.IsBlocking || _isDrawingBow)
                 ? moveSpeed * 0.45f
                 : (CombatModel.IsCharging
                     ? moveSpeed * 0.55f
                     : (_wantsWalk
-                        ? moveSpeed * 0.48f
+                        ? moveSpeed * 0.42f
                         : (isSprinting ? moveSpeed * CombatMath.SprintSpeedMultiplier : moveSpeed)));
+            if (_hitFlinchTimer > 0f)
+            {
+                targetMaxSpeed = Mathf.Min(targetMaxSpeed, moveSpeed * 0.25f);
+            }
 
             Vector3 desiredVel = moveDir * targetMaxSpeed;
             if (moveDir.sqrMagnitude > 0.01f && _currentMoveVelocity.sqrMagnitude < 0.04f)
@@ -1157,8 +1261,11 @@ namespace AF.Client.Combat
             bool started = CombatModel.TryStartDodge();
             if (started)
             {
+                _hitFlinchTimer = 0f;
                 Vector3 moveDir = GetCameraRelativeMoveDir();
                 bool isBackstep = _moveInput.sqrMagnitude < 0.01f || (_moveInput.y < -0.5f && Mathf.Abs(_moveInput.x) < 0.5f);
+
+                int dodgeDir;
                 if (isBackstep)
                 {
                     if (moveDir.sqrMagnitude > 0.01f)
@@ -1174,21 +1281,19 @@ namespace AF.Client.Combat
                         _dashDirection = -fwd;
                     }
                     transform.forward = _facingDirection;
-                    _dashElapsed = 0f;
-
-                    _animDriver?.TriggerDodge(isBackward: true);
-                    PublishNetworkAction(2, 1);
+                    dodgeDir = 1;
                 }
                 else
                 {
                     _dashDirection = moveDir.normalized;
                     if (_dashDirection.sqrMagnitude < 0.01f) _dashDirection = transform.forward;
                     transform.forward = _dashDirection;
-                    _dashElapsed = 0f;
-
-                    _animDriver?.TriggerDodge(isBackward: false);
-                    PublishNetworkAction(2, 0);
+                    dodgeDir = 0;
                 }
+
+                _dashElapsed = 0f;
+                _animDriver?.TriggerDodge(dodgeDir);
+                PublishNetworkAction(2, dodgeDir);
 
                 AudioSettingsManager.PlayDodgeWhoosh();
             }
@@ -1271,7 +1376,15 @@ namespace AF.Client.Combat
                 else
                 {
                     Vector3 moveDir = GetCameraRelativeMoveDir();
-                    if (moveDir.sqrMagnitude > 0.01f) _facingDirection = moveDir.normalized;
+                    if (moveDir.sqrMagnitude > 0.01f)
+                    {
+                        _facingDirection = moveDir.normalized;
+                    }
+                    else
+                    {
+                        Vector3 camFwd = camFollow.GetCameraForwardXZ();
+                        if (camFwd.sqrMagnitude > 0.01f) _facingDirection = camFwd.normalized;
+                    }
                 }
             }
             BossTelegraphAI targetBoss = null;
@@ -1306,38 +1419,44 @@ namespace AF.Client.Combat
                 return false;
             }
 
-            var activeWeapon = GameSessionState.Instance != null ? GameSessionState.Instance.GetActiveWeapon() : null;
-            bool isBow = profile.Archetype == WeaponArchetype.RangedBowStaff
-                && activeWeapon != null
-                && !string.IsNullOrEmpty(activeWeapon.ItemId)
-                && activeWeapon.ItemId.IndexOf("bow", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isBow = IsActiveWeaponBow(profile.Archetype);
 
             transform.forward = _facingDirection;
             _currentMoveVelocity = Vector3.zero;
-            UpdateWeaponVisual(profile.Archetype);
+            UpdateWeaponVisual(profile.Archetype, isBow);
             _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged, isBow);
             PublishNetworkAction(1, CombatModel.LastAttackComboIndex, CombatModel.LastAttackWasCharged, isBow);
 
-            if (profile.LungeSpeed > 0f)
-            {
-                _lungeSpeed = profile.LungeSpeed * (CombatModel.LastAttackComboIndex == 2 ? 1.3f : 1.0f);
-                _lungeTimer = 0.15f;
-            }
-
             if (profile.Archetype == WeaponArchetype.RangedBowStaff)
             {
+                if (profile.LungeSpeed > 0f)
+                {
+                    _lungeSpeed = profile.LungeSpeed * (CombatModel.LastAttackComboIndex == 2 ? 1.3f : 1.0f);
+                    _lungeTimer = 0.15f;
+                }
+
                 AudioSettingsManager.PlayRangedShot();
-                Vector3 spawnOrigin = transform.position + _facingDirection * 0.9f + Vector3.up * 0.85f;
                 bool isStaff = !isBow;
-                Color boltColor = isStaff ? new Color(0.65f, 0.35f, 1.0f) : new Color(0.35f, 0.92f, 1.0f);
+                float projSpeed = (isBow && isCharged) ? profile.ProjectileSpeed * 1.25f : profile.ProjectileSpeed;
+                float rangedDamage = (isBow && isCharged) ? damage * 1.45f : damage;
+                Vector3 spawnOrigin = isBow
+                    ? transform.position + _facingDirection * 0.90f + Vector3.up * 1.05f
+                    : transform.position + _facingDirection * 0.85f + Vector3.up * 0.95f;
+                Color boltColor = isStaff
+                    ? new Color(0.65f, 0.35f, 1.0f)
+                    : (isCharged ? new Color(1.0f, 0.88f, 0.32f) : new Color(0.35f, 0.92f, 1.0f));
+                float boltScale = isStaff
+                    ? (CombatModel.LastAttackComboIndex == 2 ? 0.56f : (CombatModel.LastAttackComboIndex == 1 ? 0.42f : 0.38f))
+                    : (isCharged ? 0.38f : 0.30f);
+
                 CombatProjectile.Spawn(
                     spawnOrigin,
                     _facingDirection,
-                    profile.ProjectileSpeed,
-                    damage,
+                    projSpeed,
+                    rangedDamage,
                     fromPlayer: true,
                     color: boltColor,
-                    scale: isStaff ? 0.42f : 0.30f,
+                    scale: boltScale,
                     hitRadius: 0.75f,
                     lifetime: 2.2f,
                     hasAuthority: true,
@@ -1348,38 +1467,176 @@ namespace AF.Client.Combat
             bool heavyVisual = profile.Archetype == WeaponArchetype.HeavyGreatsword || CombatModel.LastAttackWasCharged;
             Color slashCol = CombatModel.LastAttackWasRiposte
                 ? new Color(1.0f, 0.86f, 0.22f, 0.92f)
-                : (heavyVisual ? new Color(1.0f, 0.56f, 0.18f, 0.88f) : new Color(0.85f, 0.95f, 1.0f, 0.84f));
+                : (heavyVisual ? new Color(1.0f, 0.56f, 0.18f, 0.90f) : new Color(0.85f, 0.95f, 1.0f, 0.86f));
 
-            CombatFeedbackManager.SpawnSlashArc(
-                transform.position,
-                _facingDirection,
-                profile.Range,
-                slashCol,
-                heavyVisual,
-                reverseSweep: CombatModel.LastAttackComboIndex == 1);
-            if (CombatModel.LastAttackComboIndex == 2 || CombatModel.LastAttackWasCharged)
+            float trailStartSec;
+            float hitSec;
+            float trailEndSec;
+            if (profile.Archetype == WeaponArchetype.HeavyGreatsword)
             {
-                CombatFeedbackManager.SpawnWhirlwindSpin(transform.position, profile.Range * 0.95f, slashCol);
+                if (CombatModel.LastAttackWasCharged)
+                {
+                    trailStartSec = 0.16f;
+                    hitSec = 0.34f;
+                    trailEndSec = 0.60f;
+                }
+                else if (CombatModel.LastAttackComboIndex == 1)
+                {
+                    trailStartSec = 0.12f;
+                    hitSec = 0.25f;
+                    trailEndSec = 0.48f;
+                }
+                else if (CombatModel.LastAttackComboIndex == 2)
+                {
+                    trailStartSec = 0.13f;
+                    hitSec = 0.26f;
+                    trailEndSec = 0.50f;
+                }
+                else
+                {
+                    trailStartSec = 0.13f;
+                    hitSec = 0.27f;
+                    trailEndSec = 0.50f;
+                }
             }
+            else if (CombatModel.LastAttackComboIndex == 1)
+            {
+                trailStartSec = 0.10f;
+                hitSec = 0.22f;
+                trailEndSec = 0.38f;
+            }
+            else if (CombatModel.LastAttackComboIndex == 2)
+            {
+                trailStartSec = 0.10f;
+                hitSec = 0.23f;
+                trailEndSec = 0.40f;
+            }
+            else
+            {
+                trailStartSec = 0.08f;
+                hitSec = 0.19f;
+                trailEndSec = 0.34f;
+            }
+
+            float lungeMult = profile.Archetype == WeaponArchetype.HeavyGreatsword
+                ? ((CombatModel.LastAttackComboIndex == 2 || CombatModel.LastAttackWasCharged) ? 1.85f : 1.45f)
+                : (CombatModel.LastAttackComboIndex == 2 ? 1.32f : 1.0f);
+
+            _pendingSwing = new PendingMeleeSwing
+            {
+                Active = true,
+                Elapsed = 0f,
+                TrailStartSec = trailStartSec,
+                HitSec = hitSec,
+                TrailEndSec = trailEndSec,
+                TrailStarted = false,
+                HitFired = false,
+                Damage = damage,
+                ComboIndex = CombatModel.LastAttackComboIndex,
+                Archetype = profile.Archetype,
+                IsCharged = CombatModel.LastAttackWasCharged,
+                IsRiposte = CombatModel.LastAttackWasRiposte,
+                Range = profile.Range,
+                LungeSpeed = profile.LungeSpeed * lungeMult,
+                SlashColor = slashCol
+            };
+
+            return true;
+        }
+
+        private AF.Client.Visuals.HaonAvatarController ResolveHaonAvatar()
+        {
+            if (_haonAvatar == null)
+            {
+                TryGetComponent(out _haonAvatar);
+            }
+            return _haonAvatar;
+        }
+
+        private void CancelPendingMeleeSwing()
+        {
+            if (!_pendingSwing.Active) return;
+            _pendingSwing.Active = false;
+            ResolveHaonAvatar()?.SetActiveWeaponTrailEmitting(false);
+        }
+
+        private void UpdatePendingMeleeSwing(float deltaTime)
+        {
+            if (!_pendingSwing.Active) return;
+
+            if (CombatModel.IsDead
+                || CombatModel.IsInvulnerable
+                || CombatModel.IsStunned
+                || CombatModel.IsKnockedDown
+                || CombatModel.IsBlocking
+                || CombatModel.IsParrying)
+            {
+                CancelPendingMeleeSwing();
+                return;
+            }
+
+            _pendingSwing.Elapsed += deltaTime;
+
+            if (!_pendingSwing.TrailStarted && _pendingSwing.Elapsed >= _pendingSwing.TrailStartSec)
+            {
+                _pendingSwing.TrailStarted = true;
+                ResolveHaonAvatar()?.SetActiveWeaponTrailEmitting(true, _pendingSwing.SlashColor);
+                if (_pendingSwing.LungeSpeed > 0f)
+                {
+                    _lungeSpeed = _pendingSwing.LungeSpeed;
+                    _lungeTimer = _pendingSwing.Archetype == WeaponArchetype.HeavyGreatsword
+                        ? (_pendingSwing.IsCharged ? 0.22f : 0.18f)
+                        : 0.14f;
+                }
+                if (_pendingSwing.Archetype == WeaponArchetype.HeavyGreatsword)
+                {
+                    CombatFeedbackManager.ShakeCamera(
+                        _pendingSwing.IsCharged ? 0.14f : 0.08f,
+                        _pendingSwing.IsCharged ? 0.14f : 0.09f);
+                }
+            }
+
+            if (!_pendingSwing.HitFired && _pendingSwing.Elapsed >= _pendingSwing.HitSec)
+            {
+                _pendingSwing.HitFired = true;
+                ExecuteSynchronizedMeleeImpact();
+            }
+
+            if (_pendingSwing.Elapsed >= _pendingSwing.TrailEndSec)
+            {
+                _pendingSwing.Active = false;
+                ResolveHaonAvatar()?.SetActiveWeaponTrailEmitting(false);
+            }
+        }
+
+        private void ExecuteSynchronizedMeleeImpact()
+        {
+            bool heavyVisual = _pendingSwing.Archetype == WeaponArchetype.HeavyGreatsword || _pendingSwing.IsCharged;
+
             if (heavyVisual)
             {
                 AudioSettingsManager.PlayHeavySwing();
+                CombatFeedbackManager.ShakeCamera(_pendingSwing.IsCharged ? 0.16f : 0.09f, 0.10f);
             }
             else
             {
                 AudioSettingsManager.PlaySwordSwing();
             }
 
-            if (targetBoss != null && !targetBoss.Model.IsDefeated)
+            var profile = CombatMath.GetWeaponProfile(_pendingSwing.Archetype);
+            var hitBoss = FindMeleeTargetBoss(profile);
+            if (hitBoss != null && !hitBoss.Model.IsDefeated)
             {
-                ApplyHitToBoss(targetBoss, damage, targetBoss.transform.position, CombatModel.LastAttackWasRiposte, CombatModel.LastAttackWasCharged);
+                ApplyHitToBoss(hitBoss, _pendingSwing.Damage, hitBoss.transform.position, _pendingSwing.IsRiposte, _pendingSwing.IsCharged, heavyVisual);
             }
-            else if (targetGuard != null && !targetGuard.IsDefeated)
+            else
             {
-                ApplyHitToGuard(targetGuard, damage, targetGuard.transform.position, CombatModel.LastAttackWasRiposte, CombatModel.LastAttackWasCharged);
+                var hitGuard = FindMeleeTargetGuard(profile);
+                if (hitGuard != null && !hitGuard.IsDefeated)
+                {
+                    ApplyHitToGuard(hitGuard, _pendingSwing.Damage, hitGuard.transform.position, _pendingSwing.IsRiposte, _pendingSwing.IsCharged, heavyVisual);
+                }
             }
-
-            return true;
         }
 
         private ArenaGuardAI FindMeleeTargetGuard(WeaponProfile profile)
@@ -1435,23 +1692,23 @@ namespace AF.Client.Combat
         internal void NotifyRangedProjectileHitBoss(BossTelegraphAI boss, float damage, Vector3 hitPos)
         {
             if (boss == null || boss.Model.IsDefeated) return;
-            ApplyHitToBoss(boss, damage, hitPos, isRiposte: false, isCharged: false);
+            ApplyHitToBoss(boss, damage, hitPos, isRiposte: false, isCharged: false, heavyHit: false);
         }
 
         internal void NotifyRangedProjectileHitGuard(ArenaGuardAI guard, float damage, Vector3 hitPos)
         {
             if (guard == null || guard.IsDefeated) return;
-            ApplyHitToGuard(guard, damage, hitPos, isRiposte: false, isCharged: false);
+            ApplyHitToGuard(guard, damage, hitPos, isRiposte: false, isCharged: false, heavyHit: false);
         }
 
-        private void ApplyHitToGuard(ArenaGuardAI guard, float damage, Vector3 hitPos, bool isRiposte, bool isCharged)
+        private void ApplyHitToGuard(ArenaGuardAI guard, float damage, Vector3 hitPos, bool isRiposte, bool isCharged, bool heavyHit)
         {
             CombatModel.ApplyOutgoingHitEffects(damage, UnityEngine.Random.value, out bool wasCrit, out float finalDamage, out float lifestealHp);
             guard.ApplyPlayerHit(finalDamage);
-            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp);
+            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp, heavyHit);
         }
 
-        private void ApplyHitToBoss(BossTelegraphAI boss, float damage, Vector3 hitPos, bool isRiposte, bool isCharged)
+        private void ApplyHitToBoss(BossTelegraphAI boss, float damage, Vector3 hitPos, bool isRiposte, bool isCharged, bool heavyHit)
         {
             CombatModel.ApplyOutgoingHitEffects(damage, UnityEngine.Random.value, out bool wasCrit, out float finalDamage, out float lifestealHp);
 
@@ -1464,10 +1721,10 @@ namespace AF.Client.Combat
                 RequestAttackBossServerRpc(boss.NetworkObjectId, finalDamage);
             }
 
-            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp);
+            PlayOutgoingHitFeedback(hitPos, finalDamage, isRiposte, isCharged, wasCrit, lifestealHp, heavyHit);
         }
 
-        private void PlayOutgoingHitFeedback(Vector3 hitPos, float damage, bool isRiposte, bool isCharged, bool wasCrit, float lifestealHp)
+        private void PlayOutgoingHitFeedback(Vector3 hitPos, float damage, bool isRiposte, bool isCharged, bool wasCrit, float lifestealHp, bool heavyHit)
         {
             if (lifestealHp >= 0.8f)
             {
@@ -1491,18 +1748,18 @@ namespace AF.Client.Combat
             else if (wasCrit)
             {
                 AudioSettingsManager.PlayHitImpact(heavy: true);
-                CombatFeedbackManager.TriggerHitstop(0.055f);
-                CombatFeedbackManager.ShakeCamera(0.24f, 0.16f);
-                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.84f, 0.18f), 13, 10f, 0.26f);
+                CombatFeedbackManager.TriggerHitstop(heavyHit ? 0.075f : 0.055f);
+                CombatFeedbackManager.ShakeCamera(heavyHit ? 0.30f : 0.24f, 0.16f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.84f, 0.18f), 14, 10f, 0.26f);
                 CombatFeedbackManager.SpawnFloatingText(hitPos, LocalizationManager.Format("ui.combat_crit", $"{damage:0}"), AFUiTheme.TextGold, 25f);
             }
             else if (isCharged)
             {
                 AudioSettingsManager.PlayHitImpact(heavy: true);
-                CombatFeedbackManager.TriggerHitstop(0.065f);
-                CombatFeedbackManager.ShakeCamera(0.30f, 0.22f);
+                CombatFeedbackManager.TriggerHitstop(0.075f);
+                CombatFeedbackManager.ShakeCamera(0.32f, 0.22f);
                 CombatFeedbackManager.PulseCameraZoom(1.4f, 0.18f);
-                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.62f, 0.18f), 12, 10f, 0.28f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, _facingDirection, new Color(1f, 0.62f, 0.18f), 14, 10f, 0.28f);
                 CombatFeedbackManager.SpawnImpactBurst(hitPos + Vector3.up * 0.9f, new Color(1f, 0.58f, 0.15f), 1.7f, 0.24f);
                 CombatFeedbackManager.SpawnFloatingText(
                     hitPos,
@@ -1510,12 +1767,23 @@ namespace AF.Client.Combat
                     AFUiTheme.TextWarning,
                     24f);
             }
+            else if (heavyHit)
+            {
+                AudioSettingsManager.PlayHitImpact(heavy: true);
+                CombatFeedbackManager.TriggerHitstop(0.078f);
+                CombatFeedbackManager.ShakeCamera(0.28f, 0.18f);
+                CombatFeedbackManager.PulseCameraZoom(1.1f, 0.14f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 1.0f, -_facingDirection, new Color(1f, 0.78f, 0.35f), 14, 10f, 0.24f);
+                CombatFeedbackManager.SpawnImpactBurst(hitPos + Vector3.up * 0.9f, new Color(1f, 0.65f, 0.24f), 1.45f, 0.22f);
+                CombatFeedbackManager.SpawnFloatingText(hitPos, $"-{damage:0}", AFUiTheme.TextWarning, 22f);
+            }
             else
             {
                 AudioSettingsManager.PlayHitImpact(heavy: false);
-                CombatFeedbackManager.TriggerHitstop(0.042f);
-                CombatFeedbackManager.ShakeCamera(0.14f, 0.11f);
-                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 0.95f, -_facingDirection, new Color(0.95f, 0.92f, 0.78f), 7, 8f, 0.20f);
+                CombatFeedbackManager.TriggerHitstop(0.050f);
+                CombatFeedbackManager.ShakeCamera(0.16f, 0.12f);
+                CombatFeedbackManager.SpawnSparkBurst(hitPos + Vector3.up * 0.95f, -_facingDirection, new Color(0.95f, 0.92f, 0.78f), 9, 8.5f, 0.22f);
+                CombatFeedbackManager.SpawnGlintFlash(hitPos + Vector3.up * 0.95f, new Color(0.95f, 0.96f, 1.0f), 1.0f, 0.15f);
                 CombatFeedbackManager.SpawnFloatingText(hitPos, $"-{damage:0}", AFUiTheme.TextPrimary, 20f);
             }
         }
@@ -1836,6 +2104,11 @@ namespace AF.Client.Combat
             }
             else
             {
+                _hitFlinchTimer = 0.20f;
+                _isDrawingBow = false;
+                _bowDrawElapsed = 0f;
+                CancelPendingMeleeSwing();
+                _animDriver?.TriggerHitFlinch();
                 if (setStatusLog)
                 {
                     GameSessionState.Instance.SetStatus(LocalizationManager.Format("status.HIT", $"{taken:0}"));

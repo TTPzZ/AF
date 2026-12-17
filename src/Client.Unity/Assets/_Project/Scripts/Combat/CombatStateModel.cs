@@ -446,6 +446,9 @@ namespace AF.Client.Combat
             AttackCooldownTimer = executeCharged ? profile.AttackCooldownSec * 1.1f : profile.AttackCooldownSec;
             ComboStep = executeCharged ? 0 : (stepIndex + 1) % 3;
             ComboResetTimer = profile.ComboResetSec;
+            ParryTimer = 0f;
+            ParryRecoveryTimer = 0f;
+            _guardHoldRequested = false;
             IsCharging = false;
             ChargeElapsed = 0f;
             IsSprinting = false;

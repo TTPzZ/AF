@@ -67,6 +67,7 @@ namespace AF.Client.Visuals
         [SerializeField] private Texture2D customLightSwordTexture;
         [SerializeField] private GameObject customGreatSwordPrefab;
         [SerializeField] private Texture2D customGreatSwordTexture;
+        [SerializeField] private GameObject customBowPrefab;
 
         [Header("Animation & Ground Shadow")]
         [SerializeField] private RuntimeAnimatorController humanoidController;
@@ -81,7 +82,13 @@ namespace AF.Client.Visuals
         private GameObject _rightDaggerObj;
         private GameObject _leftDaggerObj;
         private GameObject _greatSwordObj;
+        private WeaponBladeTrail _lightSwordTrail;
+        private WeaponBladeTrail _greatSwordTrail;
+        private Transform _greatSwordLeftHandGrip;
+        private TwoHandWeaponGripIK _twoHandGripIk;
+        private PlayerCombatController _cachedCombatCtrl;
         private GameObject _arcaneStaffObj;
+        private GameObject _bowObj;
         private GameObject _rodObj;
         private GameObject _pickaxeObj;
         private GameObject _axeObj;
@@ -89,6 +96,7 @@ namespace AF.Client.Visuals
 
         private string _activeSkinId = string.Empty;
         private WeaponArchetype _activeWeapon = WeaponArchetype.LightSword;
+        private bool _isRangedBow;
         private HaonToolKind _persistentTool = HaonToolKind.None;
         private HaonToolKind _tempTool = HaonToolKind.None;
         private float _tempToolTimer;
@@ -96,7 +104,9 @@ namespace AF.Client.Visuals
         public GameObject ActiveAvatarRoot => _avatarInstance;
         public Animator ActiveAnimator => _avatarAnimator;
         public ModularCharacterRig ActiveModularRig => _activeModularRig;
+        public Transform GreatSwordLeftHandGrip => _greatSwordLeftHandGrip;
         public bool HasCustomLightSword => customLightSwordPrefab != null;
+        public bool HasCustomBow => customBowPrefab != null;
         public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null || customCharacters.Count > 0;
 
         public static event Action<HaonAvatarController> AvatarApplied;
@@ -148,6 +158,11 @@ namespace AF.Client.Visuals
         {
             customGreatSwordPrefab = swordPrefab;
             customGreatSwordTexture = swordBaseMap;
+        }
+
+        public void ConfigureBowAsset(GameObject bowPrefab)
+        {
+            customBowPrefab = bowPrefab;
         }
 
         public void ConfigureModularArmorSets(List<ModularArmorSetBinding> sets)
@@ -298,10 +313,37 @@ namespace AF.Client.Visuals
             AvatarApplied?.Invoke(this);
         }
 
-        public void SetWeaponArchetype(WeaponArchetype archetype)
+        public void SetWeaponArchetype(WeaponArchetype archetype, bool isBow = false)
         {
+            bool nextIsBow = archetype == WeaponArchetype.RangedBowStaff && isBow;
+            if (_activeWeapon != archetype || _isRangedBow != nextIsBow)
+            {
+                SetActiveWeaponTrailEmitting(false);
+            }
             _activeWeapon = archetype;
+            _isRangedBow = nextIsBow;
             RefreshEquippedPropsVisibility();
+        }
+
+        public void SetActiveWeaponTrailEmitting(bool emitting, Color? colorOverride = null)
+        {
+            if (!emitting)
+            {
+                if (_lightSwordTrail != null) _lightSwordTrail.SetEmitting(false);
+                if (_greatSwordTrail != null) _greatSwordTrail.SetEmitting(false);
+                return;
+            }
+
+            if (_activeWeapon == WeaponArchetype.HeavyGreatsword)
+            {
+                if (_lightSwordTrail != null) _lightSwordTrail.SetEmitting(false);
+                if (_greatSwordTrail != null) _greatSwordTrail.SetEmitting(true, colorOverride);
+            }
+            else if (_activeWeapon == WeaponArchetype.LightSword)
+            {
+                if (_greatSwordTrail != null) _greatSwordTrail.SetEmitting(false);
+                if (_lightSwordTrail != null) _lightSwordTrail.SetEmitting(true, colorOverride);
+            }
         }
 
         public bool IsModularArmorPieceEquipped(ArmorEquipmentSlot slot, string setId = DefaultHeavyArmorSetId)
@@ -586,9 +628,29 @@ namespace AF.Client.Visuals
 
         private void BuildAttachedProps()
         {
+            _lightSwordTrail = null;
+            _greatSwordTrail = null;
+            _greatSwordLeftHandGrip = null;
+            if (_cachedCombatCtrl == null)
+            {
+                TryGetComponent(out _cachedCombatCtrl);
+            }
+
             if (customLightSwordPrefab != null)
             {
-                _rightDaggerObj = AttachCustomSwordProp(customLightSwordPrefab, customLightSwordTexture, _propRightMount, "Prop_LightSword", 0.88f);
+                _rightDaggerObj = AttachCustomSwordProp(
+                    customLightSwordPrefab,
+                    customLightSwordTexture,
+                    _propRightMount,
+                    "Prop_LightSword",
+                    targetWorldLength: 0.88f,
+                    forwardTiltRatio: 0.18f,
+                    outwardTiltRatio: 0.36f,
+                    trailColor: new Color(0.86f, 0.95f, 1.0f, 0.90f),
+                    trailLifetimeSec: 0.14f,
+                    out _lightSwordTrail,
+                    createLeftHandGrip: false,
+                    out _);
                 _leftDaggerObj = null;
             }
             else
@@ -599,18 +661,44 @@ namespace AF.Client.Visuals
 
             if (customGreatSwordPrefab != null)
             {
-                _greatSwordObj = AttachCustomSwordProp(customGreatSwordPrefab, customGreatSwordTexture, _propRightMount, "Prop_GreatSword", 1.52f);
+                _greatSwordObj = AttachCustomSwordProp(
+                    customGreatSwordPrefab,
+                    customGreatSwordTexture,
+                    _propRightMount,
+                    "Prop_GreatSword",
+                    targetWorldLength: 1.52f,
+                    forwardTiltRatio: 0.15f,
+                    outwardTiltRatio: 0.40f,
+                    trailColor: new Color(1.0f, 0.62f, 0.22f, 0.92f),
+                    trailLifetimeSec: 0.20f,
+                    out _greatSwordTrail,
+                    createLeftHandGrip: true,
+                    out _greatSwordLeftHandGrip);
             }
             else
             {
                 _greatSwordObj = AttachPropPrefab(greatSwordPrefab, _propRightMount, "Prop_GreatSword");
             }
 
+            if (_avatarAnimator != null)
+            {
+                _twoHandGripIk = _avatarAnimator.GetComponent<TwoHandWeaponGripIK>()
+                                 ?? _avatarAnimator.gameObject.AddComponent<TwoHandWeaponGripIK>();
+                _twoHandGripIk.Configure(_greatSwordLeftHandGrip, ShouldApplyGreatSwordLeftHandIk);
+            }
+
             _arcaneStaffObj = BuildArcaneStaffProp(_propRightMount);
+            _bowObj = AttachCustomBowProp(customBowPrefab, _propLeftMount, "Prop_ArcherBow", targetWorldHeight: 1.05f);
             _rodObj = AttachPropPrefab(fishingRodPrefab, _propRightMount, "Prop_FishingRod");
             _pickaxeObj = AttachPropPrefab(pickaxePrefab, _propRightMount, "Prop_Pickaxe");
             _axeObj = AttachPropPrefab(axePrefab, _propRightMount, "Prop_Axe");
             _shovelObj = AttachPropPrefab(shovelPrefab, _propRightMount, "Prop_Shovel");
+        }
+
+        private bool ShouldApplyGreatSwordLeftHandIk()
+        {
+            // Temporarily keep GreatSword one-handed so the left arm stays natural on 1H Attack_B combos and horizontal Block Hold.
+            return false;
         }
 
         private GameObject AttachCustomSwordProp(
@@ -618,8 +706,17 @@ namespace AF.Client.Visuals
             Texture2D baseMap,
             Transform mount,
             string propName,
-            float targetWorldLength)
+            float targetWorldLength,
+            float forwardTiltRatio,
+            float outwardTiltRatio,
+            Color trailColor,
+            float trailLifetimeSec,
+            out WeaponBladeTrail bladeTrail,
+            bool createLeftHandGrip,
+            out Transform leftHandGrip)
         {
+            bladeTrail = null;
+            leftHandGrip = null;
             if (prefab == null || mount == null) return null;
 
             var pivot = new GameObject(propName);
@@ -668,10 +765,14 @@ namespace AF.Client.Visuals
                         Vector3 bladeDir = Vector3.ProjectOnPlane(thumbDir, fingerDir).normalized;
                         if (bladeDir.sqrMagnitude > 0.01f)
                         {
-                            // In Unity's left-handed basis, Cross(fingerDir, bladeDir) points out of the right palm into curled fingers.
+                            // In Unity's left-handed basis, Cross(fingerDir, bladeDir) points out of the right palm (inward toward chest/head).
                             Vector3 palmDir = Vector3.Cross(fingerDir, bladeDir).normalized;
-                            pivot.transform.position = mount.position + fingerDir * (handSpan * 0.95f) + palmDir * (handSpan * 0.55f);
-                            pivot.transform.rotation = Quaternion.LookRotation(fingerDir, bladeDir);
+                            // Tilt forward along fingerDir and outward away from palmDir so the blade never clips the chibi head or torso.
+                            Vector3 tiltedBladeDir = (bladeDir + fingerDir * forwardTiltRatio - palmDir * outwardTiltRatio).normalized;
+                            Vector3 orthoForward = Vector3.ProjectOnPlane(fingerDir, tiltedBladeDir).normalized;
+                            if (orthoForward.sqrMagnitude < 0.01f) orthoForward = fingerDir;
+                            pivot.transform.position = mount.position + fingerDir * (handSpan * 0.92f) + palmDir * (handSpan * 0.50f);
+                            pivot.transform.rotation = Quaternion.LookRotation(orthoForward, tiltedBladeDir);
                             oriented = true;
                         }
                     }
@@ -680,9 +781,12 @@ namespace AF.Client.Visuals
                 if (!oriented)
                 {
                     pivot.transform.localPosition = new Vector3(0f, 0.05f, 0.01f);
-                    pivot.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                    pivot.transform.localRotation = Quaternion.Euler(0f, 0f, -62f);
                 }
             }
+
+            Vector3 localBase = new Vector3(0f, 0.14f, 0f);
+            Vector3 localTip = new Vector3(0f, targetWorldLength * 0.85f, 0f);
 
             var mr = model.GetComponentInChildren<Renderer>(true);
             if (mr != null)
@@ -691,6 +795,193 @@ namespace AF.Client.Visuals
                 if (curWorldLen > 0.0001f)
                 {
                     float scaleFactor = Mathf.Clamp(targetWorldLength / curWorldLen, 0.01f, 200f);
+                    pivot.transform.localScale = Vector3.one * scaleFactor;
+                }
+
+                Bounds b = mr.bounds;
+                Vector3 upWorld = pivot.transform.up.normalized;
+                Vector3 pivPos = pivot.transform.position;
+                Vector3 c = b.center;
+                Vector3 e = b.extents;
+                float minProj = float.MaxValue;
+                float maxProj = float.MinValue;
+                for (int sx = -1; sx <= 1; sx += 2)
+                {
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 corner = new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z);
+                            float proj = Vector3.Dot(corner - pivPos, upWorld);
+                            if (proj < minProj) minProj = proj;
+                            if (proj > maxProj) maxProj = proj;
+                        }
+                    }
+                }
+
+                if (maxProj > minProj + 0.05f)
+                {
+                    float baseWorldDist = Mathf.Lerp(minProj, maxProj, 0.24f);
+                    Vector3 worldBase = pivPos + upWorld * baseWorldDist;
+                    Vector3 worldTip = pivPos + upWorld * maxProj;
+                    localBase = pivot.transform.InverseTransformPoint(worldBase);
+                    localTip = pivot.transform.InverseTransformPoint(worldTip);
+
+                    if (createLeftHandGrip)
+                    {
+                        float rightHandSpan = 0.055f;
+                        Transform rightIndex = _avatarAnimator != null && _avatarAnimator.isHuman
+                            ? (_avatarAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal)
+                                ?? _avatarAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal))
+                            : null;
+                        if (rightIndex != null)
+                        {
+                            float span = Vector3.Distance(rightIndex.position, mount.position);
+                            if (span > 0.01f) rightHandSpan = span;
+                        }
+
+                        float desiredGap = Mathf.Clamp(rightHandSpan * 2.1f, 0.085f, 0.135f);
+                        float lowerHiltDist = Mathf.Max(minProj + 0.055f, -desiredGap);
+                        Vector3 lowerHiltWorldPos = pivPos + upWorld * lowerHiltDist;
+
+                        var gripGo = new GameObject("LeftHandGrip");
+                        gripGo.transform.SetParent(pivot.transform, false);
+
+                        Transform leftHand = _avatarAnimator != null && _avatarAnimator.isHuman
+                            ? _avatarAnimator.GetBoneTransform(HumanBodyBones.LeftHand)
+                            : null;
+                        Transform leftIndexProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                            ? (_avatarAnimator.GetBoneTransform(HumanBodyBones.LeftIndexProximal)
+                                ?? _avatarAnimator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal))
+                            : null;
+                        Transform leftThumbProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                            ? _avatarAnimator.GetBoneTransform(HumanBodyBones.LeftThumbProximal)
+                            : null;
+
+                        bool gripCalibrated = false;
+                        if (!isGuideDummy && leftHand != null && leftIndexProx != null && leftThumbProx != null)
+                        {
+                            Vector3 lHandVec = leftIndexProx.position - leftHand.position;
+                            float lHandSpan = lHandVec.magnitude;
+                            if (lHandSpan > 0.0001f)
+                            {
+                                Vector3 lFingerDir = lHandVec / lHandSpan;
+                                Vector3 lThumbDir = (leftThumbProx.position - leftHand.position).normalized;
+                                Vector3 lUpDir = Vector3.ProjectOnPlane(lThumbDir, lFingerDir).normalized;
+                                if (lUpDir.sqrMagnitude > 0.01f)
+                                {
+                                    Vector3 lPalmDir = Vector3.Cross(lUpDir, lFingerDir).normalized;
+                                    Quaternion leftGripBasisWorld = Quaternion.LookRotation(lFingerDir, lUpDir);
+                                    Quaternion gripToWristLocalRot = Quaternion.Inverse(leftGripBasisWorld) * leftHand.rotation;
+                                    Vector3 palmToWristWorld = -(lFingerDir * (lHandSpan * 0.90f) + lPalmDir * (lHandSpan * 0.45f));
+                                    Vector3 gripToWristLocalPos = Quaternion.Inverse(leftGripBasisWorld) * palmToWristWorld;
+
+                                    Quaternion targetGripBasis = pivot.transform.rotation;
+                                    gripGo.transform.position = lowerHiltWorldPos + targetGripBasis * gripToWristLocalPos;
+                                    gripGo.transform.rotation = targetGripBasis * gripToWristLocalRot;
+                                    gripCalibrated = true;
+                                }
+                            }
+                        }
+
+                        if (!gripCalibrated)
+                        {
+                            gripGo.transform.localPosition = pivot.transform.InverseTransformPoint(lowerHiltWorldPos);
+                            gripGo.transform.localRotation = Quaternion.identity;
+                        }
+
+                        leftHandGrip = gripGo.transform;
+                    }
+                }
+            }
+
+            if (createLeftHandGrip && leftHandGrip == null)
+            {
+                var gripGo = new GameObject("LeftHandGrip");
+                gripGo.transform.SetParent(pivot.transform, false);
+                gripGo.transform.localPosition = new Vector3(0f, -0.10f, 0f);
+                gripGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                leftHandGrip = gripGo.transform;
+            }
+
+            bladeTrail = pivot.AddComponent<WeaponBladeTrail>();
+            bladeTrail.ConfigureBlade(localBase, localTip, trailColor, trailLifetimeSec);
+
+            return pivot;
+        }
+
+        private GameObject AttachCustomBowProp(GameObject prefab, Transform mount, string propName, float targetWorldHeight)
+        {
+            if (prefab == null || mount == null) return null;
+
+            var pivot = new GameObject(propName);
+            pivot.transform.SetParent(mount, false);
+            pivot.transform.localPosition = Vector3.zero;
+            pivot.transform.localRotation = Quaternion.identity;
+            pivot.transform.localScale = Vector3.one;
+
+            var model = Instantiate(prefab, pivot.transform, false);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
+            var anims = model.GetComponentsInChildren<Animator>(true);
+            for (int i = 0; i < anims.Length; i++)
+            {
+                if (anims[i] != null) DestroyImmediate(anims[i]);
+            }
+            StripVisualColliders(model);
+            UpgradeCustomMaterialsToUrp(model, null);
+
+            bool isGuideDummy = mount.name.StartsWith("GuideDummy", StringComparison.Ordinal);
+            if (isGuideDummy)
+            {
+                pivot.transform.localPosition = Vector3.zero;
+                pivot.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+            else
+            {
+                Transform indexProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? (_avatarAnimator.GetBoneTransform(HumanBodyBones.LeftIndexProximal)
+                        ?? _avatarAnimator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal))
+                    : null;
+                Transform thumbProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? _avatarAnimator.GetBoneTransform(HumanBodyBones.LeftThumbProximal)
+                    : null;
+
+                bool oriented = false;
+                if (indexProx != null && thumbProx != null)
+                {
+                    Vector3 handVec = indexProx.position - mount.position;
+                    float handSpan = handVec.magnitude;
+                    if (handSpan > 0.0001f)
+                    {
+                        Vector3 fingerDir = handVec / handSpan;
+                        Vector3 thumbDir = (thumbProx.position - mount.position).normalized;
+                        Vector3 upDir = Vector3.ProjectOnPlane(thumbDir, fingerDir).normalized;
+                        if (upDir.sqrMagnitude > 0.01f)
+                        {
+                            Vector3 palmDir = Vector3.Cross(upDir, fingerDir).normalized;
+                            pivot.transform.position = mount.position + fingerDir * (handSpan * 0.85f) + palmDir * (handSpan * 0.35f);
+                            pivot.transform.rotation = Quaternion.LookRotation(fingerDir, upDir);
+                            oriented = true;
+                        }
+                    }
+                }
+
+                if (!oriented)
+                {
+                    pivot.transform.localPosition = new Vector3(0f, 0.04f, 0.01f);
+                    pivot.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+            }
+
+            Renderer mr = model.GetComponentInChildren<MeshRenderer>(true) as Renderer ?? model.GetComponentInChildren<Renderer>(true);
+            if (mr != null)
+            {
+                float curWorldLen = Mathf.Max(mr.bounds.size.x, Mathf.Max(mr.bounds.size.y, mr.bounds.size.z));
+                if (curWorldLen > 0.0001f)
+                {
+                    float scaleFactor = Mathf.Clamp(targetWorldHeight / curWorldLen, 0.01f, 200f);
                     pivot.transform.localScale = Vector3.one * scaleFactor;
                 }
             }
@@ -765,12 +1056,18 @@ namespace AF.Client.Visuals
             if (_rightDaggerObj != null) _rightDaggerObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.LightSword);
             if (_leftDaggerObj != null) _leftDaggerObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.LightSword);
             if (_greatSwordObj != null) _greatSwordObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.HeavyGreatsword);
-            if (_arcaneStaffObj != null) _arcaneStaffObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.RangedBowStaff);
+            if (_bowObj != null) _bowObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.RangedBowStaff && _isRangedBow);
+            if (_arcaneStaffObj != null) _arcaneStaffObj.SetActive(false);
 
             if (_rodObj != null) _rodObj.SetActive(activeTool == HaonToolKind.FishingRod);
             if (_pickaxeObj != null) _pickaxeObj.SetActive(activeTool == HaonToolKind.Pickaxe);
             if (_axeObj != null) _axeObj.SetActive(activeTool == HaonToolKind.Axe);
             if (_shovelObj != null) _shovelObj.SetActive(activeTool == HaonToolKind.Shovel);
+
+            if (showTool)
+            {
+                SetActiveWeaponTrailEmitting(false);
+            }
         }
 
         private static void StripVisualColliders(GameObject root)

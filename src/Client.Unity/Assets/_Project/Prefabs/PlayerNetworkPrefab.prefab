@@ -130,7 +130,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1a78da630ca2f3c45ab995f07263e4aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  moveSpeed: 7.4
+  moveSpeed: 5.2
   moveAccel: 95
   moveDecel: 75
   dashStartSpeed: 21
@@ -260,6 +260,7 @@ MonoBehaviour:
   customLightSwordTexture: {fileID: 2800000, guid: 23330cd6cd5a6f641b3ea7886d796a38, type: 3}
   customGreatSwordPrefab: {fileID: 919132149155446097, guid: 05a72b94274269c49904d9a30e1fb7fb, type: 3}
   customGreatSwordTexture: {fileID: 2800000, guid: c095f438cc047c043bb61660c5d00e8e, type: 3}
+  customBowPrefab: {fileID: 7279236981667502247, guid: e11ae5680dc07ca44a361f44196086a0, type: 3}
   humanoidController: {fileID: 9100000, guid: 84125f58d90d0df4ab816185bb891f60, type: 2}
   blobShadowMaterial: {fileID: 2100000, guid: 8b935218d2742bb4a80c230a89b9b188, type: 2}
   avatarScale: 1.32

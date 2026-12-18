@@ -9,7 +9,9 @@ namespace AF.Client.Combat
         Dodged,
         Parried,
         Damaged,
-        Died
+        Died,
+        Blocked,
+        Immune
     }
 
     public enum BufferedCombatAction
@@ -49,12 +51,24 @@ namespace AF.Client.Combat
         public int LastAttackComboIndex { get; private set; }
         public float ComboResetTimer { get; private set; }
 
+        public const float DefaultGuardBreakStunDurationSec = 1.05f;
+        public const float DefaultKnockdownDurationSec = 1.45f;
+        public const float DefaultGettingUpDurationSec = 1.35f;
+        public const float GuardHoldStaminaDrainRatio = 0.85f;
+        public const float GuardHoldStaminaDrainMin = 18f;
+        public const float GuardHoldStaminaDrainMax = 45f;
+
         public float DodgeTimer { get; private set; }
         public float ParryTimer { get; private set; }
         public float ParryRecoveryTimer { get; private set; }
         public float AttackLockTimer { get; private set; }
         public float AttackCooldownTimer { get; private set; }
         public float StaminaRegenDelayTimer { get; private set; }
+        public bool IsBlocking { get; private set; }
+        public float StunTimer { get; private set; }
+        public float KnockdownDownTimer { get; private set; }
+        public float GettingUpTimer { get; private set; }
+        private bool _guardHoldRequested;
 
         public BufferedCombatAction BufferedAction { get; private set; } = BufferedCombatAction.None;
         public float InputBufferTimer { get; private set; }
@@ -74,11 +88,18 @@ namespace AF.Client.Combat
         public bool LastAttackWasRiposte { get; private set; }
         public bool LastAttackWasCharged { get; private set; }
         public bool LastHitWasUnparryable { get; private set; }
+        public bool LastHitCausedGuardBreak { get; private set; }
+        public bool LastHitCausedKnockdown { get; private set; }
 
         public bool IsInvulnerable => DodgeTimer > 0f;
         public bool IsParrying => ParryTimer > 0f;
         public bool IsInParryRecovery => ParryRecoveryTimer > 0f;
         public bool IsAttackLocked => AttackLockTimer > 0f;
+        public bool IsAttacking => AttackLockTimer > 0f || AttackCooldownTimer > 0f;
+        public bool IsStunned => StunTimer > 0f;
+        public bool IsKnockedDown => KnockdownDownTimer > 0f;
+        public bool IsGettingUp => GettingUpTimer > 0f;
+        public bool IsIncapacitated => IsStunned || IsKnockedDown;
         public bool IsDead => CurrentHp <= 0f;
 
         public void ConfigureStats(
@@ -119,6 +140,11 @@ namespace AF.Client.Combat
             {
                 CurrentHp = MaxHp;
                 CurrentStamina = MaxStamina;
+                _guardHoldRequested = false;
+                IsBlocking = false;
+                StunTimer = 0f;
+                KnockdownDownTimer = 0f;
+                GettingUpTimer = 0f;
             }
             else
             {
@@ -146,6 +172,11 @@ namespace AF.Client.Combat
             DodgeTimer = 0f;
             ParryTimer = 0f;
             ParryRecoveryTimer = 0f;
+            _guardHoldRequested = false;
+            IsBlocking = false;
+            StunTimer = 0f;
+            KnockdownDownTimer = 0f;
+            GettingUpTimer = 0f;
             AttackLockTimer = 0f;
             AttackCooldownTimer = 0f;
             StaminaRegenDelayTimer = 0f;
@@ -225,7 +256,7 @@ namespace AF.Client.Combat
         public bool TryBeginCharge()
         {
             var profile = CombatMath.GetWeaponProfile(ActiveArchetype);
-            if (!profile.SupportsCharge || IsDead || IsInvulnerable || IsParrying || IsDrinkingFlask)
+            if (!profile.SupportsCharge || IsDead || IsInvulnerable || IsParrying || IsBlocking || IsDrinkingFlask || IsIncapacitated || IsGettingUp || AttackLockTimer > 0f || AttackCooldownTimer > 0f)
             {
                 return false;
             }
@@ -244,8 +275,9 @@ namespace AF.Client.Combat
 
         public bool TryStartDodge()
         {
-            // Hades-style emergency dash-cancel: allowed anytime when not dead or already invulnerable
-            if (IsDead || IsInvulnerable)
+            // Hades-style emergency dash-cancel: allowed anytime when not dead, invulnerable, stunned, or lying flat.
+            // Specifically allowed during IsGettingUp to dodge-cancel getting up.
+            if (IsDead || IsInvulnerable || IsStunned || IsKnockedDown)
             {
                 return false;
             }
@@ -258,6 +290,9 @@ namespace AF.Client.Combat
             DodgeTimer = CombatMath.DodgeIFrameDurationSec;
             ParryTimer = 0f;
             ParryRecoveryTimer = 0f;
+            _guardHoldRequested = false;
+            IsBlocking = false;
+            GettingUpTimer = 0f;
             AttackLockTimer = 0f;
             AttackCooldownTimer = 0f;
             IsCharging = false;
@@ -267,9 +302,48 @@ namespace AF.Client.Combat
             return true;
         }
 
+        public bool TryBeginGuardOrParry()
+        {
+            if (IsDead || IsParrying || IsBlocking || IsInvulnerable || IsInParryRecovery || AttackLockTimer > 0f || IsIncapacitated || IsGettingUp || CurrentStamina <= 0f)
+            {
+                return false;
+            }
+
+            AttackCooldownTimer = 0f;
+            IsCharging = false;
+            ChargeElapsed = 0f;
+            IsSprinting = false;
+            FlaskDrinkTimer = 0f;
+            _guardHoldRequested = true;
+
+            if (TryConsumeStamina(CombatMath.ParryStaminaCost))
+            {
+                ParryTimer = CombatMath.ParryActiveWindowSec + ParryWindowBonusSeconds;
+                IsBlocking = false;
+            }
+            else
+            {
+                IsBlocking = true;
+            }
+
+            return true;
+        }
+
+        public bool ReleaseGuard(bool triggerTapParry = false)
+        {
+            if (!_guardHoldRequested && !IsBlocking)
+            {
+                return false;
+            }
+
+            _guardHoldRequested = false;
+            IsBlocking = false;
+            return IsParrying;
+        }
+
         public bool TryStartParry()
         {
-            if (IsDead || IsParrying || IsInvulnerable || IsInParryRecovery || AttackLockTimer > 0f)
+            if (IsDead || IsParrying || IsBlocking || IsInvulnerable || IsInParryRecovery || AttackLockTimer > 0f || IsIncapacitated || IsGettingUp)
             {
                 return false;
             }
@@ -291,7 +365,7 @@ namespace AF.Client.Combat
         public bool UpdateSprint(bool wantsSprint, bool isMoving, float deltaTime)
         {
             if (!wantsSprint || !isMoving || deltaTime <= 0f || IsDead ||
-                IsInvulnerable || IsParrying || IsInParryRecovery || IsAttackLocked || IsCharging || IsDrinkingFlask)
+                IsInvulnerable || IsParrying || IsInParryRecovery || IsBlocking || IsIncapacitated || IsGettingUp || IsAttacking || IsCharging || IsDrinkingFlask)
             {
                 IsSprinting = false;
                 return false;
@@ -329,7 +403,7 @@ namespace AF.Client.Combat
             LastAttackWasRiposte = false;
             LastAttackWasCharged = false;
 
-            if (IsDead || AttackCooldownTimer > 0f || IsInParryRecovery || IsDrinkingFlask || IsInvulnerable)
+            if (IsDead || AttackCooldownTimer > 0f || IsInParryRecovery || IsBlocking || IsDrinkingFlask || IsInvulnerable || IsIncapacitated || IsGettingUp)
             {
                 return false;
             }
@@ -372,6 +446,9 @@ namespace AF.Client.Combat
             AttackCooldownTimer = executeCharged ? profile.AttackCooldownSec * 1.1f : profile.AttackCooldownSec;
             ComboStep = executeCharged ? 0 : (stepIndex + 1) % 3;
             ComboResetTimer = profile.ComboResetSec;
+            ParryTimer = 0f;
+            ParryRecoveryTimer = 0f;
+            _guardHoldRequested = false;
             IsCharging = false;
             ChargeElapsed = 0f;
             IsSprinting = false;
@@ -380,7 +457,7 @@ namespace AF.Client.Combat
 
         public bool TryStartFlask()
         {
-            if (IsDead || IsDrinkingFlask || IsInvulnerable || IsParrying || IsInParryRecovery || AttackLockTimer > 0f)
+            if (IsDead || IsDrinkingFlask || IsInvulnerable || IsParrying || IsInParryRecovery || IsBlocking || AttackLockTimer > 0f || IsIncapacitated || IsGettingUp)
             {
                 return false;
             }
@@ -399,17 +476,29 @@ namespace AF.Client.Combat
 
         public HitResolution ReceiveIncomingHit(float rawDamage, out float damageTaken)
         {
-            return ReceiveIncomingHit(rawDamage, out damageTaken, isParryable: true);
+            return ReceiveIncomingHit(rawDamage, out damageTaken, isParryable: true, causesKnockdown: false);
         }
 
         public HitResolution ReceiveIncomingHit(float rawDamage, out float damageTaken, bool isParryable)
         {
+            return ReceiveIncomingHit(rawDamage, out damageTaken, isParryable, causesKnockdown: false);
+        }
+
+        public HitResolution ReceiveIncomingHit(float rawDamage, out float damageTaken, bool isParryable, bool causesKnockdown)
+        {
             damageTaken = 0f;
             LastHitWasUnparryable = false;
+            LastHitCausedGuardBreak = false;
+            LastHitCausedKnockdown = false;
 
             if (IsDead)
             {
                 return HitResolution.Died;
+            }
+
+            if (IsKnockedDown)
+            {
+                return HitResolution.Immune;
             }
 
             if (IsInvulnerable)
@@ -423,13 +512,41 @@ namespace AF.Client.Combat
                 {
                     ParryTimer = 0f;
                     ParryRecoveryTimer = 0f;
+                    _guardHoldRequested = false;
                     CurrentStamina = Math.Min(MaxStamina, CurrentStamina + CombatMath.ParryStaminaRefund + ParryStaminaRestore);
                     return HitResolution.Parried;
                 }
 
                 // Unparryable red attack breaks through Parry attempt!
                 ParryTimer = 0f;
+                _guardHoldRequested = false;
                 LastHitWasUnparryable = true;
+            }
+
+            if (IsBlocking)
+            {
+                if (isParryable)
+                {
+                    float drain = Math.Clamp(rawDamage * GuardHoldStaminaDrainRatio, GuardHoldStaminaDrainMin, GuardHoldStaminaDrainMax);
+                    StaminaRegenDelayTimer = CombatMath.StaminaRegenDelaySec;
+                    if (CurrentStamina > drain)
+                    {
+                        CurrentStamina = Math.Max(0f, CurrentStamina - drain);
+                        return HitResolution.Blocked;
+                    }
+
+                    CurrentStamina = 0f;
+                    _guardHoldRequested = false;
+                    IsBlocking = false;
+                    StunTimer = DefaultGuardBreakStunDurationSec;
+                    LastHitCausedGuardBreak = true;
+                }
+                else
+                {
+                    _guardHoldRequested = false;
+                    IsBlocking = false;
+                    LastHitWasUnparryable = true;
+                }
             }
 
             if (IsDrinkingFlask)
@@ -440,6 +557,7 @@ namespace AF.Client.Combat
 
             IsCharging = false;
             ChargeElapsed = 0f;
+            GettingUpTimer = 0f;
 
             float floor = rawDamage >= 4f ? 4f : 1f;
             float reducedRaw = rawDamage * (1f - DamageReductionPercent);
@@ -447,7 +565,27 @@ namespace AF.Client.Combat
             damageTaken = mitigated;
             CurrentHp = Math.Max(0f, CurrentHp - mitigated);
 
-            return CurrentHp <= 0f ? HitResolution.Died : HitResolution.Damaged;
+            if (CurrentHp <= 0f)
+            {
+                _guardHoldRequested = false;
+                IsBlocking = false;
+                StunTimer = 0f;
+                KnockdownDownTimer = 0f;
+                GettingUpTimer = 0f;
+                return HitResolution.Died;
+            }
+
+            if (causesKnockdown)
+            {
+                StunTimer = 0f;
+                KnockdownDownTimer = DefaultKnockdownDurationSec;
+                GettingUpTimer = 0f;
+                AttackLockTimer = 0f;
+                AttackCooldownTimer = 0f;
+                LastHitCausedKnockdown = true;
+            }
+
+            return HitResolution.Damaged;
         }
 
         public void ApplyOutgoingHitEffects(float baseDamage, double critRoll01, out bool wasCrit, out float finalDamage, out float lifestealHp)
@@ -486,13 +624,39 @@ namespace AF.Client.Combat
                 ParryTimer = Math.Max(0f, ParryTimer - deltaTime);
                 if (ParryTimer <= 0f)
                 {
-                    // Natural expiration without landing a parry triggers brief whiff recovery
-                    ParryRecoveryTimer = CombatMath.ParryWhiffRecoverySec;
+                    if (_guardHoldRequested && !IsDead && !IsIncapacitated && !IsInvulnerable)
+                    {
+                        IsBlocking = true;
+                        ParryRecoveryTimer = 0f;
+                    }
+                    else
+                    {
+                        // Natural expiration without holding guard triggers brief whiff recovery
+                        ParryRecoveryTimer = CombatMath.ParryWhiffRecoverySec;
+                    }
                 }
             }
             else if (ParryRecoveryTimer > 0f)
             {
                 ParryRecoveryTimer = Math.Max(0f, ParryRecoveryTimer - deltaTime);
+            }
+
+            if (StunTimer > 0f)
+            {
+                StunTimer = Math.Max(0f, StunTimer - deltaTime);
+            }
+
+            if (KnockdownDownTimer > 0f)
+            {
+                KnockdownDownTimer = Math.Max(0f, KnockdownDownTimer - deltaTime);
+                if (KnockdownDownTimer <= 0f && !IsDead)
+                {
+                    GettingUpTimer = DefaultGettingUpDurationSec;
+                }
+            }
+            else if (GettingUpTimer > 0f)
+            {
+                GettingUpTimer = Math.Max(0f, GettingUpTimer - deltaTime);
             }
 
             if (AttackLockTimer > 0f)
@@ -547,7 +711,7 @@ namespace AF.Client.Combat
             {
                 StaminaRegenDelayTimer = Math.Max(0f, StaminaRegenDelayTimer - deltaTime);
             }
-            else if (!IsDead && !IsSprinting && !IsCharging && CurrentStamina < MaxStamina)
+            else if (!IsDead && !IsSprinting && !IsCharging && !IsBlocking && !IsStunned && !IsKnockedDown && CurrentStamina < MaxStamina)
             {
                 float regen = CombatMath.StaminaRegenPerSec * StaminaRegenMultiplier * deltaTime;
                 CurrentStamina = Math.Min(MaxStamina, CurrentStamina + regen);

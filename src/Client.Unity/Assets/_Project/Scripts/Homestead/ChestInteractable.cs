@@ -1,4 +1,5 @@
 using System;
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.UI;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace AF.Client.Homestead
             }
 
             AudioSettingsManager.PlayClick();
+            interactor?.GetComponent<PlayerAnimationDriver>()?.TriggerFarmAction(5);
             if (RpgMenuController.Instance != null)
             {
                 RpgMenuController.Instance.OpenTab(RpgTab.Inventory);

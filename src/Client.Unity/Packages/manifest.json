@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.unity.springbone": "file:com.unity.springbone",
     "com.unity.inputsystem": "1.13.1",
     "com.unity.netcode.gameobjects": "1.12.0",
     "com.unity.nuget.newtonsoft-json": "3.2.1",
@@ -8,6 +9,7 @@
     "com.unity.services.core": "1.14.0",
     "com.unity.services.relay": "1.0.5",
     "com.unity.test-framework": "1.4.6",
+    "com.unity.toonshader": "0.16.1-preview",
     "com.unity.transport": "2.4.0",
     "com.unity.ugui": "2.0.0",
     "com.unity.modules.accessibility": "1.0.0",

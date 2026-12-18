@@ -95,7 +95,7 @@ namespace AF.Client.Homestead
             if (interactor != null)
             {
                 var anim = interactor.GetComponent<AF.Client.Combat.PlayerAnimationDriver>();
-                if (anim != null) anim.TriggerFarmAction(3);
+                if (anim != null) anim.TriggerFarmAction(itemId == "mat_stone" ? 4 : 3);
             }
             AudioSettingsManager.PlayMineHit();
             SpawnChips();

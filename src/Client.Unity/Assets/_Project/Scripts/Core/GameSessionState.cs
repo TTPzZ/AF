@@ -13,6 +13,7 @@ namespace AF.Client.Core
     public class GameSessionState : MonoBehaviour
     {
         private static GameSessionState _instance;
+        public static bool HasInstance => _instance != null;
         public static GameSessionState Instance
         {
             get
@@ -37,9 +38,11 @@ namespace AF.Client.Core
         public TradeSessionDto ActiveTrade { get; set; }
         public List<EscrowContractDto> EscrowContracts { get; } = new List<EscrowContractDto>();
         public List<InventoryStackDto> TripLoot { get; } = new List<InventoryStackDto>();
+        private readonly Dictionary<int, string> _equippedModularArmorSlots = new Dictionary<int, string>();
 
         public EquippedSlotKind ActiveWeaponSlot { get; private set; } = EquippedSlotKind.PrimaryWeapon;
         public string SelectedFarmItemId { get; private set; } = "seed_wheat";
+        public bool IsShieldEquipped { get; private set; } = true;
 
         public string LastStatusMessage { get; private set; } = "Ready";
 
@@ -52,6 +55,8 @@ namespace AF.Client.Core
         public event Action ActiveWeaponChanged;
         public event Action SelectedFarmItemChanged;
         public event Action FarmEndingTriggered;
+        public event Action ModularArmorChanged;
+        public event Action ShieldEquippedChanged;
 
         public bool IsAuthenticated => !string.IsNullOrEmpty(JwtToken) && Profile != null && Profile.Id != Guid.Empty;
 
@@ -119,6 +124,55 @@ namespace AF.Client.Core
         {
             VisitedHomestead = homestead;
             HomesteadUpdated?.Invoke();
+        }
+
+        public string GetEquippedModularArmorSetId(int slotIndex)
+        {
+            return _equippedModularArmorSlots.TryGetValue(slotIndex, out var setId) ? setId : string.Empty;
+        }
+
+        public IReadOnlyDictionary<int, string> GetEquippedModularArmorSnapshot() => _equippedModularArmorSlots;
+
+        public void SetEquippedModularArmorSlot(int slotIndex, string setId)
+        {
+            if (string.IsNullOrWhiteSpace(setId))
+            {
+                if (_equippedModularArmorSlots.Remove(slotIndex))
+                {
+                    ModularArmorChanged?.Invoke();
+                }
+                return;
+            }
+
+            string normalized = setId.Trim();
+            if (_equippedModularArmorSlots.TryGetValue(slotIndex, out var existing)
+                && string.Equals(existing, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _equippedModularArmorSlots[slotIndex] = normalized;
+            ModularArmorChanged?.Invoke();
+        }
+
+        public void ClearAllEquippedModularArmorSlots()
+        {
+            if (_equippedModularArmorSlots.Count == 0) return;
+            _equippedModularArmorSlots.Clear();
+            ModularArmorChanged?.Invoke();
+        }
+
+        public void SetShieldEquipped(bool equipped)
+        {
+            if (IsShieldEquipped == equipped) return;
+            IsShieldEquipped = equipped;
+            ShieldEquippedChanged?.Invoke();
+        }
+
+        public bool ToggleShieldEquipped()
+        {
+            SetShieldEquipped(!IsShieldEquipped);
+            return IsShieldEquipped;
         }
 
         public void NotifyBuildModeChanged(bool active)
@@ -255,6 +309,13 @@ namespace AF.Client.Core
             if (Profile.UnlockedSkinIds == null || Profile.UnlockedSkinIds.Count == 0)
             {
                 Profile.UnlockedSkinIds = new List<string> { "skin_classic_farmer" };
+            }
+            foreach (var kvp in GameCatalog.Skins)
+            {
+                if (kvp.Value.BuyPrice <= 0 && !kvp.Value.RequiresFarmEnding && !Profile.UnlockedSkinIds.Contains(kvp.Key))
+                {
+                    Profile.UnlockedSkinIds.Add(kvp.Key);
+                }
             }
             if (string.IsNullOrEmpty(Profile.EquippedSkinId))
             {
@@ -1083,12 +1144,19 @@ namespace AF.Client.Core
         public bool EquipSkinOffline(string skinId, out string errorCode)
         {
             errorCode = string.Empty;
-            if (string.IsNullOrEmpty(skinId) || !GameCatalog.Skins.ContainsKey(skinId))
+            if (string.IsNullOrEmpty(skinId) || !GameCatalog.Skins.TryGetValue(skinId, out var skin))
             {
                 errorCode = "SKIN_NOT_FOUND";
                 return false;
             }
             Profile.UnlockedSkinIds ??= new List<string> { "skin_classic_farmer" };
+            foreach (var kvp in GameCatalog.Skins)
+            {
+                if (kvp.Value.BuyPrice <= 0 && !kvp.Value.RequiresFarmEnding && !Profile.UnlockedSkinIds.Contains(kvp.Key))
+                {
+                    Profile.UnlockedSkinIds.Add(kvp.Key);
+                }
+            }
             if (!Profile.UnlockedSkinIds.Contains(skinId))
             {
                 errorCode = "SKIN_LOCKED";

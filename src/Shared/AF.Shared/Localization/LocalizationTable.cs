@@ -192,7 +192,8 @@ namespace AF.Shared.Localization
             Add("ui.interact_prefix", "[E] ", "[E] ");
             Add("ui.build_mode", "Chế độ Xây dựng [B]", "Build Mode [B]");
             Add("ui.build_mode_active", "ĐANG XÂY DỰNG CĂN CỨ", "HOMESTEAD BUILD MODE");
-            Add("ui.hotkeys_hint", "[Tab] RPG | [Q/Cuộn] Đổi vũ khí | [F] Bình máu | [Shift] Chạy nhanh | [Giữ LMB] Tụ lực | [RMB] Parry | [Space] Né", "[Tab] RPG | [Q/Scroll] Swap Weapon | [F] Flask | [Shift] Sprint | [Hold LMB] Charge | [RMB] Parry | [Space] Dodge");
+            Add("ui.hotkeys_hint", "[Chuột] Xoay Cam | [Cuộn] Zoom | [MMB/V] Khóa Boss/Reset Cam | [Q/1-2] Đổi vũ khí | [Alt] Đi bộ | [Ctrl] Chuột | [Tab] RPG | [F] Máu | [Shift] Chạy | [LMB] Đánh | [RMB] Parry | [Space] Né", "[Mouse] Orbit | [Scroll] Zoom | [MMB/V] Lock-on/Reset Cam | [Q/1-2] Swap | [Alt] Walk | [Ctrl] Cursor | [Tab] RPG | [F] Flask | [Shift] Sprint | [LMB] Attack | [RMB] Parry | [Space] Dodge");
+            Add("ui.camera_sensitivity_label", "Độ nhạy chuột Camera", "Camera Mouse Sensitivity");
             Add("ui.gold", "Vàng", "Gold");
             Add("ui.trip_loot", "Chiến lợi phẩm", "Trip Loot");
             Add("ui.scene_homestead", "Căn Cứ", "Homestead");
@@ -329,6 +330,9 @@ namespace AF.Shared.Localization
             Add("combat.charged", "TỤ LỰC! {0}", "CHARGED! {0}");
             Add("combat.dodged", "NÉ ĐÒN!", "DODGED!");
             Add("combat.unparryable", "KHÔNG THỂ PARRY!", "UNPARRYABLE!");
+            Add("combat.blocked", "ĐỠ ĐÒN!", "BLOCKED!");
+            Add("combat.guard_break", "VỠ THẾ! CHOÁNG!", "GUARD BREAK!");
+            Add("combat.knockdown", "TÉ NGÃ!", "KNOCKED DOWN!");
             Add("combat.heal", "+{0} HP", "+{0} HP");
 
             // Milestone 6: Chill Farm UI
@@ -586,6 +590,39 @@ namespace AF.Shared.Localization
             Add("ui.you_tag", "(Bạn)", "(You)");
             Add("ui.online_badge", "Online", "Online");
             Add("ui.recent_badge", "Vừa hoạt động", "Recent");
+
+            // Milestone 11: Stylized Chibi Graphics & MOBA HUD
+            Add("ui.ground_indicator_label", "Chỉ báo tầm đánh trên đất", "Ground Range Indicator");
+            Add("ui.skill_attack", "Đánh", "Attack");
+            Add("ui.skill_parry", "Đỡ đòn", "Parry");
+            Add("ui.skill_dodge", "Lướt né", "Dodge");
+            Add("ui.skill_flask", "Bình máu", "Flask");
+            Add("ui.skill_swap", "Đổi vũ khí", "Swap");
+            Add("ui.skill_sprint", "Chạy", "Sprint");
+            Add("ui.hp_lv_prefix", "Cấp", "Lv");
+            Add("ui.skin_switcher_btn", "Đổi Skin [C]", "Skins [C]");
+            Add("ui.skin_switcher_title", "Tủ Nhân Vật & Ngoại Hình", "Characters & Skins");
+            Add("ui.skin_switcher_hint", "Chọn nhân vật hoặc bộ ngoại hình (tự đồng bộ khi chơi Co-op).", "Choose your character or skin (syncs automatically in Co-op).");
+            Add("ui.skin_free_tag", "Miễn phí", "Free");
+            Add("ui.modular_demo_title", "Demo 7 Khúc Giáp (Bật/Tắt từng bộ phận)", "7-Part Modular Demo (Toggle Parts)");
+            Add("ui.modular_reset", "Hiện Đủ 7 Phần", "Show All 7 Parts");
+            Add("ui.modular_slot_head", "Đầu", "Head");
+            Add("ui.modular_slot_torso", "Thân", "Torso");
+            Add("ui.modular_slot_arms", "Tay", "Arms");
+            Add("ui.modular_slot_hands", "Bàn Tay", "Hands");
+            Add("ui.modular_slot_pelvis", "Hông", "Pelvis");
+            Add("ui.modular_slot_legs", "Chân", "Legs");
+            Add("ui.modular_slot_feet", "Bàn Chân", "Feet");
+            Add("ui.heavy_armor_demo_title", "Giáp Nặng Modular (Mặc / Tháo từng món)", "Heavy Armor Modular (Toggle Pieces)");
+            Add("ui.heavy_armor_equip_all", "Mặc Cả Bộ", "Equip Full Set");
+            Add("ui.heavy_armor_unequip_all", "Tháo Giáp", "Unequip All");
+            Add("ui.shield_equipped_btn", "Khiên: Đang đeo", "Shield: Equipped");
+            Add("ui.shield_unequipped_btn", "Khiên: Đã tháo", "Shield: Unequipped");
+            Add("ui.armor_slot_head", "Mũ", "Helmet");
+            Add("ui.armor_slot_chest", "Áo Giáp", "Chest");
+            Add("ui.armor_slot_gloves", "Găng Tay", "Gloves");
+            Add("ui.armor_slot_pants", "Quần Giáp", "Pants");
+            Add("ui.armor_slot_boots", "Giày Giáp", "Boots");
         }
 
         private static void RegisterItems()
@@ -798,6 +835,10 @@ namespace AF.Shared.Localization
             Add("skin.skin_golden_knight.desc", "Giáp vàng rực rỡ & mũ vương miện thép.", "Burnished gold tunic & crowned helm.");
             Add("skin.skin_master_homesteader", "Chủ Trang Trại Huyền Thoại", "Master Homesteader");
             Add("skin.skin_master_homesteader.desc", "Trang phục tím hoàng gia & Vương miện Bậc Thầy Nông Trại.", "Royal plum attire & Master Homesteader Crown.");
+            Add("skin.skin_chibi_knight", "Hiệp Sĩ Chibi (Knight)", "Chibi Knight");
+            Add("skin.skin_chibi_knight.desc", "Nhân vật Hiệp Sĩ Chibi 3D tự tạo — miễn phí đổi ngay.", "Custom 3D Chibi Knight character — free to equip anytime.");
+            Add("skin.skin_main_male", "Nhân Vật Chính (Nam Base)", "Main Base (Male)");
+            Add("skin.skin_main_male.desc", "Nhân vật chính 7 bộ phận tháo lắp sẵn sàng gắn giáp — miễn phí đổi thử ngay.", "7-part modular main character ready for armor swapping — free to try anytime.");
         }
 
         private static void AddCropLocalization(string baseCropId, string viName, string enName)
@@ -843,6 +884,8 @@ namespace AF.Shared.Localization
         {
             Add("status.DODGED", "Né đòn thành công!", "DODGED! Evaded cleanly!");
             Add("status.PARRIED", "Đỡ đòn hoàn hảo! Boss bị choáng!", "Perfect parry! Boss staggered!");
+            Add("status.GUARD_BROKEN", "Cạn thể lực khi đỡ — BỊ CHOÁNG!", "Stamina depleted while guarding — GUARD BROKEN!");
+            Add("status.KNOCKED_DOWN", "Bị đánh văng ngã! Có thể ấn Space để lướt dậy khi bắt đầu ngồi dậy.", "Knocked down! Press Space to dodge-cancel once getting up.");
             Add("status.HIT", "Trúng đòn! (-{0} HP)", "Hit! (-{0} HP)");
             Add("status.DEFEATED_SOFTCORE", "Bạn đã gục ngã! Chiến lợi phẩm rơi tại chỗ, trang bị giảm độ bền.", "Defeated! Trip loot dropped in bag, gear durability reduced.");
             Add("status.BOSS_DEFEATED", "Đã hạ gục Vệ Binh Cổ Đại!", "Ancient Sentinel defeated!");

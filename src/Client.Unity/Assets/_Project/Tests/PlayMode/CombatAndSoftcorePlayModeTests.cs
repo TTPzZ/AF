@@ -25,6 +25,9 @@ namespace AF.Client.Tests.PlayMode
         public override void Setup()
         {
             base.Setup();
+#if UNITY_EDITOR
+            currentTime = Math.Max(EditorApplication.timeSinceStartup, Time.realtimeSinceStartupAsDouble) + 1000.0;
+#endif
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _mouse = InputSystem.AddDevice<Mouse>();
         }
@@ -162,12 +165,18 @@ namespace AF.Client.Tests.PlayMode
             Assert.AreEqual(BossPhase.Staggered, boss.Model.Phase);
             Assert.Less(boss.Model.CurrentHp, boss.Model.MaxHp);
 
-            // 3. Trigger Attack via Left Mouse Button -> hits staggered boss
+            // 3. Trigger Attack via Left Mouse Button -> synchronized melee impact hits staggered boss
             float hpBeforeAttack = boss.Model.CurrentHp;
             Press(_mouse.leftButton);
             yield return null;
             Release(_mouse.leftButton);
 
+            float hitWaitElapsed = 0f;
+            while (boss.Model.CurrentHp >= hpBeforeAttack && hitWaitElapsed < 0.35f)
+            {
+                hitWaitElapsed += Time.deltaTime;
+                yield return null;
+            }
             Assert.Less(boss.Model.CurrentHp, hpBeforeAttack, "Left mouse attack should damage boss in front of player.");
         }
 

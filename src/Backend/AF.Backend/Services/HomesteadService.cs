@@ -666,7 +666,15 @@ namespace AF.Backend.Services
             var unlocked = AuthAndPlayerService.DeserializeUnlockedSkins(player.UnlockedSkinsJson);
             if (!unlocked.Contains(req.SkinId))
             {
-                return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "SKIN_LOCKED", "You have not unlocked this skin yet.");
+                var skinDef = GameCatalog.Skins[req.SkinId];
+                if (skinDef.BuyPrice <= 0 && !skinDef.RequiresFarmEnding)
+                {
+                    EnsureSkinUnlocked(player, req.SkinId);
+                }
+                else
+                {
+                    return ServiceResult<PlayerProfileDto>.Fail(StatusCodes.Status409Conflict, "SKIN_LOCKED", "You have not unlocked this skin yet.");
+                }
             }
 
             player.EquippedSkinId = req.SkinId;

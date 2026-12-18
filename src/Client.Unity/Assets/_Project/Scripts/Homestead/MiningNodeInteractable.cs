@@ -166,6 +166,12 @@ namespace AF.Client.Homestead
                 return;
             }
 
+            if (interactor != null)
+            {
+                var anim = interactor.GetComponent<AF.Client.Combat.PlayerAnimationDriver>();
+                if (anim != null) anim.TriggerFarmAction(4);
+            }
+
             if (useMiningV2)
             {
                 InteractV2(interactor);

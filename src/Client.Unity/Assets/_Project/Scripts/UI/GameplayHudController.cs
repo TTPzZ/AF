@@ -27,17 +27,26 @@ namespace AF.Client.UI
         private RectTransform _hudRoot;
 
         // Top-Left
+        private Image _topLeftPanelImage;
+        private Outline _topLeftPanelOutline;
         private TextMeshProUGUI _farmBannerText;
         private TextMeshProUGUI _playerHeaderText;
+        private GameObject _networkBadgeGo;
         private TextMeshProUGUI _networkBadgeText;
+        private GameObject _hpBarGo;
         private Image _hpFill;
         private TextMeshProUGUI _hpLabel;
+        private GameObject _staminaBarGo;
         private Image _staminaFill;
         private TextMeshProUGUI _staminaLabel;
+        private GameObject _buffRowGo;
         private TextMeshProUGUI _buffText;
         private TextMeshProUGUI _tripLootText;
+        private GameObject _combatLoadoutRowGo;
         private TextMeshProUGUI _weaponLoadoutText;
         private TextMeshProUGUI _flaskStatusText;
+        private float _combatHudKeepAliveTimer;
+        private const float CombatHudFadeDelaySec = 4.0f;
 
         // Top-Center Boss + Visitor Banner
         private GameObject _bossPanel;
@@ -50,9 +59,14 @@ namespace AF.Client.UI
 
         // Bottom-Center Interact Prompt
         private GameObject _interactPill;
+        private RectTransform _interactPillRect;
         private TextMeshProUGUI _interactText;
 
         // Top-Right Status & Toast Feed
+        private RectTransform _statusPanelRect;
+        private Image _statusPanelImage;
+        private Outline _statusPanelOutline;
+        private GameObject _statusHeaderRowGo;
         private TextMeshProUGUI _statusHeaderTitle;
         private TextMeshProUGUI _statusCurrentText;
         private TextMeshProUGUI _toastFeedText;
@@ -62,9 +76,37 @@ namespace AF.Client.UI
         private TextMeshProUGUI _openFishBtnLabel;
         private TextMeshProUGUI _openForgeBtnLabel;
         private TextMeshProUGUI _openCookBtnLabel;
+        private TextMeshProUGUI _openSkinBtnLabel;
 
         // Bottom-Left Hotkeys Legend
+        private GameObject _hotkeysPanelGo;
         private TextMeshProUGUI _hotkeysText;
+
+        // Center Ranged Crosshair
+        private GameObject _crosshairGo;
+        private RectTransform _crosshairTopTick;
+        private RectTransform _crosshairBottomTick;
+        private RectTransform _crosshairLeftTick;
+        private RectTransform _crosshairRightTick;
+        private Image[] _crosshairImages;
+        private HomesteadBuildModeController _cachedBuildMode;
+
+        // Bottom-Center MOBA Circular Skill Bar
+        private struct SkillSlotWidget
+        {
+            public RectTransform Root;
+            public Image FillBg;
+            public Image CooldownOverlay;
+            public Image Rim;
+            public TextMeshProUGUI KeyBadge;
+            public TextMeshProUGUI SubLabel;
+            public TextMeshProUGUI ChargeBadge;
+        }
+
+        private RectTransform _skillBarRect;
+        private readonly SkillSlotWidget[] _skillSlots = new SkillSlotWidget[6];
+        private static Sprite _circleFillSprite;
+        private static Sprite _circleRingSprite;
 
         private readonly List<ToastEntry> _toasts = new List<ToastEntry>(6);
         private readonly Collider[] _overlapBuffer = new Collider[32];
@@ -99,6 +141,7 @@ namespace AF.Client.UI
             }
             RefreshLocalization();
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
         }
 
         private void OnDisable()
@@ -130,8 +173,13 @@ namespace AF.Client.UI
             {
                 _hudRoot = existing;
                 BindExistingWidgets();
-                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null)
+                if (_farmBannerText != null && _playerHeaderText != null && _hpFill != null && _bossPanel != null && _interactPill != null && _openFishBtnLabel != null && _openForgeBtnLabel != null && _openCookBtnLabel != null && _openSkinBtnLabel != null && _skillBarRect != null)
                 {
+                    if (_crosshairGo == null)
+                    {
+                        BuildRangedCrosshair();
+                    }
+                    ApplyCleanHudDefaults();
                     return;
                 }
                 AFUiTheme.ClearChildren(_hudRoot);
@@ -147,22 +195,66 @@ namespace AF.Client.UI
             BuildBottomCenterInteractPrompt();
             BuildTopRightStatusFeed();
             BuildBottomLeftHotkeys();
+            BuildBottomCenterSkillBar();
+            BuildRangedCrosshair();
+            ApplyCleanHudDefaults();
             RefreshLocalization();
+        }
+
+        private void ApplyCleanHudDefaults()
+        {
+            if (_statusHeaderRowGo != null) _statusHeaderRowGo.SetActive(false);
+            if (_statusCurrentText != null) _statusCurrentText.gameObject.SetActive(false);
+            if (_statusPanelRect != null)
+            {
+                _statusPanelRect.sizeDelta = new Vector2(420f, 96f);
+            }
+            if (_hotkeysPanelGo != null) _hotkeysPanelGo.SetActive(false);
+            if (_skillBarRect != null) _skillBarRect.gameObject.SetActive(false);
+            if (_crosshairGo != null) _crosshairGo.SetActive(false);
+            UpdateToastText();
         }
 
         private void BindExistingWidgets()
         {
+            var topLeftRt = _hudRoot.Find("TopLeftPanel") as RectTransform;
+            _topLeftPanelImage = topLeftRt != null ? topLeftRt.GetComponent<Image>() : null;
+            _topLeftPanelOutline = topLeftRt != null ? topLeftRt.GetComponent<Outline>() : null;
             _farmBannerText = _hudRoot.Find("TopLeftPanel/FarmBanner")?.GetComponent<TextMeshProUGUI>();
             _playerHeaderText = _hudRoot.Find("TopLeftPanel/PlayerHeader")?.GetComponent<TextMeshProUGUI>();
             _networkBadgeText = _hudRoot.Find("TopLeftPanel/NetworkBadge")?.GetComponent<TextMeshProUGUI>();
+            _networkBadgeGo = _networkBadgeText != null ? _networkBadgeText.gameObject : null;
+            _hpBarGo = _hudRoot.Find("TopLeftPanel/HpBar")?.gameObject;
             _hpFill = _hudRoot.Find("TopLeftPanel/HpBar/Fill")?.GetComponent<Image>();
             _hpLabel = _hudRoot.Find("TopLeftPanel/HpBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _staminaBarGo = _hudRoot.Find("TopLeftPanel/StaminaBar")?.gameObject;
             _staminaFill = _hudRoot.Find("TopLeftPanel/StaminaBar/Fill")?.GetComponent<Image>();
             _staminaLabel = _hudRoot.Find("TopLeftPanel/StaminaBar/Label")?.GetComponent<TextMeshProUGUI>();
+            _buffRowGo = _hudRoot.Find("TopLeftPanel/BuffRow")?.gameObject;
             _buffText = _hudRoot.Find("TopLeftPanel/BuffRow/BuffLabel")?.GetComponent<TextMeshProUGUI>();
             _tripLootText = _hudRoot.Find("TopLeftPanel/BuffRow/TripLootLabel")?.GetComponent<TextMeshProUGUI>();
+            _combatLoadoutRowGo = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow")?.gameObject;
             _weaponLoadoutText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/WeaponLabel")?.GetComponent<TextMeshProUGUI>();
             _flaskStatusText = _hudRoot.Find("TopLeftPanel/CombatLoadoutRow/FlaskLabel")?.GetComponent<TextMeshProUGUI>();
+
+            var interactRt = _hudRoot.Find("InteractPromptPill") as RectTransform;
+            _interactPillRect = interactRt;
+            _statusPanelRect = _hudRoot.Find("StatusFeedPanel") as RectTransform;
+            _statusPanelImage = _statusPanelRect != null ? _statusPanelRect.GetComponent<Image>() : null;
+            _statusPanelOutline = _statusPanelRect != null ? _statusPanelRect.GetComponent<Outline>() : null;
+            _statusHeaderRowGo = _hudRoot.Find("StatusFeedPanel/HeaderRow")?.gameObject;
+            _hotkeysPanelGo = _hudRoot.Find("HotkeysLegendPanel")?.gameObject;
+
+            var existingCrosshair = _hudRoot.Find("RangedCrosshair") as RectTransform;
+            if (existingCrosshair != null)
+            {
+                _crosshairGo = existingCrosshair.gameObject;
+                _crosshairTopTick = existingCrosshair.Find("TickTop") as RectTransform;
+                _crosshairBottomTick = existingCrosshair.Find("TickBottom") as RectTransform;
+                _crosshairLeftTick = existingCrosshair.Find("TickLeft") as RectTransform;
+                _crosshairRightTick = existingCrosshair.Find("TickRight") as RectTransform;
+                _crosshairImages = existingCrosshair.GetComponentsInChildren<Image>(true);
+            }
 
             _bossPanel = _hudRoot.Find("BossHudPanel")?.gameObject;
             if (_bossPanel != null)
@@ -215,6 +307,13 @@ namespace AF.Client.UI
                 cookBtn.onClick.RemoveAllListeners();
                 cookBtn.onClick.AddListener(OnOpenCookClicked);
             }
+            _openSkinBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenSkinButton/Label")?.GetComponent<TextMeshProUGUI>();
+            var skinBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenSkinButton")?.GetComponent<Button>();
+            if (skinBtn != null)
+            {
+                skinBtn.onClick.RemoveAllListeners();
+                skinBtn.onClick.AddListener(OnOpenSkinClicked);
+            }
             _openRpgBtnLabel = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton/Label")?.GetComponent<TextMeshProUGUI>();
             var openBtn = _hudRoot.Find("StatusFeedPanel/HeaderRow/OpenRpgButton")?.GetComponent<Button>();
             if (openBtn != null)
@@ -226,16 +325,37 @@ namespace AF.Client.UI
             _toastFeedText = _hudRoot.Find("StatusFeedPanel/ToastFeed")?.GetComponent<TextMeshProUGUI>();
 
             _hotkeysText = _hudRoot.Find("HotkeysLegendPanel/HotkeysLabel")?.GetComponent<TextMeshProUGUI>();
+            _skillBarRect = _hudRoot.Find("ActionSkillBar") as RectTransform;
+            if (_skillBarRect != null)
+            {
+                for (int i = 0; i < _skillSlots.Length; i++)
+                {
+                    var slotRt = _skillBarRect.Find($"SkillSlot_{i}") as RectTransform;
+                    if (slotRt == null) continue;
+                    _skillSlots[i] = new SkillSlotWidget
+                    {
+                        Root = slotRt,
+                        FillBg = slotRt.Find("CircleBg")?.GetComponent<Image>(),
+                        CooldownOverlay = slotRt.Find("CooldownOverlay")?.GetComponent<Image>(),
+                        Rim = slotRt.Find("Rim")?.GetComponent<Image>(),
+                        KeyBadge = slotRt.Find("KeyBadge/Label")?.GetComponent<TextMeshProUGUI>(),
+                        SubLabel = slotRt.Find("SubLabel")?.GetComponent<TextMeshProUGUI>(),
+                        ChargeBadge = slotRt.Find("ChargeBadge/Label")?.GetComponent<TextMeshProUGUI>()
+                    };
+                }
+            }
         }
 
         private void BuildTopLeftPanel()
         {
             var panel = AFUiTheme.CreatePanel(_hudRoot, "TopLeftPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderGold);
+            _topLeftPanelImage = panel.GetComponent<Image>();
+            _topLeftPanelOutline = panel.GetComponent<Outline>();
             panel.anchorMin = new Vector2(0f, 1f);
             panel.anchorMax = new Vector2(0f, 1f);
             panel.pivot = new Vector2(0f, 1f);
             panel.anchoredPosition = new Vector2(16f, -16f);
-            panel.sizeDelta = new Vector2(460f, 190f);
+            panel.sizeDelta = new Vector2(420f, 190f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -264,12 +384,16 @@ namespace AF.Client.UI
             _playerHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
 
             _networkBadgeText = AFUiTheme.CreateText(panel, "NetworkBadge", "Offline | SignalR: Off", 13f, bold: false, color: AFUiTheme.TextSecondary);
-            _networkBadgeText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            _networkBadgeGo = _networkBadgeText.gameObject;
+            _networkBadgeGo.AddComponent<LayoutElement>().preferredHeight = 20f;
 
             (_hpFill, _hpLabel) = AFUiTheme.CreateProgressBar(panel, "HpBar", AFUiTheme.HpFill, 22f, 13f);
+            _hpBarGo = _hpFill != null ? _hpFill.transform.parent.gameObject : null;
             (_staminaFill, _staminaLabel) = AFUiTheme.CreateProgressBar(panel, "StaminaBar", AFUiTheme.StaminaFill, 20f, 13f);
+            _staminaBarGo = _staminaFill != null ? _staminaFill.transform.parent.gameObject : null;
 
             var buffRow = AFUiTheme.CreateRect(panel, "BuffRow");
+            _buffRowGo = buffRow.gameObject;
             buffRow.gameObject.AddComponent<LayoutElement>().minHeight = 22f;
             var hlg = buffRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 8f;
@@ -287,6 +411,7 @@ namespace AF.Client.UI
             lootLe.minWidth = 115f;
 
             var loadoutRow = AFUiTheme.CreateRect(panel, "CombatLoadoutRow");
+            _combatLoadoutRowGo = loadoutRow.gameObject;
             loadoutRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
             var loadoutHlg = loadoutRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             loadoutHlg.spacing = 8f;
@@ -351,10 +476,11 @@ namespace AF.Client.UI
         {
             var pill = AFUiTheme.CreatePanel(_hudRoot, "InteractPromptPill", new Color(0.07f, 0.09f, 0.13f, 0.95f), true, AFUiTheme.BorderGold);
             _interactPill = pill.gameObject;
+            _interactPillRect = pill;
             pill.anchorMin = new Vector2(0.5f, 0f);
             pill.anchorMax = new Vector2(0.5f, 0f);
             pill.pivot = new Vector2(0.5f, 0f);
-            pill.anchoredPosition = new Vector2(0f, 96f);
+            pill.anchoredPosition = new Vector2(0f, 28f);
             pill.sizeDelta = new Vector2(440f, 42f);
 
             _interactText = AFUiTheme.CreateText(pill, "InteractLabel", string.Empty, 16f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
@@ -364,12 +490,15 @@ namespace AF.Client.UI
 
         private void BuildTopRightStatusFeed()
         {
-            var panel = AFUiTheme.CreatePanel(_hudRoot, "StatusFeedPanel", AFUiTheme.PanelBackground, true, AFUiTheme.BorderSubtle);
+            var panel = AFUiTheme.CreatePanel(_hudRoot, "StatusFeedPanel", new Color(0.06f, 0.08f, 0.12f, 0.72f), true, AFUiTheme.BorderSubtle);
+            _statusPanelRect = panel;
+            _statusPanelImage = panel.GetComponent<Image>();
+            _statusPanelOutline = panel.GetComponent<Outline>();
             panel.anchorMin = new Vector2(1f, 1f);
             panel.anchorMax = new Vector2(1f, 1f);
             panel.pivot = new Vector2(1f, 1f);
             panel.anchoredPosition = new Vector2(-16f, -16f);
-            panel.sizeDelta = new Vector2(680f, 160f);
+            panel.sizeDelta = new Vector2(420f, 96f);
 
             var vlg = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(12, 12, 10, 10);
@@ -383,6 +512,7 @@ namespace AF.Client.UI
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             var headerRow = AFUiTheme.CreateRect(panel, "HeaderRow");
+            _statusHeaderRowGo = headerRow.gameObject;
             headerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 30f;
             var hlg = headerRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 6f;
@@ -412,6 +542,9 @@ namespace AF.Client.UI
                 _openCookBtnLabel.fontSizeMax = 12f;
             }
 
+            var (_, skinBtnLbl, _) = AFUiTheme.CreateButton(headerRow, "OpenSkinButton", "Skins [C]", AFUiTheme.ButtonDefault, OnOpenSkinClicked, width: 102f, height: 28f, fontSize: 12f);
+            _openSkinBtnLabel = skinBtnLbl;
+
             var (_, btnLabel, _) = AFUiTheme.CreateButton(headerRow, "OpenRpgButton", "RPG [Tab]", AFUiTheme.ButtonActive, OnOpenRpgClicked, width: 88f, height: 28f, fontSize: 12f);
             _openRpgBtnLabel = btnLabel;
 
@@ -427,14 +560,210 @@ namespace AF.Client.UI
         private void BuildBottomLeftHotkeys()
         {
             var panel = AFUiTheme.CreatePanel(_hudRoot, "HotkeysLegendPanel", new Color(0.06f, 0.08f, 0.11f, 0.86f), true, AFUiTheme.BorderSubtle);
+            _hotkeysPanelGo = panel.gameObject;
             panel.anchorMin = new Vector2(0f, 0f);
             panel.anchorMax = new Vector2(0f, 0f);
             panel.pivot = new Vector2(0f, 0f);
             panel.anchoredPosition = new Vector2(16f, 16f);
-            panel.sizeDelta = new Vector2(760f, 34f);
+            panel.sizeDelta = new Vector2(620f, 32f);
 
-            _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 13f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
-            AFUiTheme.Stretch(_hotkeysText.rectTransform, 12f, 12f, 2f, 2f);
+            _hotkeysText = AFUiTheme.CreateText(panel, "HotkeysLabel", string.Empty, 12f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineLeft);
+            AFUiTheme.Stretch(_hotkeysText.rectTransform, 10f, 10f, 2f, 2f);
+            _hotkeysPanelGo.SetActive(false);
+        }
+
+        private void BuildRangedCrosshair()
+        {
+            if (_crosshairGo != null) return;
+
+            var root = AFUiTheme.CreateRect(_hudRoot, "RangedCrosshair");
+            _crosshairGo = root.gameObject;
+            root.anchorMin = new Vector2(0.5f, 0.5f);
+            root.anchorMax = new Vector2(0.5f, 0.5f);
+            root.pivot = new Vector2(0.5f, 0.5f);
+            root.anchoredPosition = Vector2.zero;
+            root.sizeDelta = new Vector2(36f, 36f);
+
+            Image CreatePart(string partName, Vector2 size, Vector2 pos, out RectTransform rt)
+            {
+                rt = AFUiTheme.CreateRect(root, partName);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = pos;
+                rt.sizeDelta = size;
+                var img = rt.gameObject.AddComponent<Image>();
+                img.color = new Color(1f, 1f, 1f, 0.42f);
+                img.raycastTarget = false;
+                return img;
+            }
+
+            var dot = CreatePart("CenterDot", new Vector2(3f, 3f), Vector2.zero, out _);
+            var top = CreatePart("TickTop", new Vector2(1.5f, 6f), new Vector2(0f, 8.5f), out _crosshairTopTick);
+            var bot = CreatePart("TickBottom", new Vector2(1.5f, 6f), new Vector2(0f, -8.5f), out _crosshairBottomTick);
+            var left = CreatePart("TickLeft", new Vector2(6f, 1.5f), new Vector2(-8.5f, 0f), out _crosshairLeftTick);
+            var right = CreatePart("TickRight", new Vector2(6f, 1.5f), new Vector2(8.5f, 0f), out _crosshairRightTick);
+            _crosshairImages = new[] { dot, top, bot, left, right };
+            _crosshairGo.SetActive(false);
+        }
+
+        private void BuildBottomCenterSkillBar()
+        {
+            EnsureCircleSprites();
+
+            var bar = AFUiTheme.CreatePanel(_hudRoot, "ActionSkillBar", new Color(0.05f, 0.07f, 0.11f, 0.82f), true, AFUiTheme.BorderGold);
+            _skillBarRect = bar;
+            bar.anchorMin = new Vector2(0.5f, 0f);
+            bar.anchorMax = new Vector2(0.5f, 0f);
+            bar.pivot = new Vector2(0.5f, 0f);
+            bar.anchoredPosition = new Vector2(0f, 22f);
+            bar.sizeDelta = new Vector2(468f, 84f);
+
+            var hlg = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(14, 14, 6, 16);
+            hlg.spacing = 14f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+
+            (string key, Color col, Action onClick, bool hasCharge)[] defs =
+            {
+                ("LMB", new Color(0.20f, 0.56f, 0.84f, 0.96f), () => _cachedPlayer?.TriggerAttack(false), false),
+                ("RMB", new Color(0.56f, 0.42f, 0.22f, 0.96f), () => _cachedPlayer?.TriggerParry(), false),
+                ("SPC", new Color(0.18f, 0.52f, 0.62f, 0.96f), () => _cachedPlayer?.TriggerDodge(), false),
+                ("F", new Color(0.18f, 0.60f, 0.32f, 0.96f), () => _cachedPlayer?.TriggerFlask(), true),
+                ("Q", new Color(0.42f, 0.28f, 0.68f, 0.96f), () => _cachedPlayer?.TriggerSwapWeapon(), false),
+                ("SHF", new Color(0.54f, 0.46f, 0.20f, 0.96f), null, false)
+            };
+
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var def = defs[i];
+                var slotRt = AFUiTheme.CreateRect(bar, $"SkillSlot_{i}");
+                slotRt.sizeDelta = new Vector2(60f, 60f);
+
+                var circleGo = new GameObject("CircleBg");
+                circleGo.transform.SetParent(slotRt, false);
+                var bgImg = circleGo.AddComponent<Image>();
+                bgImg.sprite = _circleFillSprite;
+                bgImg.color = def.col;
+                AFUiTheme.Stretch(bgImg.rectTransform);
+
+                var cdGo = new GameObject("CooldownOverlay");
+                cdGo.transform.SetParent(slotRt, false);
+                var cdImg = cdGo.AddComponent<Image>();
+                cdImg.sprite = _circleFillSprite;
+                cdImg.color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
+                cdImg.type = Image.Type.Filled;
+                cdImg.fillMethod = Image.FillMethod.Radial360;
+                cdImg.fillOrigin = (int)Image.Origin360.Top;
+                cdImg.fillClockwise = false;
+                cdImg.fillAmount = 0f;
+                cdImg.raycastTarget = false;
+                AFUiTheme.Stretch(cdImg.rectTransform);
+
+                var rimGo = new GameObject("Rim");
+                rimGo.transform.SetParent(slotRt, false);
+                var rimImg = rimGo.AddComponent<Image>();
+                rimImg.sprite = _circleRingSprite;
+                rimImg.color = new Color(0.82f, 0.74f, 0.48f, 0.95f);
+                rimImg.raycastTarget = false;
+                AFUiTheme.Stretch(rimImg.rectTransform);
+
+                var keyBadge = AFUiTheme.CreatePanel(slotRt, "KeyBadge", new Color(0.08f, 0.10f, 0.16f, 0.95f), true, AFUiTheme.BorderSubtle);
+                keyBadge.anchorMin = new Vector2(0.5f, 0f);
+                keyBadge.anchorMax = new Vector2(0.5f, 0f);
+                keyBadge.pivot = new Vector2(0.5f, 0.5f);
+                keyBadge.anchoredPosition = new Vector2(0f, 4f);
+                keyBadge.sizeDelta = new Vector2(36f, 16f);
+                var keyLbl = AFUiTheme.CreateText(keyBadge, "Label", def.key, 10f, true, AFUiTheme.TextGold, TextAlignmentOptions.Center);
+                AFUiTheme.Stretch(keyLbl.rectTransform);
+
+                var subLbl = AFUiTheme.CreateText(slotRt, "SubLabel", string.Empty, 10.5f, true, Color.white, TextAlignmentOptions.Center);
+                subLbl.rectTransform.anchorMin = new Vector2(0f, 0.25f);
+                subLbl.rectTransform.anchorMax = new Vector2(1f, 0.85f);
+                subLbl.rectTransform.offsetMin = new Vector2(2f, 0f);
+                subLbl.rectTransform.offsetMax = new Vector2(-2f, 0f);
+
+                TextMeshProUGUI chargeLbl = null;
+                if (def.hasCharge)
+                {
+                    var badge = AFUiTheme.CreatePanel(slotRt, "ChargeBadge", new Color(0.12f, 0.48f, 0.24f, 0.98f), true, AFUiTheme.BorderGold);
+                    badge.anchorMin = new Vector2(1f, 1f);
+                    badge.anchorMax = new Vector2(1f, 1f);
+                    badge.pivot = new Vector2(0.5f, 0.5f);
+                    badge.anchoredPosition = new Vector2(-6f, -6f);
+                    badge.sizeDelta = new Vector2(20f, 20f);
+                    chargeLbl = AFUiTheme.CreateText(badge, "Label", "3", 11f, true, Color.white, TextAlignmentOptions.Center);
+                    AFUiTheme.Stretch(chargeLbl.rectTransform);
+                }
+
+                if (def.onClick != null)
+                {
+                    var btn = slotRt.gameObject.AddComponent<Button>();
+                    btn.targetGraphic = bgImg;
+                    var captured = def.onClick;
+                    btn.onClick.AddListener(() => captured());
+                }
+
+                _skillSlots[i] = new SkillSlotWidget
+                {
+                    Root = slotRt,
+                    FillBg = bgImg,
+                    CooldownOverlay = cdImg,
+                    Rim = rimImg,
+                    KeyBadge = keyLbl,
+                    SubLabel = subLbl,
+                    ChargeBadge = chargeLbl
+                };
+            }
+        }
+
+        private static void EnsureCircleSprites()
+        {
+            if (_circleFillSprite != null && _circleRingSprite != null) return;
+            const int size = 64;
+
+            if (_circleFillSprite == null)
+            {
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = ((float)y / (size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = ((float)x / (size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float a = 1f - Mathf.SmoothStep(0.90f, 0.98f, r);
+                        px[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                _circleFillSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            }
+
+            if (_circleRingSprite == null)
+            {
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = ((float)y / (size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = ((float)x / (size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float outer = 1f - Mathf.SmoothStep(0.92f, 0.99f, r);
+                        float inner = Mathf.SmoothStep(0.78f, 0.85f, r);
+                        px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(outer * inner));
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                _circleRingSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            }
         }
 
         private void OnOpenRpgClicked()
@@ -467,16 +796,29 @@ namespace AF.Client.UI
             CookingHubModalUI.Instance?.Toggle();
         }
 
+        private void OnOpenSkinClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            if (SkinSwitcherModalUI.Instance == null)
+            {
+                var uiRoot = GameObject.Find("AFUIRoot");
+                if (uiRoot != null) uiRoot.AddComponent<SkinSwitcherModalUI>();
+            }
+            SkinSwitcherModalUI.Instance?.Toggle();
+        }
+
         private void OnLanguageChanged(GameLanguage _)
         {
             RefreshLocalization();
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
             ScanInteractablePrompt();
         }
 
         private void OnSessionChanged()
         {
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
         }
 
         private void OnStatusChanged(string msg)
@@ -493,9 +835,9 @@ namespace AF.Client.UI
             _toasts.Add(new ToastEntry
             {
                 Message = msg,
-                ExpiresAtRealtime = Time.realtimeSinceStartup + 6f
+                ExpiresAtRealtime = Time.realtimeSinceStartup + 3.5f
             });
-            while (_toasts.Count > 4)
+            while (_toasts.Count > 3)
             {
                 _toasts.RemoveAt(0);
             }
@@ -528,6 +870,10 @@ namespace AF.Client.UI
             {
                 _openCookBtnLabel.text = LocalizationManager.Get("ui.cook_hub_btn");
             }
+            if (_openSkinBtnLabel != null)
+            {
+                _openSkinBtnLabel.text = LocalizationManager.Get("ui.skin_switcher_btn");
+            }
             if (_hotkeysText != null)
             {
                 _hotkeysText.text = LocalizationManager.Get("ui.hotkeys_hint");
@@ -535,6 +881,14 @@ namespace AF.Client.UI
             if (_bossNameText != null)
             {
                 _bossNameText.text = LocalizationManager.Get("ui.boss_name");
+            }
+            string[] skillKeys = { "ui.skill_attack", "ui.skill_parry", "ui.skill_dodge", "ui.skill_flask", "ui.skill_swap", "ui.skill_sprint" };
+            for (int i = 0; i < skillKeys.Length && i < _skillSlots.Length; i++)
+            {
+                if (_skillSlots[i].SubLabel != null)
+                {
+                    _skillSlots[i].SubLabel.text = LocalizationManager.Get(skillKeys[i]);
+                }
             }
         }
 
@@ -561,6 +915,7 @@ namespace AF.Client.UI
             }
 
             RefreshDynamicHud();
+            UpdateRangedCrosshair();
 
             if (Time.unscaledTime >= _nextPromptScanTimer)
             {
@@ -635,13 +990,23 @@ namespace AF.Client.UI
             if (_networkBadgeText != null)
             {
                 var nm = NetworkManager.Singleton;
-                string ngoStatus = (nm != null && nm.IsListening)
-                    ? (nm.IsHost ? "Host" : "Client")
-                    : LocalizationManager.Get("ui.offline");
-                string srStatus = (_cachedSignalR != null && _cachedSignalR.IsConnected)
-                    ? LocalizationManager.Get("ui.connected")
-                    : LocalizationManager.Get("ui.disconnected");
-                _networkBadgeText.text = $"NGO: {ngoStatus}  |  SignalR: {srStatus}";
+                bool ngoActive = nm != null && nm.IsListening;
+                bool srConnected = _cachedSignalR != null && _cachedSignalR.IsConnected;
+                bool showNet = ngoActive || srConnected;
+                if (_networkBadgeGo != null && _networkBadgeGo.activeSelf != showNet)
+                {
+                    _networkBadgeGo.SetActive(showNet);
+                }
+                if (showNet)
+                {
+                    string ngoStatus = ngoActive
+                        ? (nm.IsHost ? "Host" : "Client")
+                        : LocalizationManager.Get("ui.offline");
+                    string srStatus = srConnected
+                        ? LocalizationManager.Get("ui.connected")
+                        : LocalizationManager.Get("ui.disconnected");
+                    _networkBadgeText.text = $"NGO: {ngoStatus}  |  SignalR: {srStatus}";
+                }
             }
 
             float curHp = 100f;
@@ -662,6 +1027,48 @@ namespace AF.Client.UI
                 curHp = maxHp;
                 maxStam = eff.MaxStamina;
                 curStam = maxStam;
+            }
+
+            // Elden Ring Auto-HUD: always visible in BossArenaScene; in HomesteadScene fades out 4s after combat ends
+            bool isBossScene = sceneName == AFSceneNames.BossArenaScene;
+            bool isInCombatAction = _cachedPlayer != null && (
+                _cachedPlayer.CombatModel.IsAttacking
+                || _cachedPlayer.CombatModel.IsParrying
+                || _cachedPlayer.CombatModel.IsBlocking
+                || _cachedPlayer.CombatModel.IsInvulnerable
+                || _cachedPlayer.CombatModel.IsSprinting
+                || _cachedPlayer.CombatModel.IsCharging
+                || _cachedPlayer.CombatModel.IsDrinkingFlask
+                || _cachedPlayer.CombatModel.IsIncapacitated
+                || _cachedPlayer.CombatModel.IsGettingUp
+                || _cachedPlayer.IsDrawingBow
+                || curHp < maxHp - 0.5f
+                || curStam < maxStam - 0.5f);
+
+            if (isBossScene || isInCombatAction)
+            {
+                _combatHudKeepAliveTimer = CombatHudFadeDelaySec;
+            }
+            else if (_combatHudKeepAliveTimer > 0f)
+            {
+                _combatHudKeepAliveTimer = Mathf.Max(0f, _combatHudKeepAliveTimer - Time.unscaledDeltaTime);
+            }
+
+            bool showCombatHud = isBossScene || _combatHudKeepAliveTimer > 0f;
+            if (_hpBarGo != null && _hpBarGo.activeSelf != showCombatHud) _hpBarGo.SetActive(showCombatHud);
+            if (_staminaBarGo != null && _staminaBarGo.activeSelf != showCombatHud) _staminaBarGo.SetActive(showCombatHud);
+            if (_buffRowGo != null && _buffRowGo.activeSelf != showCombatHud) _buffRowGo.SetActive(showCombatHud);
+            if (_combatLoadoutRowGo != null && _combatLoadoutRowGo.activeSelf != showCombatHud) _combatLoadoutRowGo.SetActive(showCombatHud);
+
+            if (_topLeftPanelImage != null)
+            {
+                _topLeftPanelImage.color = showCombatHud
+                    ? AFUiTheme.PanelBackground
+                    : new Color(0.06f, 0.08f, 0.12f, 0.52f);
+            }
+            if (_topLeftPanelOutline != null)
+            {
+                _topLeftPanelOutline.enabled = showCombatHud;
             }
 
             if (_hpFill != null) _hpFill.fillAmount = Mathf.Clamp01(curHp / maxHp);
@@ -760,6 +1167,131 @@ namespace AF.Client.UI
             UpdateVisitorBanner(session);
         }
 
+        private void UpdateRangedCrosshair()
+        {
+            if (_crosshairGo == null) return;
+
+            if (_cachedBuildMode == null)
+            {
+                _cachedBuildMode = FindFirstObjectByType<HomesteadBuildModeController>();
+            }
+            bool buildActive = _cachedBuildMode != null && _cachedBuildMode.IsBuildModeActive;
+            bool modalOpen = IsAnyUiModalBlocking();
+            bool isRanged = _cachedPlayer != null
+                && _cachedPlayer.IsLocalControlActive
+                && !_cachedPlayer.CombatModel.IsDead
+                && _cachedPlayer.CombatModel.ActiveArchetype == WeaponArchetype.RangedBowStaff
+                && !modalOpen
+                && !buildActive;
+
+            if (_crosshairGo.activeSelf != isRanged)
+            {
+                _crosshairGo.SetActive(isRanged);
+            }
+            if (!isRanged) return;
+
+            float charge01 = _cachedPlayer.BowDrawCharge01;
+            float spread = _cachedPlayer.IsDrawingBow ? Mathf.Lerp(8.5f, 4.5f, charge01) : 8.5f;
+            if (_crosshairTopTick != null) _crosshairTopTick.anchoredPosition = new Vector2(0f, spread);
+            if (_crosshairBottomTick != null) _crosshairBottomTick.anchoredPosition = new Vector2(0f, -spread);
+            if (_crosshairLeftTick != null) _crosshairLeftTick.anchoredPosition = new Vector2(-spread, 0f);
+            if (_crosshairRightTick != null) _crosshairRightTick.anchoredPosition = new Vector2(spread, 0f);
+
+            Color col = _cachedPlayer.IsDrawingBow
+                ? Color.Lerp(new Color(1f, 1f, 1f, 0.65f), new Color(1f, 0.90f, 0.40f, 0.88f), charge01)
+                : new Color(1f, 1f, 1f, 0.42f);
+            if (_crosshairImages != null)
+            {
+                for (int i = 0; i < _crosshairImages.Length; i++)
+                {
+                    if (_crosshairImages[i] != null)
+                    {
+                        _crosshairImages[i].color = col;
+                    }
+                }
+            }
+        }
+
+        private static bool IsAnyUiModalBlocking()
+        {
+            return (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
+                   || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
+                   || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
+                   || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen)
+                   || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
+                   || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
+                   || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
+                   || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive)
+                   || (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen);
+        }
+
+        private void UpdateSkillActionBar(string sceneName)
+        {
+            if (_skillBarRect == null) return;
+
+            // Keep clear above bottom-right FarmSeedQuickbar when in HomesteadScene
+            float targetY = sceneName == AFSceneNames.HomesteadScene ? 104f : 22f;
+            if (Mathf.Abs(_skillBarRect.anchoredPosition.y - targetY) > 0.5f)
+            {
+                _skillBarRect.anchoredPosition = new Vector2(0f, targetY);
+            }
+
+            if (_cachedPlayer == null) return;
+            var cm = _cachedPlayer.CombatModel;
+
+            // 0: Attack
+            if (_skillSlots[0].CooldownOverlay != null)
+            {
+                float maxCd = Mathf.Max(0.15f, CombatMath.GetWeaponProfile(cm.ActiveArchetype).AttackCooldownSec);
+                _skillSlots[0].CooldownOverlay.fillAmount = Mathf.Clamp01(cm.AttackCooldownTimer / maxCd);
+                _skillSlots[0].Rim.color = cm.IsChargeReady
+                    ? new Color(1.0f, 0.90f, 0.25f, 1f)
+                    : (cm.IsCharging ? new Color(1.0f, 0.62f, 0.18f, 1f) : AFUiTheme.BorderGold);
+            }
+
+            // 1: Parry
+            if (_skillSlots[1].CooldownOverlay != null)
+            {
+                _skillSlots[1].CooldownOverlay.fillAmount = cm.IsParrying ? 0f : (cm.IsInParryRecovery ? 0.65f : 0f);
+                _skillSlots[1].Rim.color = cm.IsParrying ? new Color(1.0f, 0.88f, 0.25f, 1f) : AFUiTheme.BorderGold;
+            }
+
+            // 2: Dodge
+            if (_skillSlots[2].CooldownOverlay != null)
+            {
+                bool enoughStam = cm.CurrentStamina >= CombatMath.DodgeStaminaCost;
+                _skillSlots[2].CooldownOverlay.fillAmount = enoughStam ? 0f : Mathf.Clamp01(1f - cm.CurrentStamina / CombatMath.DodgeStaminaCost);
+                _skillSlots[2].Rim.color = cm.IsInvulnerable ? new Color(0.35f, 0.95f, 1.0f, 1f) : AFUiTheme.BorderGold;
+            }
+
+            // 3: Flask
+            if (_skillSlots[3].ChargeBadge != null)
+            {
+                _skillSlots[3].ChargeBadge.text = cm.FlaskCharges.ToString();
+            }
+            if (_skillSlots[3].CooldownOverlay != null)
+            {
+                _skillSlots[3].CooldownOverlay.fillAmount = cm.FlaskCharges <= 0 ? 1f : (cm.IsDrinkingFlask ? 0.5f : 0f);
+            }
+
+            // 4: Weapon Swap
+            if (_skillSlots[4].FillBg != null)
+            {
+                _skillSlots[4].FillBg.color = cm.ActiveArchetype switch
+                {
+                    WeaponArchetype.HeavyGreatsword => new Color(0.68f, 0.44f, 0.16f, 0.96f),
+                    WeaponArchetype.RangedBowStaff => new Color(0.18f, 0.56f, 0.72f, 0.96f),
+                    _ => new Color(0.32f, 0.42f, 0.72f, 0.96f)
+                };
+            }
+
+            // 5: Sprint
+            if (_skillSlots[5].Rim != null)
+            {
+                _skillSlots[5].Rim.color = cm.IsSprinting ? new Color(0.45f, 0.95f, 0.48f, 1f) : AFUiTheme.BorderGold;
+            }
+        }
+
         private void UpdateBossHud(string sceneName)
         {
             if (_bossPanel == null) return;
@@ -849,7 +1381,8 @@ namespace AF.Client.UI
                                  || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
                                  || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
                                  || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)
-                                 || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive);
+                                 || (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive)
+                                 || (SkinSwitcherModalUI.Instance != null && SkinSwitcherModalUI.Instance.IsOpen);
 
             if (modalBlocking || _cachedPlayer == null)
             {
@@ -887,14 +1420,37 @@ namespace AF.Client.UI
                 prompt = LocalizationManager.Get("ui.interact_prefix") + prompt;
             }
 
+            if (_interactPillRect != null)
+            {
+                bool quickbarVisible = FarmSeedQuickbarUI.Instance != null && FarmSeedQuickbarUI.Instance.IsBarVisible;
+                float targetY = quickbarVisible ? 104f : 28f;
+                if (Mathf.Abs(_interactPillRect.anchoredPosition.y - targetY) > 0.5f)
+                {
+                    _interactPillRect.anchoredPosition = new Vector2(0f, targetY);
+                }
+            }
+
             _interactText.text = prompt;
             if (!_interactPill.activeSelf) _interactPill.SetActive(true);
         }
 
         private void UpdateToastText()
         {
+            bool hasToasts = _toasts.Count > 0;
+            if (_statusPanelImage != null)
+            {
+                _statusPanelImage.enabled = hasToasts;
+            }
+            if (_statusPanelOutline != null)
+            {
+                _statusPanelOutline.enabled = hasToasts;
+            }
+            if (_toastFeedText != null && _toastFeedText.gameObject.activeSelf != hasToasts)
+            {
+                _toastFeedText.gameObject.SetActive(hasToasts);
+            }
             if (_toastFeedText == null) return;
-            if (_toasts.Count == 0)
+            if (!hasToasts)
             {
                 _toastFeedText.text = string.Empty;
                 return;

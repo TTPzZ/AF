@@ -19,7 +19,13 @@ namespace AF.Client.Core
         public const string DefaultHostAddress = "127.0.0.1";
         private const string PrefBackendUrl = "af_backend_url";
         private const string PrefHostAddress = "af_host_address";
+        private const string PrefGroundIndicator = "af_show_ground_indicator";
+        private const string PrefCameraSensitivity = "AF_CameraSensitivity";
+        public const float DefaultCameraSensitivity = 1.0f;
         public const string ConfigFileName = "af-config.json";
+
+        public static event Action<bool> GroundIndicatorSettingChanged;
+        public static event Action<float> CameraSensitivityChanged;
 
         public static string LoadBackendUrl()
         {
@@ -88,6 +94,60 @@ namespace AF.Client.Core
             string trimmed = string.IsNullOrWhiteSpace(hostIp) ? DefaultHostAddress : hostIp.Trim();
             PlayerPrefs.SetString(PrefHostAddress, trimmed);
             PlayerPrefs.Save();
+        }
+
+        public static bool LoadShowGroundIndicator()
+        {
+            try
+            {
+                return PlayerPrefs.GetInt(PrefGroundIndicator, 1) != 0;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        public static void SaveShowGroundIndicator(bool show)
+        {
+            try
+            {
+                PlayerPrefs.SetInt(PrefGroundIndicator, show ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignore if unavailable outside Unity lifecycle
+            }
+            GroundIndicatorSettingChanged?.Invoke(show);
+        }
+
+        public static float LoadCameraSensitivity()
+        {
+            try
+            {
+                float saved = PlayerPrefs.GetFloat(PrefCameraSensitivity, DefaultCameraSensitivity);
+                return Mathf.Clamp(saved, 0.25f, 3.0f);
+            }
+            catch
+            {
+                return DefaultCameraSensitivity;
+            }
+        }
+
+        public static void SaveCameraSensitivity(float value)
+        {
+            float clamped = Mathf.Clamp(value, 0.25f, 3.0f);
+            try
+            {
+                PlayerPrefs.SetFloat(PrefCameraSensitivity, clamped);
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignore if unavailable outside Unity lifecycle
+            }
+            CameraSensitivityChanged?.Invoke(clamped);
         }
 
         public static string NormalizeUrl(string url)

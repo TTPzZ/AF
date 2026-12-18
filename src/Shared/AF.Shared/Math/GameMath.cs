@@ -153,7 +153,7 @@ namespace AF.Shared.Math
         public const float RiposteDamageMultiplier = 1.85f;
         public const float RiposteBossMaxHpPercent = 0.085f;
         public const float ParryReflectBossMaxHpPercent = 0.025f;
-        public const float GreatswordChargeThresholdSec = 0.35f;
+        public const float GreatswordChargeThresholdSec = 0.70f;
         public const float GreatswordChargeDamageMultiplier = 1.95f;
         public const float GreatswordChargeStaminaCost = 32f;
         public const float ArmorMitigationFactor = 0.65f;
@@ -176,12 +176,12 @@ namespace AF.Shared.Math
                         Archetype = WeaponArchetype.HeavyGreatsword,
                         ComboMultipliers = new[] { 1.35f, 1.55f, 2.05f },
                         ComboStaminaCosts = new[] { 20f, 22f, 26f },
-                        AttackLockSec = 0.20f,
-                        AttackCooldownSec = 0.52f,
-                        ComboResetSec = 1.0f,
+                        AttackLockSec = 0.24f,
+                        AttackCooldownSec = 0.68f,
+                        ComboResetSec = 1.25f,
                         Range = 3.6f,
                         ArcDegrees = 155f,
-                        LungeSpeed = 2.6f,
+                        LungeSpeed = 3.6f,
                         ProjectileSpeed = 0f,
                         SupportsCharge = true
                     };
@@ -192,8 +192,8 @@ namespace AF.Shared.Math
                         ComboMultipliers = new[] { 0.85f, 0.90f, 1.20f },
                         ComboStaminaCosts = new[] { 11f, 11f, 14f },
                         AttackLockSec = 0.08f,
-                        AttackCooldownSec = 0.30f,
-                        ComboResetSec = 0.70f,
+                        AttackCooldownSec = 0.36f,
+                        ComboResetSec = 1.35f,
                         Range = 16.0f,
                         ArcDegrees = 30f,
                         LungeSpeed = 0f,
@@ -207,11 +207,11 @@ namespace AF.Shared.Math
                         ComboMultipliers = new[] { 1.0f, 1.12f, 1.38f },
                         ComboStaminaCosts = new[] { AttackStaminaCost, 12f, 14f },
                         AttackLockSec = 0.11f,
-                        AttackCooldownSec = 0.28f,
-                        ComboResetSec = 0.75f,
+                        AttackCooldownSec = 0.42f,
+                        ComboResetSec = 1.15f,
                         Range = 2.8f,
                         ArcDegrees = 120f,
-                        LungeSpeed = 3.5f,
+                        LungeSpeed = 4.2f,
                         ProjectileSpeed = 0f,
                         SupportsCharge = false
                     };

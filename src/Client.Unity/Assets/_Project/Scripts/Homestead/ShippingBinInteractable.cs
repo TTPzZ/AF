@@ -1,3 +1,4 @@
+using AF.Client.Combat;
 using AF.Client.Core;
 using AF.Client.UI;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace AF.Client.Homestead
         public void Interact(GameObject interactor)
         {
             AudioSettingsManager.PlayClick();
+            interactor?.GetComponent<PlayerAnimationDriver>()?.TriggerFarmAction(5);
             if (FarmHubModalUI.Instance != null)
             {
                 FarmHubModalUI.Instance.OpenTab(FarmHubTab.ShippingBin);

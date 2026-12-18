@@ -75,6 +75,12 @@ namespace AF.Client.Core
         private bool _fishingFocusActive;
         private Vector3 _fishingFocusPoint;
         private HomesteadBuildModeController _cachedBuildMode;
+        private bool _buildCameraOverrideActive;
+        private float _preBuildCameraPitch = 14f;
+        private float _preBuildCameraDistance = 4.5f;
+        private bool _preBuildFirstPerson;
+        private const float BuildModeOverheadPitch = 52f;
+        private const float BuildModeOverheadDistance = 15.5f;
 
         private Transform _lockOnTarget;
         private RectTransform _lockOnReticleRoot;
@@ -115,6 +121,8 @@ namespace AF.Client.Core
         public bool IsLockOnReticleVisible => _lockOnReticleRoot != null && _lockOnReticleRoot.gameObject.activeSelf;
         public bool IsFirstPerson => _isFirstPerson;
         public bool IsFishingFocusActive => _fishingFocusActive;
+        public bool IsBuildCameraOverrideActive => _buildCameraOverrideActive;
+        public bool HasBlockingModalOpen => IsAnyUiModalOpen();
         public bool IsCursorLockedGameplay => !Application.isBatchMode && Cursor.lockState == CursorLockMode.Locked;
         public bool IsAltCursorHeld { get; private set; }
         public bool IsFreeCursorHeld => IsAltCursorHeld;
@@ -347,6 +355,7 @@ namespace AF.Client.Core
 
             bool anyModalOpen = IsAnyUiModalOpen();
             bool buildModeActive = IsBuildModeActive();
+            SyncBuildCameraMode(buildModeActive);
             bool freeCursorHeld = Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
             IsAltCursorHeld = freeCursorHeld;
 
@@ -415,8 +424,8 @@ namespace AF.Client.Core
             {
                 Vector3 toPond = _fishingFocusPoint - target.position;
                 toPond.y = 0f;
-                desiredFocusOffset = Vector3.ClampMagnitude(toPond * 0.45f, 4.5f);
-                effectiveDist = Mathf.Min(_currentDistance, 8.5f);
+                desiredFocusOffset = Vector3.ClampMagnitude(toPond * 0.30f, 3.0f);
+                effectiveDist = Mathf.Min(_currentDistance, 14.0f);
             }
             else if (IsLockedOn)
             {
@@ -437,7 +446,7 @@ namespace AF.Client.Core
 
             float pivotHeight = Mathf.Lerp(closePivotHeight, farPivotHeight, zoomT);
             float dynamicShoulderX = (shoulderOffsetX + bowAimExtraShoulderX * _bowAimBlend) * (1f - zoomT);
-            Vector3 shoulderVec = _fishingFocusActive
+            Vector3 shoulderVec = (_fishingFocusActive || _buildCameraOverrideActive)
                 ? Vector3.zero
                 : (Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right) * dynamicShoulderX;
             Vector3 focusPoint = target.position + Vector3.up * pivotHeight + shoulderVec + _smoothedFocusOffset;
@@ -645,7 +654,7 @@ namespace AF.Client.Core
             if (anyModalOpen || altHeld || Mouse.current == null) return;
 
             bool canOrbit = Cursor.lockState == CursorLockMode.Locked
-                            || (buildModeActive && Mouse.current.middleButton.isPressed);
+                            || (buildModeActive && (Mouse.current.rightButton.isPressed || Mouse.current.middleButton.isPressed));
             if (!canOrbit) return;
 
             Vector2 delta = Mouse.current.delta.ReadValue();
@@ -1199,6 +1208,34 @@ namespace AF.Client.Core
             _lockOnReticleRoot.localScale = Vector3.one * (1f + Mathf.Sin(_nextReticlePulse) * 0.03f);
         }
 
+        private void SyncBuildCameraMode(bool buildModeActive)
+        {
+            if (buildModeActive && !_buildCameraOverrideActive)
+            {
+                _buildCameraOverrideActive = true;
+                _preBuildCameraPitch = _targetPitch;
+                _preBuildCameraDistance = _targetDistance;
+                _preBuildFirstPerson = _isFirstPerson;
+                if (_isFirstPerson)
+                {
+                    _isFirstPerson = false;
+                    RestoreFirstPersonRenderers();
+                }
+                _targetPitch = Mathf.Clamp(BuildModeOverheadPitch, minPitch, maxPitch);
+                _targetDistance = Mathf.Clamp(BuildModeOverheadDistance, minDistance, maxDistance);
+            }
+            else if (!buildModeActive && _buildCameraOverrideActive)
+            {
+                _buildCameraOverrideActive = false;
+                _targetPitch = Mathf.Clamp(_preBuildCameraPitch, minPitch, maxPitch);
+                _targetDistance = Mathf.Clamp(_preBuildCameraDistance, minDistance, maxDistance);
+                if (_preBuildFirstPerson)
+                {
+                    _isFirstPerson = true;
+                }
+            }
+        }
+
         private bool IsBuildModeActive()
         {
             if (_cachedBuildMode == null)
@@ -1213,7 +1250,7 @@ namespace AF.Client.Core
             return (RpgMenuController.Instance != null && RpgMenuController.Instance.IsOpen)
                    || (FarmHubModalUI.Instance != null && FarmHubModalUI.Instance.IsOpen)
                    || (FishingHubModalUI.Instance != null && FishingHubModalUI.Instance.IsOpen)
-                   || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.IsOpen)
+                   || (FishingMinigameUI.Instance != null && FishingMinigameUI.Instance.RequiresCursorModal)
                    || (ForgeHubModalUI.Instance != null && ForgeHubModalUI.Instance.IsOpen)
                    || (ForgeMinigameUI.Instance != null && ForgeMinigameUI.Instance.IsOpen)
                    || (CookingHubModalUI.Instance != null && CookingHubModalUI.Instance.IsOpen)

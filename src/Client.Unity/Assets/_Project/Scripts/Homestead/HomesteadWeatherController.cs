@@ -11,10 +11,11 @@ namespace AF.Client.Homestead
     {
         public static HomesteadWeatherController Instance { get; private set; }
 
-        private float _rainVfxTimer;
         private float _rainWaterTimer = 3.0f;
         private Transform _cachedPlayer;
-        private Material _rainDropMaterial;
+        private ParticleSystem _rainPs;
+
+        public ParticleSystem RainParticleSystem => _rainPs;
 
         public HomesteadWeather CurrentWeather
         {
@@ -33,27 +34,20 @@ namespace AF.Client.Homestead
                 return;
             }
             Instance = this;
+            EnsureRainParticleSystem();
         }
 
         private void OnDestroy()
         {
-            if (_rainDropMaterial != null) Destroy(_rainDropMaterial);
             if (Instance == this) Instance = null;
         }
 
         private void Update()
         {
-            if (CurrentWeather != HomesteadWeather.Rainy) return;
+            bool isRainy = CurrentWeather == HomesteadWeather.Rainy;
+            UpdateRainParticleState(isRainy);
 
-            if (!Application.isBatchMode && Application.isPlaying)
-            {
-                _rainVfxTimer -= Time.deltaTime;
-                if (_rainVfxTimer <= 0f)
-                {
-                    _rainVfxTimer = 0.08f;
-                    SpawnRainStreaks();
-                }
-            }
+            if (!isRainy) return;
 
             _rainWaterTimer -= Time.deltaTime;
             if (_rainWaterTimer <= 0f)
@@ -94,36 +88,68 @@ namespace AF.Client.Homestead
             else AudioSettingsManager.PlayMorningChime();
         }
 
-        private void SpawnRainStreaks()
+        private void EnsureRainParticleSystem()
         {
+            if (_rainPs != null) return;
+            var go = new GameObject("HomesteadRainPS");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(0f, 11.5f, 0f);
+
+            _rainPs = go.AddComponent<ParticleSystem>();
+            _rainPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = _rainPs.main;
+            main.duration = 2.0f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 0.85f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.14f);
+            main.maxParticles = 320;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new Color(0.68f, 0.86f, 1.0f, 0.65f);
+
+            var em = _rainPs.emission;
+            em.enabled = false;
+            em.rateOverTime = 210f;
+
+            var shape = _rainPs.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(26f, 0.5f, 26f);
+
+            var vel = _rainPs.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-1.4f, -1.0f);
+            vel.y = new ParticleSystem.MinMaxCurve(-18.5f, -16.5f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.8f, -0.4f);
+
+            var pr = _rainPs.GetComponent<ParticleSystemRenderer>();
+            pr.renderMode = ParticleSystemRenderMode.Stretch;
+            pr.velocityScale = 0.042f;
+            pr.lengthScale = 2.6f;
+            pr.sharedMaterial = AFVfxMaterialProvider.GetAdditiveParticleMaterial(AFVfxMaterialProvider.SparkStreakTexture, 1.15f);
+        }
+
+        private void UpdateRainParticleState(bool isRainy)
+        {
+            if (_rainPs == null) return;
+
             if (_cachedPlayer == null)
             {
                 var p = GameObject.FindGameObjectWithTag("Player");
                 if (p != null) _cachedPlayer = p.transform;
             }
-            Vector3 center = _cachedPlayer != null ? _cachedPlayer.position : Vector3.zero;
-            if (_rainDropMaterial == null)
+            if (_cachedPlayer != null)
             {
-                Shader sh = Shader.Find("Universal Render Pipeline/Lit");
-                if (sh == null) sh = Shader.Find("Standard");
-                _rainDropMaterial = new Material(sh);
-                Color col = new Color(0.55f, 0.80f, 1.0f, 0.85f);
-                if (_rainDropMaterial.HasProperty("_BaseColor")) _rainDropMaterial.SetColor("_BaseColor", col);
-                _rainDropMaterial.color = col;
+                _rainPs.transform.position = _cachedPlayer.position + new Vector3(0f, 11.5f, 0f);
             }
 
-            Mesh chip = LowPolyMeshFactory.CreateRockChipMesh();
-            for (int i = 0; i < 3; i++)
+            var em = _rainPs.emission;
+            if (em.enabled != isRainy)
             {
-                var drop = new GameObject("RainStreak");
-                drop.transform.position = center + new Vector3(Random.Range(-11f, 11f), 9.5f, Random.Range(-11f, 11f));
-                drop.transform.localScale = new Vector3(0.22f, 2.8f, 0.22f);
-                var mf = drop.AddComponent<MeshFilter>();
-                mf.sharedMesh = chip;
-                var mr = drop.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = _rainDropMaterial;
-                var chipComp = drop.AddComponent<LowPolyFractureChip>();
-                chipComp.Launch(new Vector3(-1.2f, -15.5f, -0.5f), Vector3.zero, 0.72f);
+                em.enabled = isRainy;
+                if (isRainy && !_rainPs.isPlaying) _rainPs.Play();
             }
         }
     }

@@ -32,6 +32,7 @@ namespace AF.Client.Homestead
 
         private Transform _playerTransform;
         private PlayerAnimationDriver _playerAnim;
+        private HaonAvatarController _playerHaon;
         private GameObject _rodVisual;
         private GameObject _bobberVisual;
         private GameObject _fishShadowVisual;
@@ -68,6 +69,8 @@ namespace AF.Client.Homestead
         public FishingVisualPhase CurrentPhase => _phase;
         public float CurrentShadowApproach01 => _shadowApproach01;
         public float CurrentReelTension01 => _reelTension01;
+        public bool IsFloatingLegacyRodActive => _rodVisual != null && _rodVisual.activeSelf;
+        public Vector3 CurrentLineStartWorld => _lineRenderer != null && _lineRenderer.positionCount > 0 ? _lineRenderer.GetPosition(0) : Vector3.zero;
 
         private void Awake()
         {
@@ -117,6 +120,14 @@ namespace AF.Client.Homestead
 
             UpdateActiveFishingVisuals();
             UpdateLeapingFish();
+        }
+
+        private void LateUpdate()
+        {
+            if (_phase != FishingVisualPhase.Idle && _phase != FishingVisualPhase.CatchCelebrate)
+            {
+                UpdateBezierFishingLine();
+            }
         }
 
         public void ForceSpawnWhirlpool()
@@ -317,9 +328,14 @@ namespace AF.Client.Homestead
                 var p = GameObject.FindGameObjectWithTag("Player");
                 if (p != null) _playerTransform = p.transform;
             }
-            if (_playerTransform != null && _playerAnim == null)
+            if (_playerTransform != null)
             {
-                _playerAnim = _playerTransform.GetComponentInChildren<PlayerAnimationDriver>();
+                if (_playerAnim == null) _playerAnim = _playerTransform.GetComponentInChildren<PlayerAnimationDriver>();
+                if (_playerHaon == null) _playerHaon = _playerTransform.GetComponentInChildren<HaonAvatarController>();
+            }
+            if (_playerHaon == null)
+            {
+                _playerHaon = FindFirstObjectByType<HaonAvatarController>();
             }
         }
 
@@ -360,29 +376,37 @@ namespace AF.Client.Homestead
 
         private void EnsureActiveRodAndBobber()
         {
-            if (_rodVisual == null)
+            bool hasHandHeldRod = _playerHaon != null && _playerHaon.HasLifeToolVisual(HaonToolKind.FishingRod);
+            if (hasHandHeldRod)
             {
-                _rodVisual = new GameObject("ActiveFishingRod");
-                var mf = _rodVisual.AddComponent<MeshFilter>();
-                mf.sharedMesh = LowPolyMeshFactory.CreateMeshByName("Mesh_FishingRod");
-                var mr = _rodVisual.AddComponent<MeshRenderer>();
-                _rodMat = CreateSolidMaterial(new Color(0.68f, 0.45f, 0.22f));
-                mr.sharedMaterial = _rodMat;
-            }
-            _rodVisual.SetActive(true);
-            UpdateRodTint();
-
-            if (_playerTransform != null)
-            {
-                _rodVisual.transform.SetParent(_playerTransform, false);
-                _rodVisual.transform.localPosition = new Vector3(0.42f, 0.95f, 0.28f);
-                _rodVisual.transform.localRotation = Quaternion.Euler(46f, 0f, 0f);
+                if (_rodVisual != null) _rodVisual.SetActive(false);
             }
             else
             {
-                _rodVisual.transform.SetParent(transform, false);
-                _rodVisual.transform.localPosition = new Vector3(3.2f, 1.15f, 0f);
-                _rodVisual.transform.localRotation = Quaternion.Euler(46f, -90f, 0f);
+                if (_rodVisual == null)
+                {
+                    _rodVisual = new GameObject("ActiveFishingRod");
+                    var mf = _rodVisual.AddComponent<MeshFilter>();
+                    mf.sharedMesh = LowPolyMeshFactory.CreateMeshByName("Mesh_FishingRod");
+                    var mr = _rodVisual.AddComponent<MeshRenderer>();
+                    _rodMat = CreateSolidMaterial(new Color(0.68f, 0.45f, 0.22f));
+                    mr.sharedMaterial = _rodMat;
+                }
+                _rodVisual.SetActive(true);
+                UpdateRodTint();
+
+                if (_playerTransform != null)
+                {
+                    _rodVisual.transform.SetParent(_playerTransform, false);
+                    _rodVisual.transform.localPosition = new Vector3(0.42f, 0.95f, 0.28f);
+                    _rodVisual.transform.localRotation = Quaternion.Euler(46f, 0f, 0f);
+                }
+                else
+                {
+                    _rodVisual.transform.SetParent(transform, false);
+                    _rodVisual.transform.localPosition = new Vector3(3.2f, 1.15f, 0f);
+                    _rodVisual.transform.localRotation = Quaternion.Euler(46f, -90f, 0f);
+                }
             }
 
             if (_bobberVisual == null)
@@ -449,7 +473,11 @@ namespace AF.Client.Homestead
 
         private Vector3 GetRodTipWorld()
         {
-            if (_rodVisual != null)
+            if (_playerHaon != null && _playerHaon.TryGetFishingRodTipWorld(out Vector3 handRodTip))
+            {
+                return handRodTip;
+            }
+            if (_rodVisual != null && _rodVisual.activeSelf)
             {
                 return _rodVisual.transform.TransformPoint(new Vector3(0f, 1.55f, 0.36f));
             }

@@ -39,6 +39,7 @@ namespace AF.Client.UI
 
         private readonly Dictionary<FishingHubTab, Image> _tabBgs = new Dictionary<FishingHubTab, Image>();
         private readonly Dictionary<FishingHubTab, TextMeshProUGUI> _tabLabels = new Dictionary<FishingHubTab, TextMeshProUGUI>();
+        private AFSlidingTabIndicator _tabSlideIndicator;
 
         private void Awake()
         {
@@ -242,6 +243,25 @@ namespace AF.Client.UI
             RefreshContent();
         }
 
+        private void EnsureAndMoveTabIndicator()
+        {
+            if (_modalRoot == null) return;
+            if (_tabSlideIndicator == null)
+            {
+                var win = _modalRoot.transform.Find("Window") as RectTransform;
+                var tabRow = _modalRoot.transform.Find("Window/TabRow") as RectTransform;
+                if (win != null && tabRow != null)
+                {
+                    _tabSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(tabRow, win, "SlidingTabPill");
+                    _tabSlideIndicator.PillRect.SetSiblingIndex(tabRow.GetSiblingIndex());
+                }
+            }
+            if (_tabSlideIndicator != null && _tabBgs.TryGetValue(ActiveTab, out var activeImg) && activeImg != null)
+            {
+                _tabSlideIndicator.SetTarget(activeImg.rectTransform);
+            }
+        }
+
         private void OnDataChanged()
         {
             if (IsOpen) RefreshContent();
@@ -268,9 +288,12 @@ namespace AF.Client.UI
             {
                 if (kv.Value != null)
                 {
-                    kv.Value.color = kv.Key == ActiveTab ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
+                    kv.Value.color = kv.Key == ActiveTab
+                        ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                        : new Color(0.14f, 0.20f, 0.30f, 0.42f);
                 }
             }
+            EnsureAndMoveTabIndicator();
             SetTabLabel(FishingHubTab.RodsAndBait, "ui.fish_tab_gear");
             SetTabLabel(FishingHubTab.Almanac, "ui.fish_tab_almanac");
             SetTabLabel(FishingHubTab.Ranks, "ui.fish_tab_rank");

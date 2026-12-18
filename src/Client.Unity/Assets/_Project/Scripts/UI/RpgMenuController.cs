@@ -40,6 +40,14 @@ namespace AF.Client.UI
             Forge = 2
         }
 
+        private enum InventoryFilter
+        {
+            All = 0,
+            Equipment = 1,
+            Farm = 2,
+            Materials = 3
+        }
+
         public static RpgMenuController Instance { get; private set; }
 
         public bool IsOpen { get; private set; }
@@ -50,16 +58,27 @@ namespace AF.Client.UI
         private TextMeshProUGUI _headerPlayerText;
         private TextMeshProUGUI _footerStatusText;
         private TextMeshProUGUI _closeBtnLabel;
+        private AFSlidingTabIndicator _tabSlideIndicator;
+        private int _lastTabIndex = (int)RpgTab.Inventory;
 
         private readonly Dictionary<RpgTab, Button> _tabButtons = new Dictionary<RpgTab, Button>();
         private readonly Dictionary<RpgTab, Image> _tabButtonBgs = new Dictionary<RpgTab, Image>();
         private readonly Dictionary<RpgTab, TextMeshProUGUI> _tabButtonLabels = new Dictionary<RpgTab, TextMeshProUGUI>();
         private readonly Dictionary<RpgTab, GameObject> _tabContainers = new Dictionary<RpgTab, GameObject>();
+        private readonly Dictionary<RpgTab, AFTabSlideTransition> _tabSlideTransitions = new Dictionary<RpgTab, AFTabSlideTransition>();
 
         // Tab 0: Inventory
+        private InventoryFilter _inventoryFilter = InventoryFilter.All;
+        private AFSlidingTabIndicator _invFilterSlideIndicator;
+        private readonly Dictionary<InventoryFilter, Button> _invFilterButtons = new Dictionary<InventoryFilter, Button>();
+        private readonly Dictionary<InventoryFilter, Image> _invFilterBgs = new Dictionary<InventoryFilter, Image>();
+        private readonly Dictionary<InventoryFilter, TextMeshProUGUI> _invFilterLabels = new Dictionary<InventoryFilter, TextMeshProUGUI>();
         private RectTransform _invListContent;
+        private RectTransform _invDetailRoot;
         private TextMeshProUGUI _invSummaryText;
         private TextMeshProUGUI _invRefreshBtnLabel;
+        private string _selectedItemId = string.Empty;
+        private Guid _selectedEquipId = Guid.Empty;
 
         // Tab 1: Professions
         private RectTransform _profListContent;
@@ -166,6 +185,9 @@ namespace AF.Client.UI
         private TextMeshProUGUI _camSensLabel;
         private Slider _camSensSlider;
         private TextMeshProUGUI _camSensPct;
+        private TextMeshProUGUI _liquidGlassLabel;
+        private Image _liquidGlassToggleBg;
+        private TextMeshProUGUI _liquidGlassBtnLabel;
         private TextMeshProUGUI _devAdminTitle;
         private TextMeshProUGUI _devAdminHint;
         private TextMeshProUGUI _devKitWeaponsLabel;
@@ -395,6 +417,9 @@ namespace AF.Client.UI
                 bool hasSettingsScroll = existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/DevAdminCard/DevKitRow8") != null
                                          && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/GroundIndicatorRow") != null
                                          && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/CameraSensitivityRow") != null
+                                         && existing.transform.Find("Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/LiquidGlassRow") != null
+                                         && existing.transform.Find("Window/Body/Content_Inventory/InventoryFilterRow") != null
+                                         && existing.transform.Find("Window/Body/Content_Inventory/InventorySplit/ItemDetailPanel") != null
                                          && existing.transform.Find("Window/Body/Content_LobbyHomestead/LobbyHomesteadScroll/Viewport/Content/LobbyCard/HostIpRow") != null;
                 if (_modalRoot == existing && _tabContainers.Count == 7 && _invListContent != null && hasSettingsScroll)
                 {
@@ -423,9 +448,13 @@ namespace AF.Client.UI
             _tabButtonBgs.Clear();
             _tabButtonLabels.Clear();
             _tabContainers.Clear();
+            _tabSlideTransitions.Clear();
+            _invFilterButtons.Clear();
+            _invFilterBgs.Clear();
+            _invFilterLabels.Clear();
             _trackedInputs.Clear();
 
-            var overlay = AFUiTheme.CreatePanel(transform, "RpgMenuModal", new Color(0f, 0f, 0f, 0.58f), addBorder: false);
+            var overlay = AFUiTheme.CreatePanel(transform, "RpgMenuModal", new Color(0f, 0f, 0f, 0.34f), addBorder: false);
             AFUiTheme.Stretch(overlay);
             _modalRoot = overlay.gameObject;
 
@@ -433,10 +462,10 @@ namespace AF.Client.UI
             window.anchorMin = new Vector2(0.5f, 0.5f);
             window.anchorMax = new Vector2(0.5f, 0.5f);
             window.pivot = new Vector2(0.5f, 0.5f);
-            window.sizeDelta = new Vector2(1060f, 700f);
+            window.sizeDelta = new Vector2(1120f, 720f);
 
             var vlg = window.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(14, 14, 12, 12);
+            vlg.padding = new RectOffset(16, 16, 14, 14);
             vlg.spacing = 10f;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
@@ -445,32 +474,41 @@ namespace AF.Client.UI
 
             // Header
             var header = AFUiTheme.CreatePanel(window, "Header", AFUiTheme.HeaderBackground, true, AFUiTheme.BorderSubtle);
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+            var headerLe = header.gameObject.AddComponent<LayoutElement>();
+            headerLe.preferredHeight = 48f;
+            headerLe.minHeight = 48f;
+            headerLe.flexibleHeight = 0f;
             var headerHlg = header.gameObject.AddComponent<HorizontalLayoutGroup>();
-            headerHlg.padding = new RectOffset(12, 10, 6, 6);
+            headerHlg.padding = new RectOffset(14, 10, 6, 6);
             headerHlg.spacing = 12f;
             headerHlg.childControlWidth = true;
             headerHlg.childControlHeight = true;
             headerHlg.childForceExpandWidth = false;
 
             _headerTitleText = AFUiTheme.CreateText(header, "Title", "AF RPG", 19f, true, AFUiTheme.TextGold);
-            _headerTitleText.gameObject.AddComponent<LayoutElement>().minWidth = 180f;
+            _headerTitleText.gameObject.AddComponent<LayoutElement>().minWidth = 200f;
 
             _headerPlayerText = AFUiTheme.CreateText(header, "PlayerInfo", string.Empty, 14f, false, AFUiTheme.TextPrimary, TextAlignmentOptions.MidlineRight);
             _headerPlayerText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-            var (_, closeLbl, _) = AFUiTheme.CreateButton(header, "CloseBtn", "Close", AFUiTheme.ButtonDanger, () => SetOpen(false), width: 92f, height: 32f, fontSize: 14f);
+            var (_, closeLbl, _) = AFUiTheme.CreateButton(header, "CloseBtn", "Close", AFUiTheme.ButtonDanger, () => SetOpen(false), width: 92f, height: 34f, fontSize: 14f);
             _closeBtnLabel = closeLbl;
 
-            // Tab bar
-            var tabBar = AFUiTheme.CreateRect(window, "TabBar");
-            tabBar.gameObject.AddComponent<LayoutElement>().preferredHeight = 38f;
+            // Sliding Glass TabBar
+            var tabBar = AFUiTheme.CreatePanel(window, "TabBar", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+            var tabBarLe = tabBar.gameObject.AddComponent<LayoutElement>();
+            tabBarLe.preferredHeight = 42f;
+            tabBarLe.minHeight = 42f;
+            tabBarLe.flexibleHeight = 0f;
             var tabHlg = tabBar.gameObject.AddComponent<HorizontalLayoutGroup>();
-            tabHlg.spacing = 6f;
+            tabHlg.padding = new RectOffset(5, 5, 4, 4);
+            tabHlg.spacing = 5f;
             tabHlg.childControlWidth = true;
             tabHlg.childControlHeight = true;
             tabHlg.childForceExpandWidth = true;
             tabHlg.childForceExpandHeight = true;
+
+            _tabSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(tabBar);
 
             var tabs = (RpgTab[])Enum.GetValues(typeof(RpgTab));
             for (int i = 0; i < tabs.Length; i++)
@@ -480,7 +518,7 @@ namespace AF.Client.UI
                 {
                     AudioSettingsManager.PlayClick();
                     OpenTab(tab);
-                }, height: 36f, fontSize: 14f);
+                }, height: 34f, fontSize: 14f);
                 _tabButtons[tab] = btn;
                 _tabButtonLabels[tab] = lbl;
                 _tabButtonBgs[tab] = bg;
@@ -490,6 +528,7 @@ namespace AF.Client.UI
             var body = AFUiTheme.CreateRect(window, "Body");
             var bodyLe = body.gameObject.AddComponent<LayoutElement>();
             bodyLe.flexibleHeight = 1f;
+            bodyLe.preferredHeight = 0f;
             bodyLe.minHeight = 460f;
 
             BuildTabInventory(body);
@@ -502,9 +541,12 @@ namespace AF.Client.UI
 
             // Footer status
             var footer = AFUiTheme.CreatePanel(window, "Footer", AFUiTheme.HeaderBackground, true, AFUiTheme.BorderSubtle);
-            footer.gameObject.AddComponent<LayoutElement>().preferredHeight = 30f;
+            var footerLe = footer.gameObject.AddComponent<LayoutElement>();
+            footerLe.preferredHeight = 30f;
+            footerLe.minHeight = 30f;
+            footerLe.flexibleHeight = 0f;
             _footerStatusText = AFUiTheme.CreateText(footer, "FooterStatus", string.Empty, 13f, false, AFUiTheme.TextSecondary);
-            AFUiTheme.Stretch(_footerStatusText.rectTransform, 10f, 10f, 2f, 2f);
+            AFUiTheme.Stretch(_footerStatusText.rectTransform, 12f, 12f, 2f, 2f);
         }
 
         private GameObject CreateTabRoot(RectTransform parent, RpgTab tab)
@@ -518,6 +560,8 @@ namespace AF.Client.UI
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
             _tabContainers[tab] = rt.gameObject;
+            var trans = rt.gameObject.AddComponent<AFTabSlideTransition>();
+            _tabSlideTransitions[tab] = trans;
             return rt.gameObject;
         }
 
@@ -525,24 +569,76 @@ namespace AF.Client.UI
         {
             var root = CreateTabRoot(body, RpgTab.Inventory).GetComponent<RectTransform>();
 
-            var topBar = AFUiTheme.CreatePanel(root, "SummaryBar", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
-            topBar.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-            var hlg = topBar.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(12, 12, 6, 6);
-            hlg.spacing = 10f;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = false;
+            // Compact filter & quick stats bar (fixed 40px, never stretches!)
+            var filterRow = AFUiTheme.CreatePanel(root, "InventoryFilterRow", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+            var filterLe = filterRow.gameObject.AddComponent<LayoutElement>();
+            filterLe.preferredHeight = 40f;
+            filterLe.minHeight = 40f;
+            filterLe.flexibleHeight = 0f;
+            var filterHlg = filterRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            filterHlg.padding = new RectOffset(6, 8, 4, 4);
+            filterHlg.spacing = 6f;
+            filterHlg.childControlWidth = true;
+            filterHlg.childControlHeight = true;
+            filterHlg.childForceExpandWidth = false;
 
-            _invSummaryText = AFUiTheme.CreateText(topBar, "Summary", string.Empty, 15f, true, AFUiTheme.TextGold);
-            _invSummaryText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            _invFilterSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(filterRow, pillName: "InvFilterPill");
 
-            var (_, refLbl, _) = AFUiTheme.CreateButton(topBar, "RefreshBtn", "Refresh", AFUiTheme.ButtonDefault, () => _ = RefreshProfileAsync(), width: 120f, height: 32f);
+            var filters = (InventoryFilter[])Enum.GetValues(typeof(InventoryFilter));
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var f = filters[i];
+                var (btn, lbl, bg) = AFUiTheme.CreateButton(filterRow, $"Filter_{f}", f.ToString(), AFUiTheme.ButtonDefault, () =>
+                {
+                    AudioSettingsManager.PlayClick();
+                    _inventoryFilter = f;
+                    RefreshTabInventory();
+                }, width: 102f, height: 32f, fontSize: 13f);
+                _invFilterButtons[f] = btn;
+                _invFilterLabels[f] = lbl;
+                _invFilterBgs[f] = bg;
+            }
+
+            _invSummaryText = AFUiTheme.CreateText(filterRow, "Summary", string.Empty, 13.5f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
+            var sumLe = _invSummaryText.gameObject.AddComponent<LayoutElement>();
+            sumLe.flexibleWidth = 1f;
+            sumLe.minWidth = 160f;
+
+            var (_, refLbl, _) = AFUiTheme.CreateButton(filterRow, "RefreshBtn", "Refresh", AFUiTheme.ButtonDefault, () => _ = RefreshProfileAsync(), width: 96f, height: 32f, fontSize: 13f);
             _invRefreshBtnLabel = refLbl;
 
-            var (scroll, content) = AFUiTheme.CreateScrollView(root, "InventoryScroll");
-            scroll.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            // Minimalist 2-column split: Left scrollable items | Right action inspector
+            var split = AFUiTheme.CreateRect(root, "InventorySplit");
+            var splitLe = split.gameObject.AddComponent<LayoutElement>();
+            splitLe.flexibleHeight = 1f;
+            splitLe.preferredHeight = 0f;
+            var splitHlg = split.gameObject.AddComponent<HorizontalLayoutGroup>();
+            splitHlg.spacing = 10f;
+            splitHlg.childControlWidth = true;
+            splitHlg.childControlHeight = true;
+            splitHlg.childForceExpandWidth = false;
+            splitHlg.childForceExpandHeight = true;
+
+            var (scroll, content) = AFUiTheme.CreateScrollView(split, "InventoryScroll");
+            var scrollLe = scroll.gameObject.AddComponent<LayoutElement>();
+            scrollLe.flexibleWidth = 0.63f;
+            scrollLe.preferredWidth = 0f;
+            scrollLe.flexibleHeight = 1f;
             _invListContent = content;
+
+            var detailPanel = AFUiTheme.CreatePanel(split, "ItemDetailPanel", AFUiTheme.CardBackground, true, AFUiTheme.BorderSubtle);
+            var detailLe = detailPanel.gameObject.AddComponent<LayoutElement>();
+            detailLe.flexibleWidth = 0.37f;
+            detailLe.preferredWidth = 0f;
+            detailLe.flexibleHeight = 1f;
+            var detailVlg = detailPanel.gameObject.AddComponent<VerticalLayoutGroup>();
+            detailVlg.padding = new RectOffset(14, 14, 14, 14);
+            detailVlg.spacing = 8f;
+            detailVlg.childControlWidth = true;
+            detailVlg.childControlHeight = true;
+            detailVlg.childForceExpandWidth = true;
+            detailVlg.childForceExpandHeight = false;
+            _invDetailRoot = detailPanel;
         }
 
         private void BuildTabProfessions(RectTransform body)
@@ -904,6 +1000,18 @@ namespace AF.Client.UI
             _camSensPct = AFUiTheme.CreateText(camSensRow, "CameraSensitivityPct", $"{Mathf.RoundToInt(savedSens * 100f)}%", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
             _camSensPct.gameObject.AddComponent<LayoutElement>().minWidth = 60f;
 
+            var glassRow = CreateHorizontalRow(audioCard, "LiquidGlassRow", 36f);
+            _liquidGlassLabel = AFUiTheme.CreateText(glassRow, "LiquidGlassLabel", "Kính lỏng (Làm mờ nền)", 15f, true, AFUiTheme.TextPrimary);
+            _liquidGlassLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            (_, _liquidGlassBtnLabel, _liquidGlassToggleBg) = AFUiTheme.CreateButton(glassRow, "LiquidGlassToggleBtn", "Đang Bật", AFUiTheme.ButtonSuccess, () =>
+            {
+                bool next = !ClientRuntimeConfig.LoadLiquidGlassBlur();
+                ClientRuntimeConfig.SaveLiquidGlassBlur(next);
+                AudioSettingsManager.PlayClick();
+                RefreshLiquidGlassToggleVisual();
+            }, width: 160f, height: 34f, fontSize: 14f);
+            RefreshLiquidGlassToggleVisual();
+
             var devCard = AFUiTheme.CreatePanel(content, "DevAdminCard", AFUiTheme.CardBackground, true, AFUiTheme.BorderGold);
             var devVlg = devCard.gameObject.AddComponent<VerticalLayoutGroup>();
             devVlg.padding = new RectOffset(14, 14, 12, 12);
@@ -984,11 +1092,20 @@ namespace AF.Client.UI
 
         private void SwitchTabVisuals()
         {
+            int newIndex = (int)ActiveTab;
+            int dir = newIndex >= _lastTabIndex ? 1 : -1;
+            _lastTabIndex = newIndex;
+
             foreach (var kvp in _tabContainers)
             {
                 if (kvp.Value != null)
                 {
-                    kvp.Value.SetActive(kvp.Key == ActiveTab);
+                    bool isActive = kvp.Key == ActiveTab;
+                    kvp.Value.SetActive(isActive);
+                    if (isActive && _tabSlideTransitions.TryGetValue(kvp.Key, out var trans) && trans != null)
+                    {
+                        trans.PlaySlideIn(dir);
+                    }
                 }
             }
 
@@ -996,8 +1113,15 @@ namespace AF.Client.UI
             {
                 if (kvp.Value != null)
                 {
-                    kvp.Value.color = kvp.Key == ActiveTab ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
+                    kvp.Value.color = kvp.Key == ActiveTab
+                        ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                        : new Color(0.14f, 0.20f, 0.30f, 0.42f);
                 }
+            }
+
+            if (_tabSlideIndicator != null && _tabButtons.TryGetValue(ActiveTab, out var activeBtn) && activeBtn != null)
+            {
+                _tabSlideIndicator.SetTarget(activeBtn.GetComponent<RectTransform>());
             }
         }
 
@@ -1037,6 +1161,11 @@ namespace AF.Client.UI
             SetTabLabel(RpgTab.Settings, "ui.tab_settings");
 
             if (_invRefreshBtnLabel != null) _invRefreshBtnLabel.text = LocalizationManager.Get("ui.refresh");
+            bool isVi = LocalizationManager.CurrentLanguage != GameLanguage.English;
+            if (_invFilterLabels.TryGetValue(InventoryFilter.All, out var fAll)) fAll.text = isVi ? "Tất cả" : "All";
+            if (_invFilterLabels.TryGetValue(InventoryFilter.Equipment, out var fEq)) fEq.text = isVi ? "Trang bị" : "Gear";
+            if (_invFilterLabels.TryGetValue(InventoryFilter.Farm, out var fFarm)) fFarm.text = isVi ? "Nông trại" : "Farm";
+            if (_invFilterLabels.TryGetValue(InventoryFilter.Materials, out var fMat)) fMat.text = isVi ? "Nguyên liệu" : "Materials";
 
             if (_craftAllLabel != null) _craftAllLabel.text = LocalizationManager.CurrentLanguage == GameLanguage.English ? "All" : "Tất cả";
             if (_craftCookLabel != null) _craftCookLabel.text = LocalizationManager.Get("ui.cooking_section");
@@ -1104,6 +1233,13 @@ namespace AF.Client.UI
             if (_groundIndicatorLabel != null) _groundIndicatorLabel.text = LocalizationManager.Get("ui.ground_indicator_label");
             RefreshGroundIndicatorToggleVisual();
             if (_camSensLabel != null) _camSensLabel.text = LocalizationManager.Get("ui.camera_sensitivity_label");
+            if (_liquidGlassLabel != null)
+            {
+                _liquidGlassLabel.text = LocalizationManager.CurrentLanguage == GameLanguage.English
+                    ? "Liquid Glass Blur (Frost Effect)"
+                    : "Kính lỏng (Làm mờ nền)";
+            }
+            RefreshLiquidGlassToggleVisual();
             if (_devAdminTitle != null) _devAdminTitle.text = LocalizationManager.Get("ui.dev_admin_title");
             if (_devAdminHint != null) _devAdminHint.text = LocalizationManager.Get("ui.dev_admin_hint");
             if (_devKitWeaponsLabel != null) _devKitWeaponsLabel.text = LocalizationManager.Get("ui.dev_kit_weapons");
@@ -1194,17 +1330,32 @@ namespace AF.Client.UI
             if (_invListContent == null) return;
             AFUiTheme.ClearChildren(_invListContent);
 
+            bool vi = LocalizationManager.CurrentLanguage != GameLanguage.English;
             var session = GameSessionState.Instance;
             var profile = session?.Profile;
             long gold = profile?.Gold ?? 0;
             int lootCount = session?.TripLoot.Count ?? 0;
 
-            if (_invSummaryText != null)
+            foreach (var kvp in _invFilterBgs)
             {
-                _invSummaryText.text = $"{LocalizationManager.Get("ui.gold")}: {gold}   •   {LocalizationManager.Get("ui.trip_loot")}: {lootCount}";
+                if (kvp.Value != null)
+                {
+                    kvp.Value.color = kvp.Key == _inventoryFilter
+                        ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                        : new Color(0.14f, 0.20f, 0.30f, 0.42f);
+                }
+            }
+            if (_invFilterSlideIndicator != null && _invFilterButtons.TryGetValue(_inventoryFilter, out var activeFilterBtn) && activeFilterBtn != null)
+            {
+                _invFilterSlideIndicator.SetTarget(activeFilterBtn.GetComponent<RectTransform>());
             }
 
-            if (session != null && session.TripLoot.Count > 0)
+            if (_invSummaryText != null)
+            {
+                _invSummaryText.text = $"{LocalizationManager.Get("ui.gold")}: {gold}G   •   {LocalizationManager.Get("ui.trip_loot")}: {lootCount}";
+            }
+
+            if (_inventoryFilter == InventoryFilter.All && session != null && session.TripLoot.Count > 0)
             {
                 var lootHeader = AFUiTheme.CreateText(_invListContent, "LootHeader", LocalizationManager.Get("ui.trip_loot"), 15f, true, AFUiTheme.TextWarning);
                 lootHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
@@ -1212,7 +1363,7 @@ namespace AF.Client.UI
                 {
                     var s = session.TripLoot[i];
                     var card = AFUiTheme.CreatePanel(_invListContent, $"Loot_{i}", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
-                    card.gameObject.AddComponent<LayoutElement>().preferredHeight = 34f;
+                    card.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
                     var txt = AFUiTheme.CreateText(card, "Txt", $"{LocalizationManager.GetItemName(s.ItemId)}  x{s.Quantity}", 14f, false, AFUiTheme.TextPrimary);
                     AFUiTheme.Stretch(txt.rectTransform, 10f, 10f, 2f, 2f);
                 }
@@ -1220,123 +1371,383 @@ namespace AF.Client.UI
 
             // Equipment section
             var equipList = profile?.Equipment;
-            var equipHeader = AFUiTheme.CreateText(_invListContent, "EquipHeader",
-                $"{LocalizationManager.Get("ui.equip")} ({equipList?.Count ?? 0})", 16f, true, AFUiTheme.TextGold);
-            equipHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+            if (_inventoryFilter == InventoryFilter.All || _inventoryFilter == InventoryFilter.Equipment)
+            {
+                var equipHeader = AFUiTheme.CreateText(_invListContent, "EquipHeader",
+                    $"{LocalizationManager.Get("ui.equip")} ({equipList?.Count ?? 0})", 16f, true, AFUiTheme.TextGold);
+                equipHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
 
-            if (equipList == null || equipList.Count == 0)
-            {
-                var emptyEq = AFUiTheme.CreateText(_invListContent, "NoEquip", LocalizationManager.Get("ui.no_equipment"), 14f, false, AFUiTheme.TextSecondary);
-                emptyEq.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
-            }
-            else
-            {
-                for (int i = 0; i < equipList.Count; i++)
+                if (equipList == null || equipList.Count == 0)
                 {
-                    var eq = equipList[i];
-                    var card = AFUiTheme.CreatePanel(_invListContent, $"EquipCard_{i}", AFUiTheme.CardBackground, true, AFUiTheme.GetQualityColor(eq.QualityTier));
-                    card.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
-                    var hlg = card.gameObject.AddComponent<HorizontalLayoutGroup>();
-                    hlg.padding = new RectOffset(12, 12, 8, 8);
-                    hlg.spacing = 10f;
-                    hlg.childControlWidth = true;
-                    hlg.childControlHeight = true;
-                    hlg.childForceExpandWidth = false;
-
-                    var infoCol = AFUiTheme.CreateRect(card, "Info");
-                    infoCol.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-                    var infoVlg = infoCol.gameObject.AddComponent<VerticalLayoutGroup>();
-                    infoVlg.spacing = 2f;
-                    infoVlg.childControlWidth = true;
-                    infoVlg.childControlHeight = true;
-                    infoVlg.childForceExpandWidth = true;
-
-                    bool isWeapon = GameCatalog.Items.TryGetValue(eq.ItemId, out var eqDef) && eqDef.Slot == EquipmentSlot.Weapon;
-                    string archTag = isWeapon ? $" ({LocalizationManager.GetWeaponArchetypeName(eqDef.WeaponArchetype)})" : string.Empty;
-                    string enhTag = eq.EnhancementLevel > 0 ? $" +{eq.EnhancementLevel}" : string.Empty;
-                    string runeTag = !string.IsNullOrEmpty(eq.RuneId) ? $" ★{LocalizationManager.GetItemName(eq.RuneId)}" : string.Empty;
-                    string title = $"{LocalizationManager.GetItemName(eq.ItemId)}{enhTag}{archTag}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]{runeTag}";
-                    var titleTxt = AFUiTheme.CreateText(infoCol, "Title", title, 15f, true, AFUiTheme.GetQualityColor(eq.QualityTier));
-                    titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
-
-                    var eff = CombatMath.GetEffectiveEquipmentStats(eq);
-                    string crafter = string.IsNullOrWhiteSpace(eq.CrafterName) ? "-" : eq.CrafterName;
-                    string statsLine = $"{LocalizationManager.Get("ui.attack")}: +{eff.AttackBonus}  |  " +
-                                       $"{LocalizationManager.Get("ui.defense")}: +{eff.DefenseBonus}  |  " +
-                                       $"{LocalizationManager.Get("ui.durability")}: {eq.Durability}/{eq.MaxDurability}  •  " +
-                                       $"{LocalizationManager.Format("ui.crafter_by", crafter)}";
-                    var statsTxt = AFUiTheme.CreateText(infoCol, "Stats", statsLine, 13f, false, AFUiTheme.TextSecondary);
-                    statsTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
-
-                    Guid capturedId = eq.Id;
-                    var resolvedSlot = GameSessionState.ResolveEffectiveSlot(eq);
-
-                    if (isWeapon)
+                    var emptyEq = AFUiTheme.CreateText(_invListContent, "NoEquip", LocalizationManager.Get("ui.no_equipment"), 14f, false, AFUiTheme.TextSecondary);
+                    emptyEq.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+                }
+                else
+                {
+                    for (int i = 0; i < equipList.Count; i++)
                     {
-                        bool inPrimary = resolvedSlot == EquippedSlotKind.PrimaryWeapon;
-                        bool inSecondary = resolvedSlot == EquippedSlotKind.SecondaryWeapon;
+                        var eq = equipList[i];
+                        bool isSelected = _selectedEquipId == eq.Id;
+                        var cardColor = isSelected ? new Color(0.24f, 0.30f, 0.44f, 0.78f) : AFUiTheme.CardBackground;
+                        var card = AFUiTheme.CreatePanel(_invListContent, $"EquipCard_{i}", cardColor, true, AFUiTheme.GetQualityColor(eq.QualityTier));
+                        card.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
+                        var cardBtn = card.gameObject.AddComponent<Button>();
+                        cardBtn.targetGraphic = card.GetComponent<Image>();
+                        var hlg = card.gameObject.AddComponent<HorizontalLayoutGroup>();
+                        hlg.padding = new RectOffset(12, 12, 8, 8);
+                        hlg.spacing = 10f;
+                        hlg.childControlWidth = true;
+                        hlg.childControlHeight = true;
+                        hlg.childForceExpandWidth = false;
 
-                        var (pBtn, _, _) = AFUiTheme.CreateButton(
-                            card,
-                            "EquipPrimaryBtn",
-                            LocalizationManager.Get(inPrimary ? "ui.equipped_primary" : "ui.equip_primary"),
-                            inPrimary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive,
-                            () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.PrimaryWeapon),
-                            width: 105f,
-                            height: 36f);
-                        pBtn.interactable = !inPrimary;
+                        var infoCol = AFUiTheme.CreateRect(card, "Info");
+                        infoCol.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                        var infoVlg = infoCol.gameObject.AddComponent<VerticalLayoutGroup>();
+                        infoVlg.spacing = 2f;
+                        infoVlg.childControlWidth = true;
+                        infoVlg.childControlHeight = true;
+                        infoVlg.childForceExpandWidth = true;
 
-                        var (sBtn, _, _) = AFUiTheme.CreateButton(
-                            card,
-                            "EquipSecondaryBtn",
-                            LocalizationManager.Get(inSecondary ? "ui.equipped_secondary" : "ui.equip_secondary"),
-                            inSecondary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonDefault,
-                            () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.SecondaryWeapon),
-                            width: 105f,
-                            height: 36f);
-                        sBtn.interactable = !inSecondary;
-                    }
-                    else
-                    {
-                        string btnLabel = LocalizationManager.Get(eq.IsEquipped ? "ui.equipped" : "ui.equip");
-                        Color btnColor = eq.IsEquipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive;
-                        var (btn, _, _) = AFUiTheme.CreateButton(card, "EquipBtn", btnLabel, btnColor, () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.Armor), width: 130f, height: 38f);
-                        btn.interactable = !eq.IsEquipped;
+                        bool isWeapon = GameCatalog.Items.TryGetValue(eq.ItemId, out var eqDef) && eqDef.Slot == EquipmentSlot.Weapon;
+                        string archTag = isWeapon ? $" ({LocalizationManager.GetWeaponArchetypeName(eqDef.WeaponArchetype)})" : string.Empty;
+                        string enhTag = eq.EnhancementLevel > 0 ? $" +{eq.EnhancementLevel}" : string.Empty;
+                        string runeTag = !string.IsNullOrEmpty(eq.RuneId) ? $" ★{LocalizationManager.GetItemName(eq.RuneId)}" : string.Empty;
+                        string title = $"{LocalizationManager.GetItemName(eq.ItemId)}{enhTag}{archTag}  [{LocalizationManager.GetQualityName(eq.QualityTier)}]{runeTag}";
+                        var titleTxt = AFUiTheme.CreateText(infoCol, "Title", title, 14.5f, true, AFUiTheme.GetQualityColor(eq.QualityTier));
+                        titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+
+                        var eff = CombatMath.GetEffectiveEquipmentStats(eq);
+                        string crafter = string.IsNullOrWhiteSpace(eq.CrafterName) ? "-" : eq.CrafterName;
+                        string statsLine = $"{LocalizationManager.Get("ui.attack")}: +{eff.AttackBonus}  |  " +
+                                           $"{LocalizationManager.Get("ui.defense")}: +{eff.DefenseBonus}  |  " +
+                                           $"{LocalizationManager.Get("ui.durability")}: {eq.Durability}/{eq.MaxDurability}  •  " +
+                                           $"{LocalizationManager.Format("ui.crafter_by", crafter)}";
+                        var statsTxt = AFUiTheme.CreateText(infoCol, "Stats", statsLine, 12.5f, false, AFUiTheme.TextSecondary);
+                        statsTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+
+                        Guid capturedId = eq.Id;
+                        cardBtn.onClick.AddListener(() =>
+                        {
+                            AudioSettingsManager.PlayClick();
+                            _selectedEquipId = capturedId;
+                            _selectedItemId = string.Empty;
+                            RefreshTabInventory();
+                        });
+
+                        var resolvedSlot = GameSessionState.ResolveEffectiveSlot(eq);
+
+                        if (isWeapon)
+                        {
+                            bool inPrimary = resolvedSlot == EquippedSlotKind.PrimaryWeapon;
+                            bool inSecondary = resolvedSlot == EquippedSlotKind.SecondaryWeapon;
+
+                            var (pBtn, _, _) = AFUiTheme.CreateButton(
+                                card,
+                                "EquipPrimaryBtn",
+                                LocalizationManager.Get(inPrimary ? "ui.equipped_primary" : "ui.equip_primary"),
+                                inPrimary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive,
+                                () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.PrimaryWeapon),
+                                width: 96f,
+                                height: 36f,
+                                fontSize: 12.5f);
+                            pBtn.interactable = !inPrimary;
+
+                            var (sBtn, _, _) = AFUiTheme.CreateButton(
+                                card,
+                                "EquipSecondaryBtn",
+                                LocalizationManager.Get(inSecondary ? "ui.equipped_secondary" : "ui.equip_secondary"),
+                                inSecondary ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonDefault,
+                                () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.SecondaryWeapon),
+                                width: 96f,
+                                height: 36f,
+                                fontSize: 12.5f);
+                            sBtn.interactable = !inSecondary;
+                        }
+                        else
+                        {
+                            string btnLabel = LocalizationManager.Get(eq.IsEquipped ? "ui.equipped" : "ui.equip");
+                            Color btnColor = eq.IsEquipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonActive;
+                            var (btn, _, _) = AFUiTheme.CreateButton(card, "EquipBtn", btnLabel, btnColor, () => _ = EquipEquipmentAsync(capturedId, EquippedSlotKind.Armor), width: 112f, height: 38f, fontSize: 13f);
+                            btn.interactable = !eq.IsEquipped;
+                        }
                     }
                 }
             }
 
-            // Inventory stacks
+            // Inventory stacks (filtered cleanly)
             var invList = profile?.Inventory;
-            var stackHeader = AFUiTheme.CreateText(_invListContent, "StackHeader",
-                $"{LocalizationManager.Get("ui.tab_inventory")} ({invList?.Count ?? 0})", 16f, true, AFUiTheme.TextGold);
-            stackHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
-
-            if (invList == null || invList.Count == 0)
+            if (_inventoryFilter != InventoryFilter.Equipment)
             {
-                var emptyInv = AFUiTheme.CreateText(_invListContent, "NoItems", LocalizationManager.Get("ui.no_items"), 14f, false, AFUiTheme.TextSecondary);
-                emptyInv.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
-            }
-            else
-            {
-                for (int i = 0; i < invList.Count; i++)
+                var filteredStacks = new List<InventoryStackDto>();
+                if (invList != null)
                 {
-                    var stack = invList[i];
-                    var card = AFUiTheme.CreatePanel(_invListContent, $"Stack_{i}", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
-                    card.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
-                    var hlg = card.gameObject.AddComponent<HorizontalLayoutGroup>();
-                    hlg.padding = new RectOffset(12, 12, 4, 4);
-                    hlg.childControlWidth = true;
-                    hlg.childControlHeight = true;
-                    hlg.childForceExpandWidth = false;
+                    for (int i = 0; i < invList.Count; i++)
+                    {
+                        var st = invList[i];
+                        if (_inventoryFilter == InventoryFilter.All
+                            || (_inventoryFilter == InventoryFilter.Farm && IsFarmCategoryItem(st.ItemId))
+                            || (_inventoryFilter == InventoryFilter.Materials && !IsFarmCategoryItem(st.ItemId)))
+                        {
+                            filteredStacks.Add(st);
+                        }
+                    }
+                }
 
-                    var nameTxt = AFUiTheme.CreateText(card, "Name", LocalizationManager.GetItemName(stack.ItemId), 14f, false, AFUiTheme.TextPrimary);
-                    nameTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                var stackHeader = AFUiTheme.CreateText(_invListContent, "StackHeader",
+                    $"{LocalizationManager.Get("ui.tab_inventory")} ({filteredStacks.Count})", 16f, true, AFUiTheme.TextGold);
+                stackHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
 
-                    var qtyTxt = AFUiTheme.CreateText(card, "Qty", $"x{stack.Quantity}", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
-                    qtyTxt.gameObject.AddComponent<LayoutElement>().minWidth = 80f;
+                if (filteredStacks.Count == 0)
+                {
+                    var emptyInv = AFUiTheme.CreateText(_invListContent, "NoItems", LocalizationManager.Get("ui.no_items"), 14f, false, AFUiTheme.TextSecondary);
+                    emptyInv.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+                }
+                else
+                {
+                    for (int i = 0; i < filteredStacks.Count; i++)
+                    {
+                        var stack = filteredStacks[i];
+                        bool isSelected = _selectedEquipId == Guid.Empty && string.Equals(_selectedItemId, stack.ItemId, StringComparison.Ordinal);
+                        Color rowColor = isSelected ? new Color(0.24f, 0.34f, 0.50f, 0.78f) : AFUiTheme.SubCardBackground;
+                        var card = AFUiTheme.CreatePanel(_invListContent, $"Stack_{i}", rowColor, true, isSelected ? AFUiTheme.BorderGold : AFUiTheme.BorderSubtle);
+                        card.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
+                        var btn = card.gameObject.AddComponent<Button>();
+                        btn.targetGraphic = card.GetComponent<Image>();
+                        if (card.gameObject.GetComponent<AFGlassInteractiveButton>() == null)
+                        {
+                            card.gameObject.AddComponent<AFGlassInteractiveButton>();
+                        }
+
+                        var hlg = card.gameObject.AddComponent<HorizontalLayoutGroup>();
+                        hlg.padding = new RectOffset(12, 12, 4, 4);
+                        hlg.spacing = 8f;
+                        hlg.childControlWidth = true;
+                        hlg.childControlHeight = true;
+                        hlg.childForceExpandWidth = false;
+
+                        var nameTxt = AFUiTheme.CreateText(card, "Name", LocalizationManager.GetItemName(stack.ItemId), 14f, true, AFUiTheme.TextPrimary);
+                        nameTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+                        string catTag = GetShortItemCategoryTag(stack.ItemId, vi);
+                        var catTxt = AFUiTheme.CreateText(card, "Category", catTag, 12f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.MidlineRight);
+                        catTxt.gameObject.AddComponent<LayoutElement>().minWidth = 96f;
+
+                        var qtyTxt = AFUiTheme.CreateText(card, "Qty", $"x{stack.Quantity}", 14f, true, AFUiTheme.TextGold, TextAlignmentOptions.MidlineRight);
+                        qtyTxt.gameObject.AddComponent<LayoutElement>().minWidth = 64f;
+
+                        string capturedItemId = stack.ItemId;
+                        btn.onClick.AddListener(() =>
+                        {
+                            AudioSettingsManager.PlayClick();
+                            _selectedItemId = capturedItemId;
+                            _selectedEquipId = Guid.Empty;
+                            RefreshTabInventory();
+                        });
+                    }
                 }
             }
+
+            RefreshInventoryDetailPanel(vi, session);
+        }
+
+        private static bool IsFarmCategoryItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            return itemId.StartsWith("seed_", StringComparison.Ordinal)
+                   || itemId.StartsWith("crop_", StringComparison.Ordinal)
+                   || itemId.StartsWith("fish_", StringComparison.Ordinal)
+                   || itemId.StartsWith("fert_", StringComparison.Ordinal)
+                   || itemId.StartsWith("bait_", StringComparison.Ordinal)
+                   || itemId.StartsWith("mystery_pouch", StringComparison.Ordinal);
+        }
+
+        private static string GetShortItemCategoryTag(string itemId, bool vi)
+        {
+            if (string.IsNullOrEmpty(itemId)) return "-";
+            if (itemId.StartsWith("seed_", StringComparison.Ordinal)) return vi ? "Hạt giống" : "Seed";
+            if (itemId.StartsWith("crop_", StringComparison.Ordinal)) return vi ? "Nông sản" : "Crop";
+            if (itemId.StartsWith("fert_", StringComparison.Ordinal)) return vi ? "Phân bón" : "Fertilizer";
+            if (itemId.StartsWith("fish_", StringComparison.Ordinal)) return vi ? "Cá câu" : "Fish";
+            if (itemId.StartsWith("mat_", StringComparison.Ordinal) || itemId.StartsWith("ore_", StringComparison.Ordinal) || itemId.StartsWith("ingot_", StringComparison.Ordinal))
+                return vi ? "Vật liệu" : "Material";
+            if (itemId.StartsWith("gem_", StringComparison.Ordinal) || itemId.StartsWith("geode_", StringComparison.Ordinal))
+                return vi ? "Đá quý" : "Gem";
+            if (itemId.StartsWith("food_", StringComparison.Ordinal) || itemId.StartsWith("elixir_", StringComparison.Ordinal))
+                return vi ? "Thực phẩm" : "Consumable";
+            return vi ? "Vật phẩm" : "Item";
+        }
+
+        private void RefreshInventoryDetailPanel(bool vi, GameSessionState session)
+        {
+            if (_invDetailRoot == null) return;
+            AFUiTheme.ClearChildren(_invDetailRoot);
+
+            var profile = session?.Profile;
+            EquipmentInstanceDto selectedEq = null;
+            if (_selectedEquipId != Guid.Empty && profile?.Equipment != null)
+            {
+                for (int i = 0; i < profile.Equipment.Count; i++)
+                {
+                    if (profile.Equipment[i].Id == _selectedEquipId)
+                    {
+                        selectedEq = profile.Equipment[i];
+                        break;
+                    }
+                }
+            }
+
+            if (selectedEq != null)
+            {
+                bool isWeapon = GameCatalog.Items.TryGetValue(selectedEq.ItemId, out var eqDef) && eqDef.Slot == EquipmentSlot.Weapon;
+                var eff = CombatMath.GetEffectiveEquipmentStats(selectedEq);
+                string title = $"{LocalizationManager.GetItemName(selectedEq.ItemId)}";
+                if (selectedEq.EnhancementLevel > 0) title += $" +{selectedEq.EnhancementLevel}";
+
+                var titleTxt = AFUiTheme.CreateText(_invDetailRoot, "DetailTitle", title, 18f, true, AFUiTheme.GetQualityColor(selectedEq.QualityTier));
+                titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
+
+                string sub = $"[{LocalizationManager.GetQualityName(selectedEq.QualityTier)}]";
+                if (isWeapon) sub += $"  •  {LocalizationManager.GetWeaponArchetypeName(eqDef.WeaponArchetype)}";
+                var subTxt = AFUiTheme.CreateText(_invDetailRoot, "DetailSub", sub, 13.5f, false, AFUiTheme.TextSecondary);
+                subTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+
+                var statsCard = AFUiTheme.CreatePanel(_invDetailRoot, "DetailStats", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+                statsCard.gameObject.AddComponent<LayoutElement>().preferredHeight = 104f;
+                string crafter = string.IsNullOrWhiteSpace(selectedEq.CrafterName) ? "-" : selectedEq.CrafterName;
+                string statsBody = $"{LocalizationManager.Get("ui.attack")}: +{eff.AttackBonus}\n" +
+                                   $"{LocalizationManager.Get("ui.defense")}: +{eff.DefenseBonus}\n" +
+                                   $"{LocalizationManager.Get("ui.durability")}: {selectedEq.Durability}/{selectedEq.MaxDurability}\n" +
+                                   $"{LocalizationManager.Format("ui.crafter_by", crafter)}";
+                var sbTxt = AFUiTheme.CreateText(statsCard, "Body", statsBody, 13.5f, false, AFUiTheme.TextPrimary, TextAlignmentOptions.TopLeft);
+                AFUiTheme.Stretch(sbTxt.rectTransform, 12f, 12f, 10f, 10f);
+
+                string tip = vi
+                    ? "Mẹo: Trang bị vào ô Chính [1] / Phụ [2] hoặc mang ra Lò Rèn để cường hóa + khảm Ngọc."
+                    : "Tip: Equip to Primary [1] / Secondary [2] or bring to the Forge to enhance & socket gems.";
+                var tipTxt = AFUiTheme.CreateText(_invDetailRoot, "DetailTip", tip, 13f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.TopLeft);
+                tipTxt.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+
+                Guid capId = selectedEq.Id;
+                if (isWeapon)
+                {
+                    var row = CreateHorizontalRow(_invDetailRoot, "DetailActions", 38f);
+                    AFUiTheme.CreateButton(row, "DetailEquip1", LocalizationManager.Get("ui.equip_primary"), AFUiTheme.ButtonActive, () => _ = EquipEquipmentAsync(capId, EquippedSlotKind.PrimaryWeapon), height: 36f, fontSize: 13f);
+                    AFUiTheme.CreateButton(row, "DetailEquip2", LocalizationManager.Get("ui.equip_secondary"), AFUiTheme.ButtonDefault, () => _ = EquipEquipmentAsync(capId, EquippedSlotKind.SecondaryWeapon), height: 36f, fontSize: 13f);
+                }
+                else
+                {
+                    AFUiTheme.CreateButton(_invDetailRoot, "DetailEquipArmor", LocalizationManager.Get("ui.equip"), AFUiTheme.ButtonActive, () => _ = EquipEquipmentAsync(capId, EquippedSlotKind.Armor), height: 38f, fontSize: 14f);
+                }
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_selectedItemId) && session != null && session.GetInventoryQuantity(_selectedItemId) > 0)
+            {
+                int qty = session.GetInventoryQuantity(_selectedItemId);
+                var titleTxt = AFUiTheme.CreateText(_invDetailRoot, "DetailTitle", LocalizationManager.GetItemName(_selectedItemId), 18f, true, AFUiTheme.TextGold);
+                titleTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
+
+                var qtyBadge = AFUiTheme.CreateText(_invDetailRoot, "DetailQty",
+                    $"{GetShortItemCategoryTag(_selectedItemId, vi)}  •  x{qty}", 14f, true, AFUiTheme.TextSuccess);
+                qtyBadge.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+
+                string guide = BuildItemActionGuide(_selectedItemId, vi);
+                var descCard = AFUiTheme.CreatePanel(_invDetailRoot, "DetailDesc", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+                descCard.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+                var descTxt = AFUiTheme.CreateText(descCard, "Body", guide, 13.5f, false, AFUiTheme.TextPrimary, TextAlignmentOptions.TopLeft);
+                AFUiTheme.Stretch(descTxt.rectTransform, 12f, 12f, 10f, 10f);
+
+                if (_selectedItemId.StartsWith("seed_", StringComparison.Ordinal))
+                {
+                    string capturedSeed = _selectedItemId;
+                    AFUiTheme.CreateButton(_invDetailRoot, "QuickSelectSeedBtn",
+                        vi ? "Chọn gieo nhanh trên ruộng" : "Select for Quick Planting",
+                        AFUiTheme.ButtonSuccess,
+                        () =>
+                        {
+                            AudioSettingsManager.PlayClick();
+                            session.SetSelectedFarmItem(capturedSeed);
+                            session.PushToast(vi ? $"Đã chọn {LocalizationManager.GetItemName(capturedSeed)} để gieo!" : $"Selected {LocalizationManager.GetItemName(capturedSeed)}!");
+                        }, height: 38f, fontSize: 13.5f);
+                }
+                else if (_selectedItemId.StartsWith("ore_", StringComparison.Ordinal) || _selectedItemId.StartsWith("ingot_", StringComparison.Ordinal))
+                {
+                    AFUiTheme.CreateButton(_invDetailRoot, "OpenForgeTabBtn",
+                        vi ? "Mở Chế Tác / Lò Rèn" : "Open Crafting / Forge",
+                        AFUiTheme.ButtonActive,
+                        () =>
+                        {
+                            AudioSettingsManager.PlayClick();
+                            OpenCrafting(focusBlacksmithing: true);
+                        }, height: 38f, fontSize: 13.5f);
+                }
+                else if (_selectedItemId.StartsWith("crop_", StringComparison.Ordinal) || _selectedItemId.StartsWith("fish_", StringComparison.Ordinal))
+                {
+                    AFUiTheme.CreateButton(_invDetailRoot, "OpenCookTabBtn",
+                        vi ? "Mở Nấu Ăn / Chế Tác" : "Open Cooking / Crafting",
+                        AFUiTheme.ButtonActive,
+                        () =>
+                        {
+                            AudioSettingsManager.PlayClick();
+                            OpenCrafting(focusBlacksmithing: false);
+                        }, height: 38f, fontSize: 13.5f);
+                }
+                return;
+            }
+
+            // Default intuitive overview when nothing is selected
+            var ovTitle = AFUiTheme.CreateText(_invDetailRoot, "OverviewTitle",
+                vi ? "Tổng Quan Nhanh" : "Quick Overview", 18f, true, AFUiTheme.TextGold);
+            ovTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
+
+            int tier = session != null ? session.HomesteadTier : 1;
+            var perks = session != null ? session.GetHomesteadTierPerks(tier) : default;
+            var homeCard = AFUiTheme.CreatePanel(_invDetailRoot, "HomeTierCard", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+            homeCard.gameObject.AddComponent<LayoutElement>().preferredHeight = 96f;
+            string homeSummary = vi
+                ? $"Căn Cứ Cấp {tier}: {perks.Title}\n• Vàng hiện có: {profile?.Gold ?? 0}G\n• Thể lực cộng thêm: +{perks.MaxStaminaBonus:0} (Hồi +{perks.StaminaRegenBonus * 100f:0}%)"
+                : $"Homestead Tier {tier}: {perks.Title}\n• Gold: {profile?.Gold ?? 0}G\n• Stamina Bonus: +{perks.MaxStaminaBonus:0} (+{perks.StaminaRegenBonus * 100f:0}% Regen)";
+            var homeTxt = AFUiTheme.CreateText(homeCard, "Body", homeSummary, 13.5f, false, AFUiTheme.TextPrimary, TextAlignmentOptions.TopLeft);
+            AFUiTheme.Stretch(homeTxt.rectTransform, 12f, 12f, 10f, 10f);
+
+            var guideCard = AFUiTheme.CreatePanel(_invDetailRoot, "QuickGuideCard", AFUiTheme.SubCardBackground, true, AFUiTheme.BorderSubtle);
+            guideCard.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            string quickGuide = vi
+                ? "Hướng dẫn thao tác nhanh:\n\n• Bấm vào từng vật phẩm bên trái để xem công dụng và nút dùng nhanh.\n• Phím [B]: Mở chế độ xây dựng căn cứ 2.0.\n• Phím [U]: Nâng cấp nhà (gần giường) hoặc nâng cấp đất.\n• Phím [F]: Đứng gần đài Nấu / Rèn / Hồ câu / Thùng bán để tương tác."
+                : "Quick Tips:\n\n• Click any item on the left to inspect its details and quick actions.\n• [B]: Enter Homestead Build Mode 2.0.\n• [U]: Upgrade Manor (near bed) or Farm Soil.\n• [E]: Interact with stations around your homestead.";
+            var gTxt = AFUiTheme.CreateText(guideCard, "Body", quickGuide, 13f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.TopLeft);
+            AFUiTheme.Stretch(gTxt.rectTransform, 12f, 12f, 10f, 10f);
+        }
+
+        private static string BuildItemActionGuide(string itemId, bool vi)
+        {
+            if (itemId.StartsWith("seed_", StringComparison.Ordinal))
+            {
+                return vi
+                    ? "Hạt giống trồng trọt.\n\nCách dùng:\n1. Bấm 'Chọn gieo nhanh' bên dưới hoặc nhấn phím [1..5] ở thanh hạt giống.\n2. Lại gần ô đất nông trại và nhấn [E] để gieo + tưới nước."
+                    : "Farming Seed.\n\nHow to use:\n1. Click 'Select for Quick Planting' below or use quickbar keys.\n2. Walk to a farm plot and press [E] to plant.";
+            }
+            if (itemId.StartsWith("mat_", StringComparison.Ordinal))
+            {
+                return vi
+                    ? "Nguyên liệu xây dựng & nâng cấp.\n\nCách dùng:\n• Nhấn [B] để xây công trình mới cho căn cứ.\n• Đứng cạnh Giường hoặc bấm nút 'Nâng Nhà' trong Build Mode để nâng cấp Trang Viên Cấp 2 & 3."
+                    : "Building & Upgrade Material.\n\nHow to use:\n• Press [B] to place homestead structures.\n• Stand near Bed or click 'Upgrade Base' in Build Mode to upgrade to Manor Tier 2 & 3.";
+            }
+            if (itemId.StartsWith("ore_", StringComparison.Ordinal) || itemId.StartsWith("ingot_", StringComparison.Ordinal))
+            {
+                return vi
+                    ? "Khoáng sản luyện kim.\n\nCách dùng:\n• Nung thỏi hoặc chế tạo vũ khí/giáp ở Lò Rèn.\n• Dùng để cường hóa trang bị (+1..+5)."
+                    : "Metal Ore / Ingot.\n\nHow to use:\n• Smelt or forge weapons/armor at the Forge.\n• Enhance equipment (+1..+5).";
+            }
+            if (itemId.StartsWith("crop_", StringComparison.Ordinal) || itemId.StartsWith("fish_", StringComparison.Ordinal))
+            {
+                return vi
+                    ? "Nông sản / Hải sản thu hoạch.\n\nCách dùng:\n• Bỏ vào Thùng Xuất Hàng để bán lấy Vàng mỗi ngày.\n• Hoặc nấu ăn / chế thuốc tăng buff trước khi đánh Boss."
+                    : "Harvested Crop / Catch.\n\nHow to use:\n• Ship in the Shipping Bin for Gold.\n• Or cook dishes & brew buffs before Boss runs.";
+            }
+            return vi
+                ? "Vật phẩm dùng trong chế tác, giao dịch hoặc nâng cấp tại căn cứ."
+                : "Item usable for crafting, trading, or homestead upgrades.";
         }
 
         private void RefreshTabProfessions()
@@ -2018,6 +2429,20 @@ namespace AF.Client.UI
             if (_groundIndicatorBg != null)
             {
                 _groundIndicatorBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
+            }
+        }
+
+        private void RefreshLiquidGlassToggleVisual()
+        {
+            bool enabled = ClientRuntimeConfig.LoadLiquidGlassBlur();
+            if (_liquidGlassBtnLabel != null)
+            {
+                bool vi = LocalizationManager.CurrentLanguage == GameLanguage.Vietnamese;
+                _liquidGlassBtnLabel.text = vi ? (enabled ? "Đang Bật ✓" : "Đang Tắt") : (enabled ? "ON ✓" : "OFF");
+            }
+            if (_liquidGlassToggleBg != null)
+            {
+                _liquidGlassToggleBg.color = enabled ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonMuted;
             }
         }
 

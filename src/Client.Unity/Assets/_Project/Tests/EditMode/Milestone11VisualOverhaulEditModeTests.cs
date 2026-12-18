@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using AF.Client.Combat;
+using AF.Client.Core;
 using AF.Client.Editor;
+using AF.Client.Homestead;
+using AF.Client.UI;
 using AF.Client.Visuals;
 using AF.Shared.Catalog;
 using AF.Shared.Enums;
@@ -868,6 +871,185 @@ namespace AF.Client.Tests.EditMode
             Assert.AreSame(shSlash, matSlash.shader);
             Assert.AreSame(shAdd, matAdd.shader);
             Assert.AreSame(shAlpha, matAlpha.shader);
+        }
+
+        [Test]
+        public void HomesteadPhase1_CozyEnvironmentShadersAndValleyAssets_AreValid()
+        {
+            Shader shToon = Shader.Find("AF/StylizedToon");
+            Shader shMeadow = Shader.Find("AF/CozyMeadowGround");
+            Shader shWater = Shader.Find("AF/CozyWater");
+
+            Assert.IsNotNull(shToon, "Missing shader AF/StylizedToon.");
+            Assert.IsNotNull(shMeadow, "Missing shader AF/CozyMeadowGround.");
+            Assert.IsNotNull(shWater, "Missing shader AF/CozyWater.");
+            Assert.IsTrue(shToon.isSupported && shMeadow.isSupported && shWater.isSupported,
+                "All Cozy Environment URP shaders must be supported.");
+
+            var matEnvToon = Resources.Load<Material>("AFEnv/Mat_AFEnv_StylizedToon");
+            var matEnvMeadow = Resources.Load<Material>("AFEnv/Mat_AFEnv_CozyMeadowGround");
+            var matEnvWater = Resources.Load<Material>("AFEnv/Mat_AFEnv_CozyWater");
+            Assert.IsNotNull(matEnvToon, "Missing Resources/AFEnv/Mat_AFEnv_StylizedToon.mat.");
+            Assert.IsNotNull(matEnvMeadow, "Missing Resources/AFEnv/Mat_AFEnv_CozyMeadowGround.mat.");
+            Assert.IsNotNull(matEnvWater, "Missing Resources/AFEnv/Mat_AFEnv_CozyWater.mat.");
+            Assert.AreSame(shToon, matEnvToon.shader);
+            Assert.AreSame(shMeadow, matEnvMeadow.shader);
+            Assert.AreSame(shWater, matEnvWater.shader);
+
+            string[] expectedMeshes =
+            {
+                "Mesh_ValleyBackdrop",
+                "Mesh_ValleyTreeCluster",
+                "Mesh_PondBasin",
+                "Mesh_PondWaterSurface",
+                "Mesh_PondReeds",
+                "Mesh_QuarryCliff",
+                "Mesh_PathLantern",
+                "Mesh_GateArchWood",
+                "Mesh_WildflowerClump",
+                "Mesh_ZoneSignpost",
+                "Mesh_PineTree"
+            };
+            for (int i = 0; i < expectedMeshes.Length; i++)
+            {
+                var mesh = AF.Client.Visuals.LowPolyMeshFactory.CreateMeshByName(expectedMeshes[i]);
+                Assert.IsNotNull(mesh, $"Failed to create {expectedMeshes[i]}.");
+                Assert.Greater(mesh.vertexCount, 0, $"{expectedMeshes[i]} has no vertices.");
+                Assert.AreEqual(mesh.vertexCount, mesh.colors.Length, $"{expectedMeshes[i]} must populate vertex colors.");
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void HomesteadPhase2_ModelRegistry_MultiColorStructures_CropsAndLifeTools_AreValid()
+        {
+            var registry = Resources.Load<AF.Client.Homestead.AFHomesteadModelRegistry>(
+                AF.Client.Homestead.AFHomesteadModelRegistry.ResourcePath);
+            Assert.IsNotNull(registry, "Missing Resources/AFHomesteadModelRegistry.asset.");
+            Assert.IsNotNull(registry.cozyVertexPropMaterial, "cozyVertexPropMaterial missing on AFHomesteadModelRegistry.");
+            Assert.AreEqual("AF/StylizedToon", registry.cozyVertexPropMaterial.shader.name);
+            Assert.GreaterOrEqual(registry.cozyVertexPropMaterial.GetFloat("_UseVertexColor"), 0.99f);
+
+            string[] multiColorMeshes =
+            {
+                "Mesh_BedCottage",
+                "Mesh_Forge",
+                "Mesh_CookingStation",
+                "Mesh_AlchemyCauldron",
+                "Mesh_FarmShopStand",
+                "Mesh_PortalArch",
+                "Mesh_FarmPlotFrame",
+                "Mesh_Crop_Strawberry",
+                "Mesh_Crop_Pumpkin",
+                "Mesh_Crop_Sunflower",
+                "Mesh_Tool_Hoe",
+                "Mesh_Tool_WateringCan",
+                "Mesh_Tool_Axe",
+                "Mesh_Tool_Pickaxe",
+                "Mesh_FishingRod"
+            };
+
+            var uniqueColors = new System.Collections.Generic.HashSet<Color32>();
+            for (int i = 0; i < multiColorMeshes.Length; i++)
+            {
+                var mesh = AF.Client.Visuals.LowPolyMeshFactory.CreateMeshByName(multiColorMeshes[i]);
+                Assert.IsNotNull(mesh, $"Failed to create {multiColorMeshes[i]}.");
+                Assert.Greater(mesh.vertexCount, 0, $"{multiColorMeshes[i]} has 0 vertices.");
+                Assert.AreEqual(mesh.vertexCount, mesh.colors.Length, $"{multiColorMeshes[i]} must populate vertex colors.");
+
+                uniqueColors.Clear();
+                var cols = mesh.colors32;
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    uniqueColors.Add(cols[c]);
+                }
+                Assert.GreaterOrEqual(uniqueColors.Count, 2, $"{multiColorMeshes[i]} must have multi-color vertex parts.");
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+
+            var compactHoe = AF.Client.Visuals.LowPolyMeshFactory.CreateMeshByName("Mesh_Tool_Hoe");
+            Assert.IsNotNull(compactHoe);
+            Assert.Less(compactHoe.bounds.size.y, 0.55f, "Compact chibi Hoe mesh height must be under 0.55m.");
+            UnityEngine.Object.DestroyImmediate(compactHoe);
+        }
+
+        [Test]
+        public void HomesteadPhase4_ManorTierMeshes_And_Build2PaintRules_AreValid()
+        {
+            var dict = LowPolyMeshFactory.BuildAllMeshes();
+            Assert.IsTrue(dict.ContainsKey("Mesh_BedCottage_Tier2"), "Mesh_BedCottage_Tier2 must be registered.");
+            Assert.IsTrue(dict.ContainsKey("Mesh_BedCottage_Tier3"), "Mesh_BedCottage_Tier3 must be registered.");
+
+            var tier1 = dict["Mesh_BedCottage"];
+            var tier2 = dict["Mesh_BedCottage_Tier2"];
+            var tier3 = dict["Mesh_BedCottage_Tier3"];
+            Assert.Greater(tier2.bounds.size.x, tier1.bounds.size.x, "Tier 2 farmhouse must be wider than Tier 1 cottage.");
+            Assert.Greater(tier3.bounds.size.x, tier2.bounds.size.x, "Tier 3 manor must be wider than Tier 2 farmhouse.");
+            Assert.Greater(tier3.bounds.size.y, tier2.bounds.size.y, "Tier 3 manor must be taller than Tier 2 farmhouse.");
+
+            foreach (string meshName in new[] { "Mesh_BedCottage_Tier2", "Mesh_BedCottage_Tier3" })
+            {
+                var mesh = dict[meshName];
+                Assert.Greater(mesh.vertexCount, 20, $"{meshName} should have rich geometry.");
+                Assert.AreEqual(mesh.vertexCount, mesh.colors.Length, $"{meshName} must populate vertex colors.");
+                var colors = new HashSet<Color32>(mesh.colors32);
+                Assert.GreaterOrEqual(colors.Count, 3, $"{meshName} must have >=3 vertex colors.");
+            }
+
+            foreach (var mesh in dict.Values)
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+
+            Assert.IsTrue(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.StonePath));
+            Assert.IsTrue(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.Fence));
+            Assert.IsTrue(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.FarmPlot));
+            Assert.IsTrue(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.FlowerBed));
+            Assert.IsFalse(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.CookingStation));
+            Assert.IsFalse(HomesteadBuildModeController.IsDragPaintable(HomesteadStructureType.GloryMonument));
+        }
+
+        [Test]
+        public void LiquidGlassUi_ShadersMaterialsSpritesAndUrpFeature_AreValid()
+        {
+            Assert.IsNotNull(Shader.Find("AF/LiquidGlassBlur"), "AF/LiquidGlassBlur shader must exist and compile.");
+            Assert.IsNotNull(Shader.Find("AF/LiquidGlassUI"), "AF/LiquidGlassUI shader must exist and compile.");
+
+            Assert.IsNotNull(AFUiTheme.GlassRectSprite, "GlassRectSprite must be generated.");
+            Assert.IsNotNull(AFUiTheme.GlassPillSprite, "GlassPillSprite must be generated.");
+            Assert.IsNotNull(AFUiTheme.BackdropGlassMaterial, "BackdropGlassMaterial must resolve.");
+            Assert.IsNotNull(AFUiTheme.CardGlassMaterial, "CardGlassMaterial must resolve.");
+            Assert.IsNotNull(AFUiTheme.PillGlassMaterial, "PillGlassMaterial must resolve.");
+
+            var subAssets = AssetDatabase.LoadAllAssetsAtPath("Assets/_Project/Materials/AF_URP_Renderer.asset");
+            Assert.IsNotNull(subAssets, "AF_URP_Renderer.asset must exist.");
+            bool hasFeature = false;
+            foreach (var asset in subAssets)
+            {
+                if (asset is AFLiquidGlassCaptureFeature)
+                {
+                    hasFeature = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(hasFeature, "AFLiquidGlassCaptureFeature must be registered on AF_URP_Renderer.");
+            Assert.IsNotNull(Resources.Load<Material>("AFUI/Mat_LiquidGlassBlur"), "Mat_LiquidGlassBlur must exist in Resources/AFUI.");
+            Assert.IsNotNull(Resources.Load<Material>("AFUI/Mat_LiquidGlassBackdrop"), "Mat_LiquidGlassBackdrop must exist in Resources/AFUI.");
+            Assert.IsNotNull(Resources.Load<Material>("AFUI/Mat_LiquidGlassCard"), "Mat_LiquidGlassCard must exist in Resources/AFUI.");
+            Assert.IsNotNull(Resources.Load<Material>("AFUI/Mat_LiquidGlassPill"), "Mat_LiquidGlassPill must exist in Resources/AFUI.");
+
+            bool prev = ClientRuntimeConfig.LoadLiquidGlassBlur();
+            try
+            {
+                ClientRuntimeConfig.SaveLiquidGlassBlur(false);
+                Assert.IsFalse(ClientRuntimeConfig.LoadLiquidGlassBlur());
+                ClientRuntimeConfig.SaveLiquidGlassBlur(true);
+                Assert.IsTrue(ClientRuntimeConfig.LoadLiquidGlassBlur());
+            }
+            finally
+            {
+                ClientRuntimeConfig.SaveLiquidGlassBlur(prev);
+            }
         }
     }
 }

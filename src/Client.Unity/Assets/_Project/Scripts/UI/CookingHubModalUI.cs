@@ -39,6 +39,7 @@ namespace AF.Client.UI
 
         private readonly Dictionary<CookingTab, TextMeshProUGUI> _tabLabels = new Dictionary<CookingTab, TextMeshProUGUI>();
         private readonly Dictionary<CookingTab, Image> _tabBgs = new Dictionary<CookingTab, Image>();
+        private AFSlidingTabIndicator _tabSlideIndicator;
 
         private bool _consumeImmediately = true;
         private bool _isBusy;
@@ -279,6 +280,25 @@ namespace AF.Client.UI
             RefreshAll();
         }
 
+        private void EnsureAndMoveTabIndicator()
+        {
+            if (_modalRoot == null) return;
+            if (_tabSlideIndicator == null)
+            {
+                var win = _modalRoot.transform.Find("Window") as RectTransform;
+                var tabBar = _modalRoot.transform.Find("Window/TabBar") as RectTransform;
+                if (win != null && tabBar != null)
+                {
+                    _tabSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(tabBar, win, "SlidingTabPill");
+                    _tabSlideIndicator.PillRect.SetSiblingIndex(tabBar.GetSiblingIndex());
+                }
+            }
+            if (_tabSlideIndicator != null && _tabBgs.TryGetValue(ActiveTab, out var activeImg) && activeImg != null)
+            {
+                _tabSlideIndicator.SetTarget(activeImg.rectTransform);
+            }
+        }
+
         private void OnLanguageChanged(GameLanguage _)
         {
             if (IsOpen) RefreshAll();
@@ -320,8 +340,14 @@ namespace AF.Client.UI
             }
             foreach (var kvp in _tabBgs)
             {
-                if (kvp.Value != null) kvp.Value.color = kvp.Key == ActiveTab ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
+                if (kvp.Value != null)
+                {
+                    kvp.Value.color = kvp.Key == ActiveTab
+                        ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                        : new Color(0.14f, 0.20f, 0.30f, 0.42f);
+                }
             }
+            EnsureAndMoveTabIndicator();
 
             if (_contentRoot == null) return;
             AFUiTheme.ClearChildren(_contentRoot);

@@ -26,6 +26,7 @@ namespace AF.Client.UI
 
         private GameObject _barRoot;
         private TextMeshProUGUI _titleText;
+        private TextMeshProUGUI _resourcesText;
         private TextMeshProUGUI _rotationBadgeText;
         private TextMeshProUGUI _refundHintText;
 
@@ -37,6 +38,8 @@ namespace AF.Client.UI
         private Button _demolishBtn;
         private Image _demolishBtnBg;
         private TextMeshProUGUI _demolishBtnLabel;
+        private Button _upgradeBaseBtn;
+        private TextMeshProUGUI _upgradeBaseBtnLabel;
         private Button _exitBtn;
         private TextMeshProUGUI _exitBtnLabel;
 
@@ -67,6 +70,7 @@ namespace AF.Client.UI
             if (GameSessionState.Instance != null)
             {
                 GameSessionState.Instance.ProfileUpdated += OnProfileUpdated;
+                GameSessionState.Instance.HomesteadTierChanged += OnHomesteadTierChanged;
             }
             TryAutoBindController();
             RefreshState();
@@ -78,6 +82,7 @@ namespace AF.Client.UI
             if (GameSessionState.Instance != null)
             {
                 GameSessionState.Instance.ProfileUpdated -= OnProfileUpdated;
+                GameSessionState.Instance.HomesteadTierChanged -= OnHomesteadTierChanged;
             }
             if (_controller != null)
             {
@@ -143,7 +148,11 @@ namespace AF.Client.UI
             {
                 _barRoot = existing;
                 BindExistingWidgets();
-                if (_structureButtons.Count == expectedStructCount && _rotateBtn != null && _exitBtn != null)
+                if (_structureButtons.Count == expectedStructCount
+                    && _rotateBtn != null
+                    && _exitBtn != null
+                    && _upgradeBaseBtn != null
+                    && _resourcesText != null)
                 {
                     RefreshState();
                     return;
@@ -167,6 +176,7 @@ namespace AF.Client.UI
         {
             _structureButtons.Clear();
             _titleText = _barRoot.transform.Find("HeaderRow/Title")?.GetComponent<TextMeshProUGUI>();
+            _resourcesText = _barRoot.transform.Find("HeaderRow/Resources")?.GetComponent<TextMeshProUGUI>();
             _rotationBadgeText = _barRoot.transform.Find("HeaderRow/RotationBadge")?.GetComponent<TextMeshProUGUI>();
             _refundHintText = _barRoot.transform.Find("FooterHint")?.GetComponent<TextMeshProUGUI>();
 
@@ -229,6 +239,14 @@ namespace AF.Client.UI
                     _demolishBtn.onClick.AddListener(OnDemolishClicked);
                 }
 
+                _upgradeBaseBtn = toolsRow.Find("UpgradeBaseBtn")?.GetComponent<Button>();
+                _upgradeBaseBtnLabel = toolsRow.Find("UpgradeBaseBtn/Label")?.GetComponent<TextMeshProUGUI>();
+                if (_upgradeBaseBtn != null)
+                {
+                    _upgradeBaseBtn.onClick.RemoveAllListeners();
+                    _upgradeBaseBtn.onClick.AddListener(OnUpgradeBaseClicked);
+                }
+
                 _exitBtn = toolsRow.Find("ExitBtn")?.GetComponent<Button>();
                 _exitBtnLabel = toolsRow.Find("ExitBtn/Label")?.GetComponent<TextMeshProUGUI>();
                 if (_exitBtn != null)
@@ -266,10 +284,13 @@ namespace AF.Client.UI
             headerHlg.childForceExpandWidth = false;
 
             _titleText = AFUiTheme.CreateText(headerRow, "Title", "HOMESTEAD BUILD MODE", 15f, true, AFUiTheme.TextGold);
-            _titleText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            _titleText.gameObject.AddComponent<LayoutElement>().minWidth = 220f;
 
-            _rotationBadgeText = AFUiTheme.CreateText(headerRow, "RotationBadge", "0°", 14f, true, AFUiTheme.TextPrimary, TextAlignmentOptions.MidlineRight);
-            _rotationBadgeText.gameObject.AddComponent<LayoutElement>().minWidth = 160f;
+            _resourcesText = AFUiTheme.CreateText(headerRow, "Resources", string.Empty, 13f, false, AFUiTheme.TextPrimary, TextAlignmentOptions.Center);
+            _resourcesText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            _rotationBadgeText = AFUiTheme.CreateText(headerRow, "RotationBadge", "0°", 13.5f, true, AFUiTheme.TextPrimary, TextAlignmentOptions.MidlineRight);
+            _rotationBadgeText.gameObject.AddComponent<LayoutElement>().minWidth = 270f;
 
             var structRow = AFUiTheme.CreateRect(bar, "StructuresRow");
             structRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 114f;
@@ -322,10 +343,11 @@ namespace AF.Client.UI
             toolsHlg.childControlHeight = true;
             toolsHlg.childForceExpandWidth = true;
 
-            (_rotateBtn, _rotateBtnLabel, _) = AFUiTheme.CreateButton(toolsRow, "RotateBtn", "Rotate [R]", AFUiTheme.ButtonDefault, OnRotateClicked, height: 34f, fontSize: 14f);
-            (_moveBtn, _moveBtnLabel, _moveBtnBg) = AFUiTheme.CreateButton(toolsRow, "MoveBtn", "Move", AFUiTheme.ButtonDefault, OnMoveClicked, height: 34f, fontSize: 14f);
-            (_demolishBtn, _demolishBtnLabel, _demolishBtnBg) = AFUiTheme.CreateButton(toolsRow, "DemolishBtn", "Demolish [X]", AFUiTheme.ButtonDanger, OnDemolishClicked, height: 34f, fontSize: 14f);
-            (_exitBtn, _exitBtnLabel, _) = AFUiTheme.CreateButton(toolsRow, "ExitBtn", "Exit [B]", AFUiTheme.ButtonMuted, OnExitClicked, height: 34f, fontSize: 14f);
+            (_rotateBtn, _rotateBtnLabel, _) = AFUiTheme.CreateButton(toolsRow, "RotateBtn", "Rotate [R]", AFUiTheme.ButtonDefault, OnRotateClicked, height: 34f, fontSize: 13.5f);
+            (_moveBtn, _moveBtnLabel, _moveBtnBg) = AFUiTheme.CreateButton(toolsRow, "MoveBtn", "Move", AFUiTheme.ButtonDefault, OnMoveClicked, height: 34f, fontSize: 13.5f);
+            (_demolishBtn, _demolishBtnLabel, _demolishBtnBg) = AFUiTheme.CreateButton(toolsRow, "DemolishBtn", "Demolish [X]", AFUiTheme.ButtonDanger, OnDemolishClicked, height: 34f, fontSize: 13.5f);
+            (_upgradeBaseBtn, _upgradeBaseBtnLabel, _) = AFUiTheme.CreateButton(toolsRow, "UpgradeBaseBtn", "Nâng Cấp Nhà", AFUiTheme.ButtonActive, OnUpgradeBaseClicked, height: 34f, fontSize: 13f);
+            (_exitBtn, _exitBtnLabel, _) = AFUiTheme.CreateButton(toolsRow, "ExitBtn", "Exit [B]", AFUiTheme.ButtonMuted, OnExitClicked, height: 34f, fontSize: 13.5f);
 
             _refundHintText = AFUiTheme.CreateText(bar, "FooterHint", string.Empty, 12f, false, AFUiTheme.TextSecondary, TextAlignmentOptions.Center);
             _refundHintText.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
@@ -363,6 +385,26 @@ namespace AF.Client.UI
             RefreshState();
         }
 
+        private void OnUpgradeBaseClicked()
+        {
+            AudioSettingsManager.PlayClick();
+            var session = GameSessionState.Instance;
+            if (session.TryUpgradeHomesteadTier(out int newTier, out string errorCode))
+            {
+                AudioSettingsManager.PlayCraftSuccess();
+                session.SetStatus($"Đã nâng cấp Căn Cứ lên Cấp {newTier}!");
+            }
+            else
+            {
+                string errMsg = errorCode == "MAX_TIER_REACHED"
+                    ? "Căn Cứ đã đạt cấp tối đa (Cấp 3)!"
+                    : LocalizationManager.GetErrorMessage(errorCode);
+                session.SetStatus(errMsg);
+                session.PushToast(errMsg);
+            }
+            RefreshState();
+        }
+
         private void OnExitClicked()
         {
             AudioSettingsManager.PlayClick();
@@ -372,6 +414,7 @@ namespace AF.Client.UI
 
         private void OnLanguageChanged(GameLanguage _) => RefreshState();
         private void OnProfileUpdated() => RefreshState();
+        private void OnHomesteadTierChanged(int _) => RefreshState();
 
         public void RefreshState()
         {
@@ -390,6 +433,31 @@ namespace AF.Client.UI
             if (_exitBtnLabel != null) _exitBtnLabel.text = LocalizationManager.Get("ui.exit_build");
             if (_refundHintText != null) _refundHintText.text = LocalizationManager.Get("ui.refund_half");
 
+            var session = GameSessionState.HasInstance ? GameSessionState.Instance : null;
+            int currentTier = session != null ? session.HomesteadTier : 1;
+            if (_resourcesText != null)
+            {
+                long gold = session?.Profile?.Gold ?? 0;
+                int wood = GetOwnedItemCount("mat_wood");
+                int stone = GetOwnedItemCount("mat_stone");
+                _resourcesText.text = $"Vàng: {gold}G  |  Gỗ: {wood}  |  Đá: {stone}  |  Căn Cứ Cấp {currentTier}/{GameSessionState.MaxHomesteadTier}";
+            }
+
+            if (_upgradeBaseBtn != null && _upgradeBaseBtnLabel != null)
+            {
+                if (currentTier < GameSessionState.MaxHomesteadTier && session != null)
+                {
+                    var cost = session.GetHomesteadTierCost(currentTier + 1);
+                    _upgradeBaseBtnLabel.text = $"Nâng Nhà Cấp {cost.TargetTier} ({cost.GoldCost}G/{cost.WoodCost}Gỗ/{cost.StoneCost}Đá)";
+                    _upgradeBaseBtn.interactable = true;
+                }
+                else
+                {
+                    _upgradeBaseBtnLabel.text = $"Trang Viên Cấp {currentTier} (Tối Đa)";
+                    _upgradeBaseBtn.interactable = false;
+                }
+            }
+
             if (_controller != null && _rotationBadgeText != null)
             {
                 string modeLabel = _controller.SelectedMode == HomesteadBuildTool.Move
@@ -397,7 +465,11 @@ namespace AF.Client.UI
                     : (_controller.SelectedMode == HomesteadBuildTool.Demolish
                         ? LocalizationManager.Get("ui.demolish")
                         : LocalizationManager.Get("ui.place"));
-                _rotationBadgeText.text = $"{modeLabel}  •  {_controller.CurrentRotationDegrees}°";
+                string dragBadge = _controller.SelectedMode == HomesteadBuildTool.Place
+                                   && HomesteadBuildModeController.IsDragPaintable(_controller.SelectedStructure)
+                    ? "  •  [Kéo đặt hàng loạt]"
+                    : string.Empty;
+                _rotationBadgeText.text = $"{modeLabel}  •  {_controller.CurrentRotationDegrees}°{dragBadge}";
             }
 
             if (_moveBtnBg != null)

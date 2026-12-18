@@ -27,6 +27,7 @@ namespace AF.Client.Homestead
 
         private void Update()
         {
+            transform.Rotate(0f, 38f * Time.deltaTime, 0f);
             _tickTimer -= Time.deltaTime;
             if (_tickTimer <= 0f)
             {
@@ -51,7 +52,7 @@ namespace AF.Client.Homestead
             if (watered > 0)
             {
                 session.SetMyHomestead(hs);
-                FarmFeedbackVfx.SpawnWaterSplash(transform.position);
+                FarmFeedbackVfx.SpawnSprinklerSpray(transform.position);
                 AudioSettingsManager.PlayWaterSplash();
                 session.SetStatus(LocalizationManager.Format("status.SPRINKLER_WATERED", watered));
             }

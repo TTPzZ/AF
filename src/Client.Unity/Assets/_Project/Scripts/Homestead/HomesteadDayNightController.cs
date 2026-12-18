@@ -119,39 +119,49 @@ namespace AF.Client.Homestead
             float t = normalizedTimeOfDay;
             Color sunColor;
             Color skyAmbient;
+            Color equatorAmbient;
+            Color groundAmbient;
             Color fogColor;
             float sunIntensity;
 
-            if (t >= 0.25f && t < 0.55f) // Morning -> Midday (06:00 -> 13:12)
+            if (t >= 0.22f && t < 0.34f) // Cozy Dawn / Morning (05:17 -> 08:10)
             {
-                float k = Mathf.InverseLerp(0.25f, 0.55f, t);
-                sunColor = Color.Lerp(new Color(1.0f, 0.86f, 0.68f), new Color(1.0f, 0.96f, 0.88f), k);
-                skyAmbient = Color.Lerp(new Color(0.54f, 0.62f, 0.78f), new Color(0.60f, 0.72f, 0.86f), k);
-                fogColor = Color.Lerp(new Color(0.75f, 0.78f, 0.84f), new Color(0.70f, 0.78f, 0.86f), k);
-                sunIntensity = Mathf.Lerp(1.05f, 1.30f, k);
+                float k = Mathf.InverseLerp(0.22f, 0.34f, t);
+                sunColor = Color.Lerp(new Color(1.0f, 0.72f, 0.56f), new Color(1.0f, 0.94f, 0.84f), k);
+                skyAmbient = Color.Lerp(new Color(0.56f, 0.48f, 0.68f), new Color(0.58f, 0.68f, 0.88f), k);
+                equatorAmbient = Color.Lerp(new Color(0.54f, 0.42f, 0.52f), new Color(0.48f, 0.54f, 0.68f), k);
+                groundAmbient = Color.Lerp(new Color(0.24f, 0.20f, 0.30f), new Color(0.28f, 0.28f, 0.36f), k);
+                fogColor = Color.Lerp(new Color(0.84f, 0.68f, 0.66f), new Color(0.76f, 0.85f, 0.92f), k);
+                sunIntensity = Mathf.Lerp(0.88f, 1.24f, k);
             }
-            else if (t >= 0.55f && t < 0.78f) // Afternoon -> Golden Hour (13:12 -> 18:43)
+            else if (t >= 0.34f && t < 0.66f) // Crisp Cozy Day (08:10 -> 15:50)
             {
-                float k = Mathf.InverseLerp(0.55f, 0.78f, t);
-                sunColor = Color.Lerp(new Color(1.0f, 0.96f, 0.88f), new Color(1.0f, 0.64f, 0.36f), k);
-                skyAmbient = Color.Lerp(new Color(0.60f, 0.72f, 0.86f), new Color(0.56f, 0.44f, 0.52f), k);
-                fogColor = Color.Lerp(new Color(0.70f, 0.78f, 0.86f), new Color(0.66f, 0.50f, 0.44f), k);
-                sunIntensity = Mathf.Lerp(1.30f, 0.92f, k);
+                float k = Mathf.InverseLerp(0.34f, 0.66f, t);
+                sunColor = Color.Lerp(new Color(1.0f, 0.94f, 0.84f), new Color(1.0f, 0.92f, 0.76f), k);
+                skyAmbient = Color.Lerp(new Color(0.58f, 0.68f, 0.88f), new Color(0.62f, 0.72f, 0.88f), k);
+                equatorAmbient = new Color(0.48f, 0.54f, 0.68f);
+                groundAmbient = new Color(0.28f, 0.28f, 0.36f);
+                fogColor = Color.Lerp(new Color(0.76f, 0.85f, 0.92f), new Color(0.78f, 0.84f, 0.88f), k);
+                sunIntensity = Mathf.Lerp(1.24f, 1.32f, Mathf.Sin(k * Mathf.PI));
             }
-            else if (t >= 0.78f && t < 0.86f) // Dusk -> Night
+            else if (t >= 0.66f && t < 0.82f) // Honey Golden Hour & Dusk (15:50 -> 19:40)
             {
-                float k = Mathf.InverseLerp(0.78f, 0.86f, t);
-                sunColor = Color.Lerp(new Color(1.0f, 0.64f, 0.36f), new Color(0.45f, 0.56f, 0.88f), k);
-                skyAmbient = Color.Lerp(new Color(0.56f, 0.44f, 0.52f), new Color(0.24f, 0.30f, 0.48f), k);
-                fogColor = Color.Lerp(new Color(0.66f, 0.50f, 0.44f), new Color(0.14f, 0.18f, 0.30f), k);
-                sunIntensity = Mathf.Lerp(0.92f, 0.48f, k);
+                float k = Mathf.InverseLerp(0.66f, 0.82f, t);
+                sunColor = Color.Lerp(new Color(1.0f, 0.90f, 0.72f), new Color(1.0f, 0.58f, 0.34f), k);
+                skyAmbient = Color.Lerp(new Color(0.62f, 0.70f, 0.86f), new Color(0.44f, 0.38f, 0.56f), k);
+                equatorAmbient = Color.Lerp(new Color(0.50f, 0.52f, 0.64f), new Color(0.56f, 0.40f, 0.44f), k);
+                groundAmbient = Color.Lerp(new Color(0.28f, 0.28f, 0.36f), new Color(0.22f, 0.18f, 0.28f), k);
+                fogColor = Color.Lerp(new Color(0.78f, 0.82f, 0.84f), new Color(0.54f, 0.42f, 0.48f), k);
+                sunIntensity = Mathf.Lerp(1.22f, 0.72f, k);
             }
-            else // Night -> Dawn
+            else // Cozy Moonlit Night -> Pre-Dawn
             {
-                sunColor = new Color(0.45f, 0.56f, 0.88f);
-                skyAmbient = new Color(0.24f, 0.30f, 0.48f);
-                fogColor = new Color(0.14f, 0.18f, 0.30f);
-                sunIntensity = 0.48f;
+                sunColor = new Color(0.50f, 0.62f, 0.92f);
+                skyAmbient = new Color(0.26f, 0.32f, 0.52f);
+                equatorAmbient = new Color(0.22f, 0.26f, 0.42f);
+                groundAmbient = new Color(0.14f, 0.16f, 0.26f);
+                fogColor = new Color(0.15f, 0.19f, 0.32f);
+                sunIntensity = 0.52f;
             }
 
             if (_sunLight != null)
@@ -164,15 +174,20 @@ namespace AF.Client.Homestead
             }
 
             RenderSettings.ambientSkyColor = skyAmbient;
+            RenderSettings.ambientEquatorColor = equatorAmbient;
+            RenderSettings.ambientGroundColor = groundAmbient;
             RenderSettings.fogColor = fogColor;
 
-            float lanternBoost = IsNight ? 2.8f : (t >= 0.72f ? 2.1f : 1.15f);
+            float baseLantern = IsNight ? 2.85f : (t >= 0.70f ? 2.25f : 1.15f);
+            float timeSec = Time.time;
             for (int i = 0; i < _lanternLights.Count; i++)
             {
-                if (_lanternLights[i] != null)
-                {
-                    _lanternLights[i].intensity = lanternBoost;
-                }
+                var l = _lanternLights[i];
+                if (l == null) continue;
+                float flicker = 1f
+                    + Mathf.Sin(timeSec * 7.3f + i * 2.1f) * 0.06f
+                    + Mathf.Sin(timeSec * 13.1f + i * 3.7f) * 0.035f;
+                l.intensity = baseLantern * flicker;
             }
         }
     }

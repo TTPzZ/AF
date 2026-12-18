@@ -402,6 +402,7 @@ namespace AF.Client.Homestead
                     var profRes = await client.GetMyProfileAsync();
                     if (profRes.Success && profRes.Data != null) session.SetProfile(profRes.Data);
                     session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
+                    FarmFeedbackVfx.SpawnDirtPuff(transform.position);
                     AudioSettingsManager.PlayPlantSeed();
                     _bounceTimer = 0.30f;
                 }
@@ -514,6 +515,7 @@ namespace AF.Client.Homestead
                 if (planted > 0)
                 {
                     session.SetStatus(LocalizationManager.Format("status.PLANTED", plotIndex + 1));
+                    FarmFeedbackVfx.SpawnDirtPuff(transform.position);
                     AudioSettingsManager.PlayPlantSeed();
                     _bounceTimer = 0.30f;
                 }
@@ -876,17 +878,30 @@ namespace AF.Client.Homestead
 
             if (_cropRenderer != null)
             {
-                Color col = stage switch
+                var mat = _cropRenderer.material;
+                bool usesVertexColor = mat.HasProperty("_UseVertexColor") && mat.GetFloat("_UseVertexColor") > 0.5f;
+
+                Color col;
+                if (usesVertexColor)
                 {
-                    0 => new Color(0.36f, 0.84f, 0.34f),
-                    1 => new Color(0.22f, 0.72f, 0.28f),
-                    _ => GetCropReadyColor(baseCrop)
-                };
+                    col = (stage == 2 && (baseCrop == "crop_herb" || baseCrop == "crop_fiber"))
+                        ? Color.Lerp(Color.white, GetCropReadyColor(baseCrop), 0.45f)
+                        : Color.white;
+                }
+                else
+                {
+                    col = stage switch
+                    {
+                        0 => new Color(0.36f, 0.84f, 0.34f),
+                        1 => new Color(0.22f, 0.72f, 0.28f),
+                        _ => GetCropReadyColor(baseCrop)
+                    };
+                }
+
                 if ((mutations & CropMutationFlags.Golden) != 0) col = Color.Lerp(col, new Color(1.0f, 0.85f, 0.18f), 0.65f);
                 if ((mutations & CropMutationFlags.Crystal) != 0) col = Color.Lerp(col, new Color(0.32f, 0.92f, 1.0f), 0.50f);
                 if ((mutations & CropMutationFlags.Moonlit) != 0) col = Color.Lerp(col, new Color(0.75f, 0.45f, 1.0f), 0.48f);
 
-                var mat = _cropRenderer.material;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
                 mat.color = col;
 

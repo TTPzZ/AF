@@ -41,6 +41,7 @@ namespace AF.Client.UI
 
         private readonly Dictionary<ForgeHubTab, Image> _tabBgs = new Dictionary<ForgeHubTab, Image>();
         private readonly Dictionary<ForgeHubTab, TextMeshProUGUI> _tabLabels = new Dictionary<ForgeHubTab, TextMeshProUGUI>();
+        private AFSlidingTabIndicator _tabSlideIndicator;
 
         private void Awake()
         {
@@ -304,7 +305,32 @@ namespace AF.Client.UI
             foreach (var kv in keys)
             {
                 if (_tabLabels.TryGetValue(kv.Key, out var lbl) && lbl != null) lbl.text = LocalizationManager.Get(kv.Value);
-                if (_tabBgs.TryGetValue(kv.Key, out var bg) && bg != null) bg.color = kv.Key == ActiveTab ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
+                if (_tabBgs.TryGetValue(kv.Key, out var bg) && bg != null)
+                {
+                    bg.color = kv.Key == ActiveTab
+                        ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                        : new Color(0.14f, 0.20f, 0.30f, 0.42f);
+                }
+            }
+            EnsureAndMoveTabIndicator();
+        }
+
+        private void EnsureAndMoveTabIndicator()
+        {
+            if (_modalRoot == null) return;
+            if (_tabSlideIndicator == null)
+            {
+                var win = _modalRoot.transform.Find("Window") as RectTransform;
+                var tabRow = _modalRoot.transform.Find("Window/TabRow") as RectTransform;
+                if (win != null && tabRow != null)
+                {
+                    _tabSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(tabRow, win, "SlidingTabPill");
+                    _tabSlideIndicator.PillRect.SetSiblingIndex(tabRow.GetSiblingIndex());
+                }
+            }
+            if (_tabSlideIndicator != null && _tabBgs.TryGetValue(ActiveTab, out var activeImg) && activeImg != null)
+            {
+                _tabSlideIndicator.SetTarget(activeImg.rectTransform);
             }
         }
 

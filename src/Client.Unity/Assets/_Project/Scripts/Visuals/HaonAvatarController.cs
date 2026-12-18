@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using AF.Client.Combat;
 using AF.Client.Core;
+using AF.Client.Homestead;
 using AF.Shared.Enums;
 using UnityEngine;
 
@@ -13,7 +14,8 @@ namespace AF.Client.Visuals
         FishingRod = 1,
         Pickaxe = 2,
         Axe = 3,
-        Shovel = 4
+        Shovel = 4,
+        WateringCan = 5
     }
 
     [Serializable]
@@ -75,6 +77,16 @@ namespace AF.Client.Visuals
         [SerializeField] private Texture2D customBowTexture;
         [SerializeField] private GameObject customArrowPrefab;
         [SerializeField] private Texture2D customArrowTexture;
+        [SerializeField] private GameObject customHoePrefab;
+        [SerializeField] private Texture2D customHoeTexture;
+        [SerializeField] private GameObject customWateringCanPrefab;
+        [SerializeField] private Texture2D customWateringCanTexture;
+        [SerializeField] private GameObject customAxePrefab;
+        [SerializeField] private Texture2D customAxeTexture;
+        [SerializeField] private GameObject customPickaxePrefab;
+        [SerializeField] private Texture2D customPickaxeTexture;
+        [SerializeField] private GameObject customFishingRodPrefab;
+        [SerializeField] private Texture2D customFishingRodTexture;
 
         [Header("Animation & Ground Shadow")]
         [SerializeField] private RuntimeAnimatorController humanoidController;
@@ -110,9 +122,11 @@ namespace AF.Client.Visuals
         private BowStringController _bowStringController;
         private GameObject _shieldObj;
         private GameObject _rodObj;
+        private Transform _fishingRodTip;
         private GameObject _pickaxeObj;
         private GameObject _axeObj;
         private GameObject _shovelObj;
+        private GameObject _wateringCanObj;
 
         private string _activeSkinId = string.Empty;
         private WeaponArchetype _activeWeapon = WeaponArchetype.LightSword;
@@ -133,7 +147,43 @@ namespace AF.Client.Visuals
         public bool HasCustomBow => customBowPrefab != null;
         public GameObject CustomArrowPrefab => customArrowPrefab;
         public Texture2D CustomArrowTexture => customArrowTexture;
+        public HaonToolKind ActiveToolKind => _tempTool != HaonToolKind.None ? _tempTool : _persistentTool;
         public bool HasLoadedVariantPrefab => utcDefaultPrefab != null || yukoGardenPrefab != null || misakiChefPrefab != null || customCharacters.Count > 0;
+
+        public bool HasLifeToolVisual(HaonToolKind tool)
+        {
+            return GetLifeToolObject(tool) != null;
+        }
+
+        public GameObject GetLifeToolObject(HaonToolKind tool)
+        {
+            return tool switch
+            {
+                HaonToolKind.FishingRod => _rodObj,
+                HaonToolKind.Pickaxe => _pickaxeObj,
+                HaonToolKind.Axe => _axeObj,
+                HaonToolKind.Shovel => _shovelObj,
+                HaonToolKind.WateringCan => _wateringCanObj,
+                _ => null
+            };
+        }
+
+        public bool TryGetFishingRodTipWorld(out Vector3 tipWorld)
+        {
+            if (_rodObj != null)
+            {
+                if (_fishingRodTip != null)
+                {
+                    tipWorld = _fishingRodTip.position;
+                    return true;
+                }
+                tipWorld = _rodObj.transform.TransformPoint(new Vector3(0f, 1.26f, 0.06f));
+                return true;
+            }
+
+            tipWorld = Vector3.zero;
+            return false;
+        }
 
         public static event Action<HaonAvatarController> AvatarApplied;
 
@@ -208,6 +258,25 @@ namespace AF.Client.Visuals
             customBowTexture = bowBaseMap;
             customArrowPrefab = arrowPrefab;
             customArrowTexture = arrowBaseMap;
+        }
+
+        public void ConfigureLifeToolAssets(
+            GameObject hoePrefab = null, Texture2D hoeTex = null,
+            GameObject wateringCanPrefab = null, Texture2D wateringCanTex = null,
+            GameObject axePrefabCustom = null, Texture2D axeTex = null,
+            GameObject pickaxePrefabCustom = null, Texture2D pickaxeTex = null,
+            GameObject fishingRodPrefabCustom = null, Texture2D fishingRodTex = null)
+        {
+            customHoePrefab = hoePrefab;
+            customHoeTexture = hoeTex;
+            customWateringCanPrefab = wateringCanPrefab;
+            customWateringCanTexture = wateringCanTex;
+            customAxePrefab = axePrefabCustom;
+            customAxeTexture = axeTex;
+            customPickaxePrefab = pickaxePrefabCustom;
+            customPickaxeTexture = pickaxeTex;
+            customFishingRodPrefab = fishingRodPrefabCustom;
+            customFishingRodTexture = fishingRodTex;
         }
 
         public void ConfigureModularArmorSets(List<ModularArmorSetBinding> sets)
@@ -572,6 +641,11 @@ namespace AF.Client.Visuals
         public void SetPersistentTool(HaonToolKind tool)
         {
             _persistentTool = tool;
+            if (tool != HaonToolKind.None)
+            {
+                _tempTool = HaonToolKind.None;
+                _tempToolTimer = 0f;
+            }
             RefreshEquippedPropsVisibility();
         }
 
@@ -943,11 +1017,13 @@ namespace AF.Client.Visuals
             _arcaneStaffObj = customStaffPrefab != null
                 ? AttachCustomStaffProp(customStaffPrefab, customStaffTexture, _propRightMount, "Prop_ArcaneStaff", targetWorldLength: 1.48f, forwardTiltRatio: 0.12f, outwardTiltRatio: 0.32f)
                 : BuildArcaneStaffProp(_propRightMount);
+            _fishingRodTip = null;
             _bowObj = AttachCustomBowProp(customBowPrefab, customBowTexture, _propLeftMount, "Prop_ArcherBow", targetWorldHeight: 1.05f);
-            _rodObj = AttachPropPrefab(fishingRodPrefab, _propRightMount, "Prop_FishingRod");
-            _pickaxeObj = AttachPropPrefab(pickaxePrefab, _propRightMount, "Prop_Pickaxe");
-            _axeObj = AttachPropPrefab(axePrefab, _propRightMount, "Prop_Axe");
-            _shovelObj = AttachPropPrefab(shovelPrefab, _propRightMount, "Prop_Shovel");
+            _rodObj = AttachLifeToolProp(customFishingRodPrefab, customFishingRodTexture, "Mesh_FishingRod", _propRightMount, "Prop_FishingRod", 1.15f, isWateringCan: false);
+            _pickaxeObj = AttachLifeToolProp(customPickaxePrefab, customPickaxeTexture, "Mesh_Tool_Pickaxe", _propRightMount, "Prop_Pickaxe", 0.62f, isWateringCan: false);
+            _axeObj = AttachLifeToolProp(customAxePrefab, customAxeTexture, "Mesh_Tool_Axe", _propRightMount, "Prop_Axe", 0.58f, isWateringCan: false);
+            _shovelObj = AttachLifeToolProp(customHoePrefab, customHoeTexture, "Mesh_Tool_Hoe", _propRightMount, "Prop_Shovel", 0.44f, isWateringCan: false);
+            _wateringCanObj = AttachLifeToolProp(customWateringCanPrefab, customWateringCanTexture, "Mesh_Tool_WateringCan", _propRightMount, "Prop_WateringCan", 0.42f, isWateringCan: true);
         }
 
         private bool ShouldApplyGreatSwordLeftHandIk()
@@ -1500,6 +1576,149 @@ namespace AF.Client.Visuals
             return go;
         }
 
+        private GameObject AttachLifeToolProp(
+            GameObject customPrefab,
+            Texture2D baseMap,
+            string fallbackMeshName,
+            Transform mount,
+            string propName,
+            float targetWorldLength,
+            bool isWateringCan)
+        {
+            if (mount == null) return null;
+
+            var pivot = new GameObject(propName);
+            pivot.transform.SetParent(mount, false);
+            pivot.transform.localPosition = Vector3.zero;
+            pivot.transform.localRotation = Quaternion.identity;
+            pivot.transform.localScale = Vector3.one;
+
+            GameObject model;
+            if (customPrefab != null)
+            {
+                model = Instantiate(customPrefab, pivot.transform, false);
+                model.transform.localPosition = Vector3.zero;
+                StripChildAnimators(model);
+                StripVisualColliders(model);
+                UpgradeCustomMaterialsToUrp(model, baseMap);
+            }
+            else
+            {
+                model = new GameObject($"{propName}_Mesh");
+                model.transform.SetParent(pivot.transform, false);
+                var mf = model.AddComponent<MeshFilter>();
+                mf.sharedMesh = LowPolyMeshFactory.CreateMeshByName(fallbackMeshName);
+                var mr = model.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = AFHomesteadModelRegistry.GetCozyVertexPropMaterial();
+            }
+
+            bool isGuideDummy = mount.name.StartsWith("GuideDummy", StringComparison.Ordinal);
+            if (isGuideDummy)
+            {
+                pivot.transform.localPosition = Vector3.zero;
+                pivot.transform.localRotation = isWateringCan ? Quaternion.identity : Quaternion.Euler(90f, 0f, 0f);
+            }
+            else
+            {
+                Transform indexProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? (_avatarAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal)
+                        ?? _avatarAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal))
+                    : null;
+                Transform thumbProx = _avatarAnimator != null && _avatarAnimator.isHuman
+                    ? _avatarAnimator.GetBoneTransform(HumanBodyBones.RightThumbProximal)
+                    : null;
+
+                bool oriented = false;
+                if (indexProx != null && thumbProx != null)
+                {
+                    Vector3 handVec = indexProx.position - mount.position;
+                    float handSpan = handVec.magnitude;
+                    if (handSpan > 0.0001f)
+                    {
+                        Vector3 fingerDir = handVec / handSpan;
+                        Vector3 thumbDir = (thumbProx.position - mount.position).normalized;
+                        Vector3 bladeDir = Vector3.ProjectOnPlane(thumbDir, fingerDir).normalized;
+                        if (bladeDir.sqrMagnitude > 0.01f)
+                        {
+                            Vector3 palmDir = Vector3.Cross(fingerDir, bladeDir).normalized;
+                            pivot.transform.position = mount.position + fingerDir * (handSpan * 0.90f) + palmDir * (handSpan * 0.45f);
+                            if (isWateringCan)
+                            {
+                                Vector3 upDir = (bladeDir - palmDir * 0.25f).normalized;
+                                Vector3 spoutForward = Vector3.ProjectOnPlane(fingerDir, upDir).normalized;
+                                if (spoutForward.sqrMagnitude < 0.01f) spoutForward = fingerDir;
+                                pivot.transform.rotation = Quaternion.LookRotation(spoutForward, upDir);
+                            }
+                            else
+                            {
+                                Vector3 tiltedDir = (bladeDir + fingerDir * 0.22f - palmDir * 0.30f).normalized;
+                                Vector3 orthoForward = Vector3.ProjectOnPlane(fingerDir, tiltedDir).normalized;
+                                if (orthoForward.sqrMagnitude < 0.01f) orthoForward = fingerDir;
+                                pivot.transform.rotation = Quaternion.LookRotation(orthoForward, tiltedDir);
+                            }
+                            oriented = true;
+                        }
+                    }
+                }
+
+                if (!oriented)
+                {
+                    pivot.transform.localPosition = new Vector3(0f, 0.04f, 0.01f);
+                    pivot.transform.localRotation = isWateringCan ? Quaternion.identity : Quaternion.Euler(0f, 0f, -62f);
+                }
+            }
+
+            float curWorldLen = 0f;
+            var mfCheck = model.GetComponentInChildren<MeshFilter>(true);
+            if (mfCheck != null && mfCheck.sharedMesh != null)
+            {
+                Vector3 meshSize = mfCheck.sharedMesh.bounds.size;
+                Vector3 lossy = mfCheck.transform.lossyScale;
+                Vector3 unrotatedWorld = new Vector3(
+                    meshSize.x * Mathf.Abs(lossy.x),
+                    meshSize.y * Mathf.Abs(lossy.y),
+                    meshSize.z * Mathf.Abs(lossy.z));
+                curWorldLen = Mathf.Max(unrotatedWorld.x, Mathf.Max(unrotatedWorld.y, unrotatedWorld.z));
+            }
+
+            if (curWorldLen <= 0.0001f)
+            {
+                var mrCheck = model.GetComponentInChildren<Renderer>(true);
+                if (mrCheck != null)
+                {
+                    curWorldLen = Mathf.Max(mrCheck.bounds.size.x, Mathf.Max(mrCheck.bounds.size.y, mrCheck.bounds.size.z));
+                }
+            }
+
+            if (curWorldLen > 0.0001f)
+            {
+                float scaleFactor = Mathf.Clamp(targetWorldLength / curWorldLen, 0.01f, 200f);
+                pivot.transform.localScale = Vector3.one * scaleFactor;
+            }
+
+            if (string.Equals(propName, "Prop_FishingRod", StringComparison.Ordinal))
+            {
+                var tipObj = new GameObject("FishingRodTip");
+                tipObj.transform.SetParent(model.transform, false);
+                if (customPrefab == null)
+                {
+                    tipObj.transform.localPosition = new Vector3(0f, 1.26f, 0.06f);
+                }
+                else if (mfCheck != null && mfCheck.sharedMesh != null)
+                {
+                    Vector3 maxBounds = mfCheck.sharedMesh.bounds.max;
+                    tipObj.transform.localPosition = new Vector3(0f, maxBounds.y, 0f);
+                }
+                else
+                {
+                    tipObj.transform.localPosition = new Vector3(0f, 1.20f, 0f);
+                }
+                _fishingRodTip = tipObj.transform;
+            }
+
+            return pivot;
+        }
+
         private static GameObject BuildArcaneStaffProp(Transform mount)
         {
             if (mount == null) return null;
@@ -1551,7 +1770,7 @@ namespace AF.Client.Visuals
 
             if (_rightDaggerObj != null) _rightDaggerObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.LightSword);
             if (_leftDaggerObj != null) _leftDaggerObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.LightSword);
-            if (_shieldObj != null) _shieldObj.SetActive(_isShieldEquipped);
+            if (_shieldObj != null) _shieldObj.SetActive(!showTool && _isShieldEquipped);
             if (_greatSwordObj != null) _greatSwordObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.HeavyGreatsword);
             if (_bowObj != null) _bowObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.RangedBowStaff && _isRangedBow);
             if (_arcaneStaffObj != null) _arcaneStaffObj.SetActive(!showTool && _activeWeapon == WeaponArchetype.RangedBowStaff && !_isRangedBow);
@@ -1560,6 +1779,7 @@ namespace AF.Client.Visuals
             if (_pickaxeObj != null) _pickaxeObj.SetActive(activeTool == HaonToolKind.Pickaxe);
             if (_axeObj != null) _axeObj.SetActive(activeTool == HaonToolKind.Axe);
             if (_shovelObj != null) _shovelObj.SetActive(activeTool == HaonToolKind.Shovel);
+            if (_wateringCanObj != null) _wateringCanObj.SetActive(activeTool == HaonToolKind.WateringCan);
 
             if (showTool)
             {

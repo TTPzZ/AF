@@ -437,6 +437,7 @@ namespace AF.Client.Combat
             if (TryGetComponent<HaonAvatarController>(out var haon))
             {
                 if (_farmActionType == 0) haon.ShowTemporaryTool(HaonToolKind.Shovel, lockDuration);
+                else if (_farmActionType == 1) haon.ShowTemporaryTool(HaonToolKind.WateringCan, lockDuration);
                 else if (_farmActionType == 3) haon.ShowTemporaryTool(HaonToolKind.Axe, lockDuration);
                 else if (_farmActionType == 4) haon.ShowTemporaryTool(HaonToolKind.Pickaxe, lockDuration);
             }

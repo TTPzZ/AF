@@ -184,6 +184,7 @@ namespace AF.Client.Homestead
             AudioSettingsManager.PlayMineHit();
 
             SpawnRockChips();
+            FarmFeedbackVfx.SpawnOreStrikeVfx(transform.position, _originalColor);
             if (gameObject.activeInHierarchy)
             {
                 if (_shakeCoroutine != null) StopCoroutine(_shakeCoroutine);
@@ -258,6 +259,7 @@ namespace AF.Client.Homestead
             bool depleted = remainingCharges <= 0;
 
             SpawnRockChips();
+            FarmFeedbackVfx.SpawnOreStrikeVfx(transform.position, _originalColor);
             if (gameObject.activeInHierarchy)
             {
                 if (_shakeCoroutine != null) StopCoroutine(_shakeCoroutine);

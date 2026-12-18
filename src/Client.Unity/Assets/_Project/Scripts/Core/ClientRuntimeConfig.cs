@@ -21,11 +21,13 @@ namespace AF.Client.Core
         private const string PrefHostAddress = "af_host_address";
         private const string PrefGroundIndicator = "af_show_ground_indicator";
         private const string PrefCameraSensitivity = "AF_CameraSensitivity";
+        private const string PrefLiquidGlassBlur = "af_liquid_glass_blur";
         public const float DefaultCameraSensitivity = 1.0f;
         public const string ConfigFileName = "af-config.json";
 
         public static event Action<bool> GroundIndicatorSettingChanged;
         public static event Action<float> CameraSensitivityChanged;
+        public static event Action<bool> LiquidGlassBlurSettingChanged;
 
         public static string LoadBackendUrl()
         {
@@ -148,6 +150,32 @@ namespace AF.Client.Core
                 // Ignore if unavailable outside Unity lifecycle
             }
             CameraSensitivityChanged?.Invoke(clamped);
+        }
+
+        public static bool LoadLiquidGlassBlur()
+        {
+            try
+            {
+                return PlayerPrefs.GetInt(PrefLiquidGlassBlur, 1) != 0;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        public static void SaveLiquidGlassBlur(bool enabled)
+        {
+            try
+            {
+                PlayerPrefs.SetInt(PrefLiquidGlassBlur, enabled ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignore if unavailable outside Unity lifecycle
+            }
+            LiquidGlassBlurSettingChanged?.Invoke(enabled);
         }
 
         public static string NormalizeUrl(string url)

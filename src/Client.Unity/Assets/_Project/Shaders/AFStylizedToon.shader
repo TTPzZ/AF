@@ -12,6 +12,7 @@ Shader "AF/StylizedToon"
         _GradientHeight ("Vertical Gradient Height", Float) = 2.0
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
         _TileScale ("UV Tile Scale", Vector) = (1, 1, 0, 0)
+        _UseVertexColor ("Use Vertex Color", Range(0.0, 1.0)) = 0.0
     }
 
     SubShader
@@ -32,6 +33,7 @@ Shader "AF/StylizedToon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _SHADOWS_SOFT
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
@@ -44,6 +46,7 @@ Shader "AF/StylizedToon"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                half4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -58,6 +61,7 @@ Shader "AF/StylizedToon"
                 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
                 float4 shadowCoord : TEXCOORD5;
                 #endif
+                half4 color : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -75,6 +79,7 @@ Shader "AF/StylizedToon"
                 half _GradientHeight;
                 half4 _EmissionColor;
                 float4 _TileScale;
+                half _UseVertexColor;
             CBUFFER_END
 
             Varyings vert(Attributes input)
@@ -91,6 +96,7 @@ Shader "AF/StylizedToon"
                 output.normalWS = normalInput.normalWS;
                 output.localY = input.positionOS.y;
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap) * _TileScale.xy + _TileScale.zw;
+                output.color = input.color;
                 output.fogFactor = ComputeFogFactor(vertexInput.positionCS.z);
 
                 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
@@ -116,7 +122,8 @@ Shader "AF/StylizedToon"
                 half4 texCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half heightT = saturate(input.localY / max(0.05h, _GradientHeight));
                 half3 gradTint = lerp(_GradientBottom.rgb, half3(1.0h, 1.0h, 1.0h), heightT);
-                half3 albedo = texCol.rgb * _BaseColor.rgb * gradTint;
+                half3 vertCol = lerp(half3(1.0h, 1.0h, 1.0h), input.color.rgb, _UseVertexColor);
+                half3 albedo = texCol.rgb * _BaseColor.rgb * gradTint * vertCol;
 
                 half ndotl = dot(normalWS, mainLight.direction);
                 half lightAtten = ndotl * mainLight.shadowAttenuation;
@@ -126,13 +133,24 @@ Shader "AF/StylizedToon"
                 half3 shadedCol = albedo * _ShadowColor.rgb;
                 half3 directCol = lerp(shadedCol, litCol, toonBand);
 
+                half3 addLightCol = half3(0.0h, 0.0h, 0.0h);
+                #if defined(_ADDITIONAL_LIGHTS)
+                    uint lightCount = GetAdditionalLightsCount();
+                    for (uint i = 0u; i < lightCount; ++i)
+                    {
+                        Light addLight = GetAdditionalLight(i, input.positionWS);
+                        half addNdotL = saturate(dot(normalWS, addLight.direction) * 0.5h + 0.5h);
+                        addLightCol += albedo * addLight.color * (addLight.distanceAttenuation * addNdotL * 0.85h);
+                    }
+                #endif
+
                 half3 shAmbient = SampleSH(normalWS) * albedo * 0.42h;
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half fresnel = pow(1.0h - saturate(dot(normalWS, viewDirWS)), _RimPower);
                 half3 rimCol = _RimColor.rgb * (fresnel * _RimStrength);
 
-                half3 finalCol = directCol + shAmbient + rimCol + _EmissionColor.rgb;
+                half3 finalCol = directCol + addLightCol + shAmbient + rimCol + _EmissionColor.rgb;
                 finalCol = MixFog(finalCol, input.fogFactor);
                 return half4(finalCol, _BaseColor.a * texCol.a);
             }

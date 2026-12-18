@@ -53,6 +53,22 @@ namespace AF.Client.Editor
         public const string ShieldFbx = WeaponsShieldsDir + "/Shield.fbx";
         public const string ShieldTexture = WeaponsShieldsDir + "/Tex_Shield.png";
         public const string WeaponsLifeToolsDir = WeaponsToolsRoot + "/LifeTools";
+        public const string HoeFbx = WeaponsLifeToolsDir + "/Hoe.fbx";
+        public const string HoeTexture = WeaponsLifeToolsDir + "/Tex_Hoe.png";
+        public const string WateringCanFbx = WeaponsLifeToolsDir + "/WateringCan.fbx";
+        public const string WateringCanTexture = WeaponsLifeToolsDir + "/Tex_WateringCan.png";
+        public const string AxeFbx = WeaponsLifeToolsDir + "/Axe.fbx";
+        public const string AxeTexture = WeaponsLifeToolsDir + "/Tex_Axe.png";
+        public const string PickaxeFbx = WeaponsLifeToolsDir + "/Pickaxe.fbx";
+        public const string PickaxeTexture = WeaponsLifeToolsDir + "/Tex_Pickaxe.png";
+        public const string FishingRodFbx = WeaponsLifeToolsDir + "/FishingRod.fbx";
+        public const string FishingRodTexture = WeaponsLifeToolsDir + "/Tex_FishingRod.png";
+
+        // Environment & Homestead Override Slots
+        public const string EnvironmentRoot = ArtRoot + "/06_Environment";
+        public const string EnvironmentStructuresDir = EnvironmentRoot + "/Structures";
+        public const string EnvironmentNatureDir = EnvironmentRoot + "/Nature";
+        public const string EnvironmentCropsDir = EnvironmentRoot + "/Crops";
 
         // Shared Humanoid Animations (Mixamo)
         public const string AnimLocomotionDir = AnimationsRoot + "/Locomotion";

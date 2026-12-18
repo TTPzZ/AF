@@ -160,6 +160,11 @@ namespace AF.Client.Homestead
                 if (s == null) continue;
                 SpawnStructureVisual(s);
             }
+
+            if (HomesteadAtmosphereController.Instance != null)
+            {
+                HomesteadAtmosphereController.Instance.RefreshStationAtmosphereFx();
+            }
         }
 
         public HomesteadStructureDto FindStructureAtCell(int gridX, int gridY)
@@ -201,6 +206,11 @@ namespace AF.Client.Homestead
             Mesh created = LowPolyMeshFactory.CreateMeshByName(meshName);
             _meshCache[meshName] = created;
             return created;
+        }
+
+        public Material GetCozyVertexMaterial()
+        {
+            return AFHomesteadModelRegistry.GetCozyVertexPropMaterial();
         }
 
         public Material GetMaterial(string key, Color color, bool emissive = false)
@@ -270,12 +280,39 @@ namespace AF.Client.Homestead
 
             float halfWidth = HomesteadGridMath.GridWidth * HomesteadGridMath.CellSize * 0.5f;
             float halfHeight = HomesteadGridMath.GridHeight * HomesteadGridMath.CellSize * 0.5f;
-            var borderMat = GetMaterial("GridBorder", new Color(0.55f, 0.45f, 0.30f));
+            var curbMat = GetMaterial("GridBorder", new Color(0.56f, 0.52f, 0.46f));
+            var postMat = GetMaterial("GridBorderPost", new Color(0.46f, 0.29f, 0.17f));
 
-            CreateBoundaryStrip("BorderNorth", new Vector3(0f, 0.03f, halfHeight), new Vector3(halfWidth * 2f + 0.2f, 0.06f, 0.16f), borderMat);
-            CreateBoundaryStrip("BorderSouth", new Vector3(0f, 0.03f, -halfHeight), new Vector3(halfWidth * 2f + 0.2f, 0.06f, 0.16f), borderMat);
-            CreateBoundaryStrip("BorderEast", new Vector3(halfWidth, 0.03f, 0f), new Vector3(0.16f, 0.06f, halfHeight * 2f + 0.2f), borderMat);
-            CreateBoundaryStrip("BorderWest", new Vector3(-halfWidth, 0.03f, 0f), new Vector3(0.16f, 0.06f, halfHeight * 2f + 0.2f), borderMat);
+            const float gapHalf = 2.30f;
+            float segLenX = (halfWidth + 0.10f) - gapHalf;
+            float segCenterX = gapHalf + segLenX * 0.5f;
+            float segLenZ = (halfHeight + 0.10f) - gapHalf;
+            float segCenterZ = gapHalf + segLenZ * 0.5f;
+
+            CreateBoundaryStrip("BorderNorth_W", new Vector3(-segCenterX, 0.04f, halfHeight), new Vector3(segLenX, 0.08f, 0.18f), curbMat);
+            CreateBoundaryStrip("BorderNorth_E", new Vector3(segCenterX, 0.04f, halfHeight), new Vector3(segLenX, 0.08f, 0.18f), curbMat);
+            CreateBoundaryStrip("BorderSouth_W", new Vector3(-segCenterX, 0.04f, -halfHeight), new Vector3(segLenX, 0.08f, 0.18f), curbMat);
+            CreateBoundaryStrip("BorderSouth_E", new Vector3(segCenterX, 0.04f, -halfHeight), new Vector3(segLenX, 0.08f, 0.18f), curbMat);
+
+            CreateBoundaryStrip("BorderEast_S", new Vector3(halfWidth, 0.04f, -segCenterZ), new Vector3(0.18f, 0.08f, segLenZ), curbMat);
+            CreateBoundaryStrip("BorderEast_N", new Vector3(halfWidth, 0.04f, segCenterZ), new Vector3(0.18f, 0.08f, segLenZ), curbMat);
+            CreateBoundaryStrip("BorderWest_S", new Vector3(-halfWidth, 0.04f, -segCenterZ), new Vector3(0.18f, 0.08f, segLenZ), curbMat);
+            CreateBoundaryStrip("BorderWest_N", new Vector3(-halfWidth, 0.04f, segCenterZ), new Vector3(0.18f, 0.08f, segLenZ), curbMat);
+
+            // Corner & road-gateway timber posts (visual only, no colliders)
+            CreateBoundaryStrip("CornerPost_NW", new Vector3(-halfWidth, 0.30f, halfHeight), new Vector3(0.26f, 0.60f, 0.26f), postMat);
+            CreateBoundaryStrip("CornerPost_NE", new Vector3(halfWidth, 0.30f, halfHeight), new Vector3(0.26f, 0.60f, 0.26f), postMat);
+            CreateBoundaryStrip("CornerPost_SW", new Vector3(-halfWidth, 0.30f, -halfHeight), new Vector3(0.26f, 0.60f, 0.26f), postMat);
+            CreateBoundaryStrip("CornerPost_SE", new Vector3(halfWidth, 0.30f, -halfHeight), new Vector3(0.26f, 0.60f, 0.26f), postMat);
+
+            CreateBoundaryStrip("GatePost_N_W", new Vector3(-gapHalf, 0.26f, halfHeight), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_N_E", new Vector3(gapHalf, 0.26f, halfHeight), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_S_W", new Vector3(-gapHalf, 0.26f, -halfHeight), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_S_E", new Vector3(gapHalf, 0.26f, -halfHeight), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_E_S", new Vector3(halfWidth, 0.26f, -gapHalf), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_E_N", new Vector3(halfWidth, 0.26f, gapHalf), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_W_S", new Vector3(-halfWidth, 0.26f, -gapHalf), new Vector3(0.22f, 0.52f, 0.22f), postMat);
+            CreateBoundaryStrip("GatePost_W_N", new Vector3(-halfWidth, 0.26f, gapHalf), new Vector3(0.22f, 0.52f, 0.22f), postMat);
         }
 
         private void CreateBoundaryStrip(string stripName, Vector3 pos, Vector3 scale, Material mat)
@@ -322,13 +359,18 @@ namespace AF.Client.Homestead
                     col.center = new Vector3(0f, 0.14f, 0f);
                     col.size = new Vector3(1.85f, 0.28f, 1.85f);
 
+                    var timberFrame = new GameObject("PlotTimberFrame");
+                    timberFrame.transform.SetParent(root.transform, false);
+                    timberFrame.AddComponent<MeshFilter>().sharedMesh = GetMesh("Mesh_FarmPlotFrame");
+                    timberFrame.AddComponent<MeshRenderer>().sharedMaterial = GetCozyVertexMaterial();
+
                     var cropObj = new GameObject("CropVisual");
                     cropObj.transform.SetParent(root.transform, false);
                     cropObj.transform.localPosition = new Vector3(0f, 0.20f, 0f);
                     var cropMf = cropObj.AddComponent<MeshFilter>();
                     cropMf.sharedMesh = GetMesh("Mesh_Crop_Sprout");
                     var cropMr = cropObj.AddComponent<MeshRenderer>();
-                    cropMr.sharedMaterial = GetMaterial("Struct_Crop", new Color(0.25f, 0.80f, 0.30f));
+                    cropMr.sharedMaterial = GetCozyVertexMaterial();
                     cropObj.SetActive(false);
 
                     var plot = root.AddComponent<HomesteadPlotInteractable>();
@@ -338,7 +380,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.CookingStation:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_CookingStation");
-                    mr.sharedMaterial = GetMaterial("Struct_Cooking", new Color(0.80f, 0.38f, 0.18f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.70f, 0f);
                     col.size = new Vector3(1.55f, 1.40f, 1.25f);
                     root.AddComponent<CookingStationInteractable>();
@@ -347,7 +389,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.Forge:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_Forge");
-                    mr.sharedMaterial = GetMaterial("Struct_Forge", new Color(0.36f, 0.30f, 0.29f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.85f, 0f);
                     col.size = new Vector3(1.75f, 1.70f, 1.35f);
                     root.AddComponent<ForgeStationInteractable>();
@@ -356,7 +398,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.Chest:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_Chest");
-                    mr.sharedMaterial = GetMaterial("Struct_Chest", new Color(0.62f, 0.40f, 0.21f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.42f, 0f);
                     col.size = new Vector3(1.25f, 0.84f, 0.85f);
                     root.AddComponent<ChestInteractable>();
@@ -364,7 +406,7 @@ namespace AF.Client.Homestead
 
                 case HomesteadStructureType.Lantern:
                     mf.sharedMesh = GetMesh("Mesh_Lantern");
-                    mr.sharedMaterial = GetMaterial("Struct_Lantern", new Color(0.45f, 0.30f, 0.17f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 1.05f, 0f);
                     col.size = new Vector3(0.75f, 2.10f, 0.65f);
 
@@ -390,14 +432,14 @@ namespace AF.Client.Homestead
 
                 case HomesteadStructureType.Fence:
                     mf.sharedMesh = GetMesh("Mesh_Fence");
-                    mr.sharedMaterial = GetMaterial("Struct_Fence", new Color(0.55f, 0.37f, 0.22f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.56f, 0f);
                     col.size = new Vector3(1.88f, 1.12f, 0.28f);
                     break;
 
                 case HomesteadStructureType.Sprinkler:
                     mf.sharedMesh = GetMesh("Mesh_Sprinkler");
-                    mr.sharedMaterial = GetMaterial("Struct_Sprinkler", new Color(0.35f, 0.68f, 0.88f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.45f, 0f);
                     col.size = new Vector3(0.75f, 0.90f, 0.75f);
                     root.AddComponent<HomesteadSprinklerTick>();
@@ -405,26 +447,26 @@ namespace AF.Client.Homestead
 
                 case HomesteadStructureType.StonePath:
                     mf.sharedMesh = GetMesh("Mesh_StonePath");
-                    mr.sharedMaterial = GetMaterial("Struct_StonePath", new Color(0.58f, 0.60f, 0.62f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.enabled = false;
                     break;
 
                 case HomesteadStructureType.FlowerBed:
                     mf.sharedMesh = GetMesh("Mesh_FlowerBed");
-                    mr.sharedMaterial = GetMaterial("Struct_FlowerBed", new Color(0.92f, 0.48f, 0.65f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.25f, 0f);
                     col.size = new Vector3(1.55f, 0.50f, 1.55f);
                     break;
 
                 case HomesteadStructureType.GardenArch:
                     mf.sharedMesh = GetMesh("Mesh_GardenArch");
-                    mr.sharedMaterial = GetMaterial("Struct_GardenArch", new Color(0.52f, 0.34f, 0.20f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.enabled = false;
                     break;
 
                 case HomesteadStructureType.Fountain:
                     mf.sharedMesh = GetMesh("Mesh_Fountain");
-                    mr.sharedMaterial = GetMaterial("Struct_Fountain", new Color(0.72f, 0.75f, 0.78f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.75f, 0f);
                     col.size = new Vector3(1.80f, 1.50f, 1.80f);
                     break;
@@ -432,7 +474,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.BedCottage:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_BedCottage");
-                    mr.sharedMaterial = GetMaterial("Struct_BedCottage", new Color(0.68f, 0.42f, 0.24f));
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.95f, 0f);
                     col.size = new Vector3(1.65f, 1.90f, 1.80f);
                     root.AddComponent<FarmBedInteractable>();
@@ -441,7 +483,7 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.GloryMonument:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_GloryMonument");
-                    mr.sharedMaterial = GetMaterial("Struct_GloryMonument", new Color(0.95f, 0.78f, 0.24f), emissive: true);
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 1.25f, 0f);
                     col.size = new Vector3(1.75f, 2.50f, 1.75f);
                     root.AddComponent<GloryMonumentInteractable>();
@@ -450,11 +492,17 @@ namespace AF.Client.Homestead
                 case HomesteadStructureType.AlchemyCauldron:
                     root.tag = "Interactable";
                     mf.sharedMesh = GetMesh("Mesh_AlchemyCauldron");
-                    mr.sharedMaterial = GetMaterial("Struct_AlchemyCauldron", new Color(0.28f, 0.78f, 0.58f), emissive: true);
+                    mr.sharedMaterial = GetCozyVertexMaterial();
                     col.center = new Vector3(0f, 0.55f, 0f);
                     col.size = new Vector3(1.40f, 1.15f, 1.40f);
                     root.AddComponent<AlchemyCauldronInteractable>();
                     break;
+            }
+
+            if (AFHomesteadModelRegistry.Instance != null &&
+                AFHomesteadModelRegistry.Instance.InstantiateOverride(s.StructureType.ToString(), root.transform) != null)
+            {
+                mr.enabled = false;
             }
 
             _spawnedStructures[s.Id] = root;

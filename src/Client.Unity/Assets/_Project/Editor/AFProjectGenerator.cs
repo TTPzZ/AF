@@ -83,11 +83,23 @@ namespace AF.Client.Editor
             EnsureVfxResourceMaterialsAndAlwaysIncludedShaders();
 
             // 4. Create Stylized Toon & URP Lit materials
-            var matGroundGrass = CreateOrUpdateStylizedToonMaterial("Mat_GroundGrass", Color.white, textures["Tex_StylizedGrass"], new Vector2(10f, 10f), shadowColor: new Color(0.45f, 0.52f, 0.68f), rimStrength: 0.08f, gradBottom: new Color(0.92f, 0.94f, 0.96f));
+            var matGroundGrass = CreateOrUpdateCozyMeadowMaterial("Mat_GroundGrass", textures["Tex_StylizedGrass"]);
             var matGroundArena = CreateOrUpdateStylizedToonMaterial("Mat_GroundArena", Color.white, textures["Tex_StylizedArenaFloor"], Vector2.one, shadowColor: new Color(0.42f, 0.46f, 0.62f), rimStrength: 0.06f, gradBottom: new Color(0.95f, 0.95f, 0.98f));
             var matStoneRoad = CreateOrUpdateStylizedToonMaterial("Mat_StoneRoad", Color.white, textures["Tex_StylizedStoneRoad"], new Vector2(2f, 12f), shadowColor: new Color(0.40f, 0.44f, 0.60f), rimStrength: 0.12f, gradBottom: new Color(0.92f, 0.92f, 0.95f));
             var matGrassTuft = CreateOrUpdateStylizedToonMaterial("Mat_GrassTuft", new Color(0.24f, 0.60f, 0.28f), null, Vector2.one, shadowColor: new Color(0.26f, 0.42f, 0.44f), rimStrength: 0.35f, gradBottom: new Color(0.55f, 0.72f, 0.58f));
             var matBlobShadow = CreateOrUpdateBlobShadowMaterial("Mat_BlobShadow", textures["Tex_SoftBlobShadow"]);
+            var matCozyVertexProp = CreateOrUpdateStylizedToonMaterial(
+                "Mat_CozyVertexProp",
+                Color.white,
+                null,
+                Vector2.one,
+                shadowColor: new Color(0.38f, 0.42f, 0.56f),
+                rimColor: new Color(1.0f, 0.96f, 0.86f),
+                rimStrength: 0.22f,
+                gradBottom: new Color(0.88f, 0.90f, 0.92f),
+                useVertexColor: true);
+            var modelRegistry = AFHomesteadModelRegistryBuilder.BuildOrUpdateRegistry(matCozyVertexProp);
+            var matLanternGlow = CreateOrUpdateMaterial("Mat_LanternGlow", new Color(1.0f, 0.86f, 0.48f), 0.2f, emissionColor: new Color(2.4f, 1.55f, 0.52f));
 
             var matPlayer = CreateOrUpdateStylizedToonMaterial("Mat_Player", new Color(0.24f, 0.56f, 0.88f), null, Vector2.one, rimStrength: 0.42f);
             var matPlayerSkin = CreateOrUpdateStylizedToonMaterial("Mat_PlayerSkin", new Color(0.94f, 0.78f, 0.66f), null, Vector2.one, rimStrength: 0.28f);
@@ -104,7 +116,7 @@ namespace AF.Client.Editor
             var matCrop = CreateOrUpdateStylizedToonMaterial("Mat_Crop", new Color(0.28f, 0.84f, 0.34f), null, Vector2.one, rimStrength: 0.32f);
             var matCooking = CreateOrUpdateStylizedToonMaterial("Mat_CookingStation", new Color(0.84f, 0.42f, 0.20f), null, Vector2.one, rimStrength: 0.28f);
             var matAlchemyCauldron = CreateOrUpdateMaterial("Mat_AlchemyCauldron", new Color(0.24f, 0.72f, 0.52f), 0.50f, metallic: 0.35f, emissionColor: new Color(0.18f, 0.58f, 0.40f));
-            var matWater = CreateOrUpdateMaterial("Mat_FishingWater", new Color(0.16f, 0.56f, 0.90f), 0.80f);
+            var matWater = CreateOrUpdateCozyWaterMaterial("Mat_FishingWater");
             var matOreIron = CreateOrUpdateMaterial("Mat_OreIron", new Color(0.55f, 0.58f, 0.62f), 0.35f, metallic: 0.35f);
             var matOreCoal = CreateOrUpdateMaterial("Mat_OreCoal", new Color(0.18f, 0.18f, 0.20f), 0.20f);
             var matOreGold = CreateOrUpdateMaterial("Mat_OreGold", new Color(0.95f, 0.76f, 0.18f), 0.55f, metallic: 0.60f);
@@ -114,7 +126,7 @@ namespace AF.Client.Editor
             var matArenaGuard = CreateOrUpdateStylizedToonMaterial("Mat_ArenaGuard", new Color(0.36f, 0.22f, 0.26f), null, Vector2.one, rimStrength: 0.45f);
             var matPortal = CreateOrUpdateMaterial("Mat_Portal", new Color(0.56f, 0.24f, 0.88f), 0.45f, emissionColor: new Color(0.55f, 0.22f, 0.95f));
             var matTerminal = CreateOrUpdateStylizedToonMaterial("Mat_Terminal", new Color(0.18f, 0.72f, 0.64f), null, Vector2.one, rimStrength: 0.30f);
-            var matPineFoliage = CreateOrUpdateStylizedToonMaterial("Mat_PineFoliage", new Color(0.19f, 0.46f, 0.24f), null, Vector2.one, shadowColor: new Color(0.22f, 0.34f, 0.44f), rimStrength: 0.32f);
+            var matPineFoliage = CreateOrUpdateStylizedToonMaterial("Mat_PineFoliage", Color.white, null, Vector2.one, shadowColor: new Color(0.24f, 0.36f, 0.46f), rimStrength: 0.28f, gradBottom: new Color(0.86f, 0.88f, 0.90f), useVertexColor: true);
             var matRock = CreateOrUpdateStylizedToonMaterial("Mat_Rock", new Color(0.48f, 0.48f, 0.54f), null, Vector2.one, shadowColor: new Color(0.30f, 0.32f, 0.46f), rimStrength: 0.22f);
 
             // 5. Generate InputActions
@@ -160,7 +172,10 @@ namespace AF.Client.Editor
                 matOreMythril,
                 matOreAncient,
                 matOreGeode,
-                matAlchemyCauldron);
+                matAlchemyCauldron,
+                matCozyVertexProp,
+                matLanternGlow,
+                modelRegistry);
 
             BuildBossArenaScene(
                 bossArenaScenePath,
@@ -210,20 +225,29 @@ namespace AF.Client.Editor
             EnsureFolder(RootAssets, "Scenes");
             EnsureFolder(RootAssets, "Resources");
             EnsureFolder(RootAssets + "/Resources", "AFVfx");
+            EnsureFolder(RootAssets + "/Resources", "AFEnv");
         }
 
         private static void EnsureVfxResourceMaterialsAndAlwaysIncludedShaders()
         {
             const string vfxResDir = RootAssets + "/Resources/AFVfx";
+            const string envResDir = RootAssets + "/Resources/AFEnv";
             EnsureFolder(RootAssets + "/Resources", "AFVfx");
+            EnsureFolder(RootAssets + "/Resources", "AFEnv");
 
             Shader shSlash = Shader.Find("AF/GlowingSlashVfx");
             Shader shAdd = Shader.Find("AF/CombatParticleAdditive");
             Shader shAlpha = Shader.Find("AF/CombatParticleAlpha");
+            Shader shToon = Shader.Find("AF/StylizedToon");
+            Shader shMeadow = Shader.Find("AF/CozyMeadowGround");
+            Shader shWater = Shader.Find("AF/CozyWater");
 
             EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_GlowingSlash.mat", shSlash);
             EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_ParticleAdditive.mat", shAdd);
             EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_ParticleAlpha.mat", shAlpha);
+            EnsureVfxMaterialAsset(envResDir + "/Mat_AFEnv_StylizedToon.mat", shToon);
+            EnsureVfxMaterialAsset(envResDir + "/Mat_AFEnv_CozyMeadowGround.mat", shMeadow);
+            EnsureVfxMaterialAsset(envResDir + "/Mat_AFEnv_CozyWater.mat", shWater);
 
             var graphicsAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
             if (graphicsAssets != null && graphicsAssets.Length > 0 && graphicsAssets[0] != null)
@@ -234,6 +258,20 @@ namespace AF.Client.Editor
                 {
                     bool changed = false;
                     Shader[] required = { shSlash, shAdd, shAlpha };
+                    Shader[] removeFromAlwaysIncluded = { shToon, shMeadow, shWater };
+                    for (int i = prop.arraySize - 1; i >= 0; i--)
+                    {
+                        var val = prop.GetArrayElementAtIndex(i).objectReferenceValue;
+                        for (int r = 0; r < removeFromAlwaysIncluded.Length; r++)
+                        {
+                            if (removeFromAlwaysIncluded[r] != null && val == removeFromAlwaysIncluded[r])
+                            {
+                                prop.DeleteArrayElementAtIndex(i);
+                                changed = true;
+                                break;
+                            }
+                        }
+                    }
                     for (int s = 0; s < required.Length; s++)
                     {
                         Shader sh = required[s];
@@ -363,9 +401,115 @@ namespace AF.Client.Editor
             QualitySettings.shadowDistance = 50f;
             QualitySettings.shadowCascades = 2;
 
+            EnsureLiquidGlassUrpAndMaterials(rendererData);
+
             EditorUtility.SetDirty(rendererData);
             EditorUtility.SetDirty(urpAsset);
             AssetDatabase.SaveAssets();
+        }
+
+        private static void EnsureLiquidGlassUrpAndMaterials(UniversalRendererData rendererData)
+        {
+            if (rendererData != null)
+            {
+                bool hasGlassFeature = false;
+                if (rendererData.rendererFeatures != null)
+                {
+                    for (int i = 0; i < rendererData.rendererFeatures.Count; i++)
+                    {
+                        if (rendererData.rendererFeatures[i] is AFLiquidGlassCaptureFeature)
+                        {
+                            hasGlassFeature = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!hasGlassFeature)
+                {
+                    var feature = ScriptableObject.CreateInstance<AFLiquidGlassCaptureFeature>();
+                    feature.name = "AFLiquidGlassCaptureFeature";
+                    AssetDatabase.AddObjectToAsset(feature, rendererData);
+                    AssetDatabase.SaveAssets();
+                    AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string _, out long localId);
+
+                    using (var rSo = new SerializedObject(rendererData))
+                    {
+                        var featsProp = rSo.FindProperty("m_RendererFeatures");
+                        var mapProp = rSo.FindProperty("m_RendererFeatureMap");
+                        if (featsProp != null)
+                        {
+                            int idx = featsProp.arraySize;
+                            featsProp.InsertArrayElementAtIndex(idx);
+                            featsProp.GetArrayElementAtIndex(idx).objectReferenceValue = feature;
+                        }
+                        if (mapProp != null)
+                        {
+                            int idx = mapProp.arraySize;
+                            mapProp.InsertArrayElementAtIndex(idx);
+                            mapProp.GetArrayElementAtIndex(idx).longValue = localId;
+                        }
+                        rSo.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                    rendererData.SetDirty();
+                }
+            }
+
+            const string resDir = RootAssets + "/Resources";
+            if (!AssetDatabase.IsValidFolder(resDir)) AssetDatabase.CreateFolder(RootAssets, "Resources");
+            const string uiDir = resDir + "/AFUI";
+            if (!AssetDatabase.IsValidFolder(uiDir)) AssetDatabase.CreateFolder(resDir, "AFUI");
+
+            var blurShader = Shader.Find("AF/LiquidGlassBlur");
+            if (blurShader != null)
+            {
+                EnsureOrUpdateMaterial(uiDir + "/Mat_LiquidGlassBlur.mat", blurShader, null);
+            }
+
+            var glassUiShader = Shader.Find("AF/LiquidGlassUI");
+            if (glassUiShader != null)
+            {
+                EnsureOrUpdateMaterial(uiDir + "/Mat_LiquidGlassBackdrop.mat", glassUiShader, mat =>
+                {
+                    mat.SetFloat("_UseBackdrop", 1f);
+                    mat.SetFloat("_RefractStrength", 0.018f);
+                    mat.SetFloat("_ChromaticSplit", 0.0022f);
+                    mat.SetFloat("_RimIntensity", 0.60f);
+                    mat.SetFloat("_GlossStrength", 0.16f);
+                });
+                EnsureOrUpdateMaterial(uiDir + "/Mat_LiquidGlassCard.mat", glassUiShader, mat =>
+                {
+                    mat.SetFloat("_UseBackdrop", 0f);
+                    mat.SetFloat("_RefractStrength", 0f);
+                    mat.SetFloat("_ChromaticSplit", 0f);
+                    mat.SetFloat("_RimIntensity", 0.42f);
+                    mat.SetFloat("_GlossStrength", 0.14f);
+                });
+                EnsureOrUpdateMaterial(uiDir + "/Mat_LiquidGlassPill.mat", glassUiShader, mat =>
+                {
+                    mat.SetFloat("_UseBackdrop", 0f);
+                    mat.SetFloat("_RefractStrength", 0f);
+                    mat.SetFloat("_ChromaticSplit", 0f);
+                    mat.SetFloat("_RimIntensity", 0.55f);
+                    mat.SetFloat("_GlossStrength", 0.20f);
+                });
+            }
+        }
+
+        private static void EnsureOrUpdateMaterial(string assetPath, Shader shader, Action<Material> configure)
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+            configure?.Invoke(mat);
+            EditorUtility.SetDirty(mat);
         }
 
         private static void SetBoolProp(SerializedObject so, string name, bool val)
@@ -564,7 +708,8 @@ namespace AF.Client.Editor
             Color? rimColor = null,
             float rimStrength = 0.35f,
             Color? gradBottom = null,
-            Color? emissionColor = null)
+            Color? emissionColor = null,
+            bool useVertexColor = false)
         {
             string path = $"{MaterialsDir}/{matName}.mat";
             Shader shader = Shader.Find("AF/StylizedToon") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -590,6 +735,66 @@ namespace AF.Client.Editor
             if (mat.HasProperty("_GradientBottom")) mat.SetColor("_GradientBottom", gradBottom ?? new Color(0.76f, 0.74f, 0.84f, 1f));
             if (mat.HasProperty("_GradientHeight")) mat.SetFloat("_GradientHeight", 2.0f);
             if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emissionColor ?? Color.black);
+            if (mat.HasProperty("_UseVertexColor")) mat.SetFloat("_UseVertexColor", useVertexColor ? 1f : 0f);
+
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrUpdateCozyMeadowMaterial(string matName, Texture2D grassTex)
+        {
+            string path = $"{MaterialsDir}/{matName}.mat";
+            Shader shader = Shader.Find("AF/CozyMeadowGround") ?? Shader.Find("AF/StylizedToon") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader && shader != null)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", grassTex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_TileScale")) mat.SetVector("_TileScale", new Vector4(16f, 16f, 0f, 0f));
+            if (mat.HasProperty("_MeadowLightColor")) mat.SetColor("_MeadowLightColor", new Color(0.46f, 0.78f, 0.34f, 1f));
+            if (mat.HasProperty("_MeadowDarkColor")) mat.SetColor("_MeadowDarkColor", new Color(0.28f, 0.57f, 0.25f, 1f));
+            if (mat.HasProperty("_MeadowAccentColor")) mat.SetColor("_MeadowAccentColor", new Color(0.64f, 0.84f, 0.38f, 1f));
+            if (mat.HasProperty("_BankSandColor")) mat.SetColor("_BankSandColor", new Color(0.68f, 0.62f, 0.44f, 1f));
+            if (mat.HasProperty("_QuarryGravelColor")) mat.SetColor("_QuarryGravelColor", new Color(0.48f, 0.46f, 0.43f, 1f));
+            if (mat.HasProperty("_ShadowColor")) mat.SetColor("_ShadowColor", new Color(0.40f, 0.48f, 0.62f, 1f));
+            if (mat.HasProperty("_PondZone")) mat.SetVector("_PondZone", new Vector4(-26.15f, 0f, 6.2f, 7.6f));
+            if (mat.HasProperty("_QuarryZone")) mat.SetVector("_QuarryZone", new Vector4(27.5f, 16.5f, 8.5f, 0f));
+
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material CreateOrUpdateCozyWaterMaterial(string matName)
+        {
+            string path = $"{MaterialsDir}/{matName}.mat";
+            Shader shader = Shader.Find("AF/CozyWater") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader && shader != null)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_ShallowColor")) mat.SetColor("_ShallowColor", new Color(0.30f, 0.80f, 0.82f, 0.78f));
+            if (mat.HasProperty("_DeepColor")) mat.SetColor("_DeepColor", new Color(0.10f, 0.40f, 0.66f, 0.92f));
+            if (mat.HasProperty("_FoamColor")) mat.SetColor("_FoamColor", new Color(0.94f, 0.99f, 1.0f, 0.92f));
+            if (mat.HasProperty("_WaveSpeed")) mat.SetFloat("_WaveSpeed", 0.85f);
+            if (mat.HasProperty("_WaveScale")) mat.SetFloat("_WaveScale", 1.65f);
+            if (mat.HasProperty("_FoamWidth")) mat.SetFloat("_FoamWidth", 0.14f);
+            if (mat.HasProperty("_SparkleStrength")) mat.SetFloat("_SparkleStrength", 0.75f);
+            mat.renderQueue = 3000;
 
             EditorUtility.SetDirty(mat);
             return mat;
@@ -832,6 +1037,18 @@ namespace AF.Client.Editor
                 customBow != null ? customBowArrowTex : null,
                 customArrow,
                 customBowArrowTex);
+
+            haonAvatar.ConfigureLifeToolAssets(
+                AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.HoeFbx),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.HoeTexture),
+                AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.WateringCanFbx),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.WateringCanTexture),
+                AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.AxeFbx),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.AxeTexture),
+                AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.PickaxeFbx),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.PickaxeTexture),
+                AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.FishingRodFbx),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.FishingRodTexture));
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
@@ -1198,24 +1415,88 @@ namespace AF.Client.Editor
             Material matOreMythril,
             Material matOreAncient,
             Material matOreGeode,
-            Material matAlchemyCauldron)
+            Material matAlchemyCauldron,
+            Material matCozyVertexProp,
+            Material matLanternGlow,
+            AFHomesteadModelRegistry modelRegistry)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(6f, 1f, 6f), out var coopManager);
+            SetupCommonSceneObjects(playerPrefab, prefabsList, volumeProfile, matGround, new Vector3(10f, 1f, 10f), out var coopManager);
 
-            // Stylized cobblestone path linking Spawn -> Portal (visual only, no collider)
-            var road = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            road.name = "CobblestoneRoad";
-            road.transform.position = new Vector3(0f, 0.008f, 0.5f);
-            road.transform.localScale = new Vector3(0.44f, 1f, 5.0f);
-            road.GetComponent<Renderer>().sharedMaterial = matStoneRoad;
-            UnityEngine.Object.DestroyImmediate(road.GetComponent<Collider>());
+            // Cozy warm daytime sky-to-horizon fog tuning for the valley vista
+            RenderSettings.fogColor = new Color(0.76f, 0.85f, 0.92f);
+            RenderSettings.fogStartDistance = 48f;
+            RenderSettings.fogEndDistance = 128f;
 
-            // Perimeter stylized foliage grass tufts around outer banks
+            // Zone 1..5 Crossroads Cobblestone Paths, Entry Plazas & Cozy Wooden Arches (visual only, no colliders)
+            var pathsRoot = new GameObject("HomesteadPathsRoot").transform;
+            var road = CreateRoadStrip("CobblestoneRoad", pathsRoot, new Vector3(0f, 0.008f, 0f), new Vector3(0.38f, 1f, 4.9f), matStoneRoad);
+            _ = road;
+            CreateRoadStrip("CobblestoneRoad_West", pathsRoot, new Vector3(-11.25f, 0.007f, 0f), new Vector3(2.25f, 1f, 0.34f), matStoneRoad);
+            CreateRoadStrip("CobblestoneRoad_East", pathsRoot, new Vector3(11.50f, 0.007f, 0f), new Vector3(2.30f, 1f, 0.34f), matStoneRoad);
+            CreateRoadStrip("SouthEntryPlaza", pathsRoot, new Vector3(0f, 0.006f, -22.2f), new Vector3(2.40f, 1f, 0.56f), matStoneRoad);
+            CreateRoadStrip("NorthPortalPlaza", pathsRoot, new Vector3(0f, 0.006f, 23.5f), new Vector3(0.75f, 1f, 0.52f), matStoneRoad);
+
+            CreateVisualMeshProp("GateArch_South", pathsRoot, meshes["Mesh_GateArchWood"], matCozyVertexProp, new Vector3(0f, 0f, -20.15f), Vector3.zero);
+            CreateVisualMeshProp("GateArch_North", pathsRoot, meshes["Mesh_GateArchWood"], matCozyVertexProp, new Vector3(0f, 0f, 20.15f), new Vector3(0f, 180f, 0f));
+            CreateVisualMeshProp("ZoneSignpost_South", pathsRoot, meshes["Mesh_ZoneSignpost"], matCozyVertexProp, new Vector3(3.3f, 0f, -20.8f), new Vector3(0f, -25f, 0f));
+
+            (Vector3 pos, float yaw)[] pathLanterns =
+            {
+                (new Vector3(-2.85f, 0f, -21.2f),   0f),
+                (new Vector3( 2.85f, 0f, -21.2f), 180f),
+                (new Vector3(-3.00f, 0f,  21.8f),   0f),
+                (new Vector3( 3.00f, 0f,  21.8f), 180f),
+                (new Vector3(-20.8f, 0f, -2.5f),  -90f),
+                (new Vector3(-20.8f, 0f,  2.5f),   90f),
+                (new Vector3( 20.8f, 0f, -2.5f),  -90f),
+                (new Vector3( 20.8f, 0f,  2.5f),   90f)
+            };
+            for (int l = 0; l < pathLanterns.Length; l++)
+            {
+                CreatePathLantern($"PathLantern_{l}", pathsRoot, pathLanterns[l].pos, pathLanterns[l].yaw, meshes["Mesh_PathLantern"], matCozyVertexProp, matLanternGlow);
+            }
+
+            // Cozy Fantasy Valley Backdrop (rolling low-poly hills, forest ring, quarry cliffs, wildflowers; visual only)
+            var backdropRoot = new GameObject("HomesteadValleyBackdrop").transform;
+            CreateVisualMeshProp("ValleyHillsRing", backdropRoot, meshes["Mesh_ValleyBackdrop"], matCozyVertexProp, Vector3.zero, Vector3.zero);
+            CreateVisualMeshProp("QuarryCliffBackdrop_0", backdropRoot, meshes["Mesh_QuarryCliff"], matCozyVertexProp, new Vector3(34.0f, 0f, 13.5f), new Vector3(0f, -105f, 0f), new Vector3(1.15f, 1.15f, 1.15f));
+            CreateVisualMeshProp("QuarryCliffBackdrop_1", backdropRoot, meshes["Mesh_QuarryCliff"], matCozyVertexProp, new Vector3(33.5f, 0f, 22.0f), new Vector3(0f, -125f, 0f), new Vector3(1.05f, 1.28f, 1.05f));
+
+            for (int t = 0; t < 24; t++)
+            {
+                float a = (t / 24f) * Mathf.PI * 2f + 0.13f;
+                float r = 38.5f + (t % 3) * 3.4f;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                // Push South vista clusters slightly farther out for open camera sightlines
+                if (pos.z < -26f && Mathf.Abs(pos.x) < 10f)
+                {
+                    pos.z -= 7.5f;
+                }
+                float s = 0.95f + (t % 4) * 0.14f;
+                CreateVisualMeshProp($"ValleyTreeCluster_{t}", backdropRoot, meshes["Mesh_ValleyTreeCluster"], matCozyVertexProp, pos, new Vector3(0f, t * 41f, 0f), new Vector3(s, s, s));
+            }
+
+            Vector3[] wildflowerPositions =
+            {
+                new Vector3(-13.5f, 0f, -21.2f), new Vector3(-7.0f, 0f, -21.4f), new Vector3(7.0f, 0f, -21.4f), new Vector3(13.5f, 0f, -21.2f),
+                new Vector3(-21.2f, 0f, -5.2f),  new Vector3(-21.4f, 0f, 5.2f),  new Vector3(-29.8f, 0f, -5.8f), new Vector3(-29.5f, 0f, 6.2f),
+                new Vector3( 21.2f, 0f, -6.2f),  new Vector3( 21.4f, 0f, 6.8f),  new Vector3(-5.8f, 0f, 22.8f),  new Vector3(5.8f, 0f, 22.8f),
+                new Vector3(-14.5f, 0f, 22.4f),  new Vector3(14.5f, 0f, 22.4f),  new Vector3(-22.2f, 0f, 11.5f), new Vector3(22.2f, 0f, -12.0f),
+                new Vector3(-18.5f, 0f, -22.8f), new Vector3(18.5f, 0f, -22.8f), new Vector3(-27.2f, 0f, 12.2f), new Vector3(27.0f, 0f, 4.2f),
+                new Vector3(-8.5f, 0f, 24.8f),   new Vector3(8.5f, 0f, 24.8f),   new Vector3(-22.0f, 0f, -16.5f), new Vector3(22.0f, 0f, -16.5f)
+            };
+            for (int f = 0; f < wildflowerPositions.Length; f++)
+            {
+                float fs = 1.0f + (f % 3) * 0.22f;
+                CreateVisualMeshProp($"WildflowerClump_{f}", backdropRoot, meshes["Mesh_WildflowerClump"], matCozyVertexProp, wildflowerPositions[f], new Vector3(0f, f * 53f, 0f), new Vector3(fs, fs, fs));
+            }
+
+            // Perimeter stylized grass tufts outside pathways & pond
             for (int g = 0; g < 16; g++)
             {
-                float a = (g / 16f) * Mathf.PI * 2f;
-                Vector3 pos = new Vector3(Mathf.Cos(a) * 26.5f, 0.18f, Mathf.Sin(a) * 26.5f);
+                float a = (g / 16f) * Mathf.PI * 2f + 0.19f;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * 31.2f, 0.18f, Mathf.Sin(a) * 31.2f);
                 CreateGrassTuft($"GrassTuft_{g}", pos, matGrassTuft, 0.9f + (g % 3) * 0.25f);
             }
 
@@ -1225,26 +1506,29 @@ namespace AF.Client.Editor
             homesteadMgrObj.AddComponent<HomesteadBuildModeController>();
             homesteadMgrObj.AddComponent<HomesteadDayNightController>();
             homesteadMgrObj.AddComponent<HomesteadWeatherController>();
+            homesteadMgrObj.AddComponent<HomesteadAtmosphereController>();
             homesteadMgrObj.AddComponent<CozyFarmBgmPlayer>();
 
-            // Fishing Spot cleanly outside [-20, +20] with expanded pond + 3D visual controller
+            // Fishing Spot cleanly outside [-20, +20] with Cozy Water shader surface, basin, reeds & wooden pier
             var fish = new GameObject("FishingSpot");
             fish.tag = "Interactable";
             fish.transform.position = new Vector3(-25.8f, 0.05f, 0f);
-            var waterPlane = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            waterPlane.name = "PondWater";
-            waterPlane.transform.SetParent(fish.transform, false);
-            waterPlane.transform.localScale = new Vector3(7.5f, 0.10f, 10.5f);
-            waterPlane.GetComponent<Renderer>().sharedMaterial = matWater;
-            UnityEngine.Object.DestroyImmediate(waterPlane.GetComponent<Collider>());
-            var deepPlane = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            deepPlane.name = "DeepWater";
-            deepPlane.transform.SetParent(fish.transform, false);
-            deepPlane.transform.localPosition = new Vector3(-1.8f, 0.015f, 0f);
-            deepPlane.transform.localScale = new Vector3(3.6f, 0.10f, 6.2f);
-            deepPlane.GetComponent<Renderer>().sharedMaterial = CreateOrUpdateMaterial("Mat_DeepWater", new Color(0.06f, 0.24f, 0.54f), 0.85f);
-            UnityEngine.Object.DestroyImmediate(deepPlane.GetComponent<Collider>());
-            CreateMeshPart("PierVisual", fish.transform, meshes["Mesh_FishingPier"], matWood, new Vector3(3.4f, 0f, 0f));
+            CreateVisualMeshProp("PondBasin", fish.transform, meshes["Mesh_PondBasin"], matCozyVertexProp, new Vector3(-0.35f, 0f, 0f), Vector3.zero);
+            CreateVisualMeshProp("PondWater", fish.transform, meshes["Mesh_PondWaterSurface"], matWater, new Vector3(-0.35f, 0.04f, 0f), Vector3.zero);
+            Vector3[] reedOffsets =
+            {
+                new Vector3(-4.4f, 0f, -2.6f),
+                new Vector3(-4.1f, 0f,  3.2f),
+                new Vector3(-1.2f, 0f,  5.4f),
+                new Vector3( 1.6f, 0f, -5.2f),
+                new Vector3(-2.5f, 0f, -4.9f)
+            };
+            for (int r = 0; r < reedOffsets.Length; r++)
+            {
+                CreateVisualMeshProp($"PondReeds_{r}", fish.transform, meshes["Mesh_PondReeds"], matCozyVertexProp, reedOffsets[r], new Vector3(0f, r * 67f, 0f));
+            }
+            var pierVisual = CreateMeshPart("PierVisual", fish.transform, meshes["Mesh_FishingPier"], matCozyVertexProp, new Vector3(3.4f, 0f, 0f));
+            AFHomesteadModelRegistryBuilder.TryApplySceneOverride(pierVisual, "FishingPier", modelRegistry);
             var fishCol = fish.AddComponent<BoxCollider>();
             fishCol.center = new Vector3(2.8f, 0.35f, 0f);
             fishCol.size = new Vector3(6.2f, 0.9f, 7.5f);
@@ -1255,7 +1539,8 @@ namespace AF.Client.Editor
             var aquarium = new GameObject("TrophyAquarium");
             aquarium.tag = "Interactable";
             aquarium.transform.position = new Vector3(-24.2f, 0.05f, -8.2f);
-            CreateMeshPart("AquariumBasin", aquarium.transform, meshes["Mesh_AquariumBasin"], matRock, Vector3.zero);
+            var aqBasin = CreateMeshPart("AquariumBasin", aquarium.transform, meshes["Mesh_AquariumBasin"], matCozyVertexProp, Vector3.zero);
+            AFHomesteadModelRegistryBuilder.TryApplySceneOverride(aqBasin, "AquariumBasin", modelRegistry);
             var aqWater = GameObject.CreatePrimitive(PrimitiveType.Cube);
             aqWater.name = "AquariumWater";
             aqWater.transform.SetParent(aquarium.transform, false);
@@ -1277,7 +1562,8 @@ namespace AF.Client.Editor
             var kioskMf = kiosk.AddComponent<MeshFilter>();
             kioskMf.sharedMesh = meshes["Mesh_TerminalBoard"];
             var kioskMr = kiosk.AddComponent<MeshRenderer>();
-            kioskMr.sharedMaterial = matTerminal;
+            kioskMr.sharedMaterial = matCozyVertexProp;
+            AFHomesteadModelRegistryBuilder.TryApplySceneOverride(kiosk, "TerminalBoard", modelRegistry);
             var kioskCol = kiosk.AddComponent<BoxCollider>();
             kioskCol.center = new Vector3(0f, 0.95f, 0f);
             kioskCol.size = new Vector3(1.5f, 1.9f, 0.8f);
@@ -1290,7 +1576,15 @@ namespace AF.Client.Editor
             var portalMf = portal.AddComponent<MeshFilter>();
             portalMf.sharedMesh = meshes["Mesh_PortalArch"];
             var portalMr = portal.AddComponent<MeshRenderer>();
-            portalMr.sharedMaterial = matPortal;
+            portalMr.sharedMaterial = matCozyVertexProp;
+            AFHomesteadModelRegistryBuilder.TryApplySceneOverride(portal, "PortalArch", modelRegistry);
+            var portalVeil = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            portalVeil.name = "PortalInnerEnergy";
+            portalVeil.transform.SetParent(portal.transform, false);
+            portalVeil.transform.localPosition = new Vector3(0f, 1.42f, 0f);
+            portalVeil.transform.localScale = new Vector3(1.56f, 2.24f, 0.14f);
+            portalVeil.GetComponent<Renderer>().sharedMaterial = matPortal;
+            UnityEngine.Object.DestroyImmediate(portalVeil.GetComponent<Collider>());
             var portalCol = portal.AddComponent<BoxCollider>();
             portalCol.center = new Vector3(0f, 1.5f, 0f);
             portalCol.size = new Vector3(2.8f, 3.0f, 1.2f);
@@ -1304,45 +1598,56 @@ namespace AF.Client.Editor
                 new Vector3(10f, 0f, -22f),
                 Vector3.zero,
                 meshes["Mesh_ShippingBin"],
-                matWood,
+                matCozyVertexProp,
                 new Vector3(0f, 0.48f, 0f),
-                new Vector3(1.65f, 0.96f, 1.25f));
+                new Vector3(1.65f, 0.96f, 1.25f),
+                "ShippingBin",
+                modelRegistry);
 
             CreateHomesteadStation<FarmShopInteractable>(
                 "FarmShopStand",
                 new Vector3(-10f, 0f, -22f),
                 Vector3.zero,
                 meshes["Mesh_FarmShopStand"],
-                matTerminal,
+                matCozyVertexProp,
                 new Vector3(0f, 1.10f, 0f),
-                new Vector3(2.10f, 2.20f, 1.25f));
+                new Vector3(2.10f, 2.20f, 1.25f),
+                "FarmShopStand",
+                modelRegistry);
 
             CreateHomesteadStation<VillageOrderBoardInteractable>(
                 "VillageOrderBoard",
                 new Vector3(22.5f, 0f, 4f),
                 new Vector3(0f, -90f, 0f),
                 meshes["Mesh_OrderBoard"],
-                matWood,
+                matCozyVertexProp,
                 new Vector3(0f, 1.00f, 0f),
-                new Vector3(1.50f, 2.00f, 0.80f));
+                new Vector3(1.50f, 2.00f, 0.80f),
+                "OrderBoard",
+                modelRegistry);
 
-            CreateHomesteadStation<FarmBedInteractable>(
+            var bedGo = CreateHomesteadStation<FarmBedInteractable>(
                 "FarmCottageBed",
                 new Vector3(-22.5f, 0f, -12f),
                 new Vector3(0f, 90f, 0f),
                 meshes["Mesh_BedCottage"],
-                matWood,
+                matCozyVertexProp,
                 new Vector3(0f, 0.95f, 0f),
-                new Vector3(1.75f, 1.90f, 1.85f));
+                new Vector3(1.75f, 1.90f, 1.85f),
+                "BedCottage",
+                modelRegistry);
+            bedGo.AddComponent<HomesteadTierVisualController>();
 
             CreateHomesteadStation<AlchemyCauldronInteractable>(
                 "AlchemyCauldronStation",
                 new Vector3(4.5f, 0f, -22.0f),
                 Vector3.zero,
                 meshes["Mesh_AlchemyCauldron"],
-                matAlchemyCauldron,
+                matCozyVertexProp,
                 new Vector3(0f, 0.55f, 0f),
-                new Vector3(1.40f, 1.15f, 1.40f));
+                new Vector3(1.40f, 1.15f, 1.40f),
+                "AlchemyCauldron",
+                modelRegistry);
 
             // Harvestable low-poly pine trees & boulders outside [-20, +20]
             Vector3[] treePositions =
@@ -1359,6 +1664,7 @@ namespace AF.Client.Editor
             for (int i = 0; i < treePositions.Length; i++)
             {
                 var tree = CreateMeshPart($"PineTree_{i}", null, meshes["Mesh_PineTree"], matPineFoliage, treePositions[i], new Vector3(0f, i * 47f, 0f));
+                AFHomesteadModelRegistryBuilder.TryApplySceneOverride(tree, "PineTree", modelRegistry);
                 tree.tag = "Interactable";
                 var treeCol = tree.AddComponent<CapsuleCollider>();
                 treeCol.center = new Vector3(0f, 1.8f, 0f);
@@ -1378,7 +1684,8 @@ namespace AF.Client.Editor
             };
             for (int i = 0; i < boulderPositions.Length; i++)
             {
-                var rock = CreateMeshPart($"PerimeterBoulder_{i}", null, meshes["Mesh_RockBoulders"], matRock, boulderPositions[i], new Vector3(0f, i * 65f, 0f));
+                var rock = CreateMeshPart($"PerimeterBoulder_{i}", null, meshes["Mesh_RockBoulders"], matCozyVertexProp, boulderPositions[i], new Vector3(0f, i * 65f, 0f));
+                AFHomesteadModelRegistryBuilder.TryApplySceneOverride(rock, "RockBoulders", modelRegistry);
                 rock.tag = "Interactable";
                 var rockCol = rock.AddComponent<BoxCollider>();
                 rockCol.center = new Vector3(0f, 0.45f, 0f);
@@ -1387,6 +1694,10 @@ namespace AF.Client.Editor
                 rockNode.ItemId = "mat_stone";
                 rockNode.Profession = AF.Shared.Enums.ProfessionType.Mining;
             }
+
+            _ = matTerminal;
+            _ = matWood;
+            _ = matAlchemyCauldron;
 
             // Tiered Homestead Quarry (Mining 2.0 V2 Veins & Geodes) cleanly outside [-20, +20] East/NE flank
             CreateMiningNode("Quarry_Coal", new Vector3(25.5f, 0f, 11f), "ore_coal", meshes["Mesh_OreNode"], matOreCoal, useMiningV2: true);
@@ -1613,14 +1924,16 @@ namespace AF.Client.Editor
             }
         }
 
-        private static void CreateHomesteadStation<T>(
+        private static GameObject CreateHomesteadStation<T>(
             string stationName,
             Vector3 position,
             Vector3 euler,
             Mesh mesh,
             Material material,
             Vector3 colliderCenter,
-            Vector3 colliderSize) where T : MonoBehaviour
+            Vector3 colliderSize,
+            string overrideSlotKey = null,
+            AFHomesteadModelRegistry modelRegistry = null) where T : MonoBehaviour
         {
             var go = new GameObject(stationName);
             go.tag = "Interactable";
@@ -1631,10 +1944,76 @@ namespace AF.Client.Editor
             mf.sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
+            if (!string.IsNullOrEmpty(overrideSlotKey))
+            {
+                AFHomesteadModelRegistryBuilder.TryApplySceneOverride(go, overrideSlotKey, modelRegistry);
+            }
             var col = go.AddComponent<BoxCollider>();
             col.center = colliderCenter;
             col.size = colliderSize;
             go.AddComponent<T>();
+            return go;
+        }
+
+        private static GameObject CreateRoadStrip(string stripName, Transform parent, Vector3 position, Vector3 scale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            go.name = stripName;
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
+            return go;
+        }
+
+        private static GameObject CreateVisualMeshProp(
+            string propName,
+            Transform parent,
+            Mesh mesh,
+            Material material,
+            Vector3 position,
+            Vector3 euler,
+            Vector3? scale = null)
+        {
+            var go = new GameObject(propName);
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.transform.localRotation = Quaternion.Euler(euler);
+            if (scale.HasValue) go.transform.localScale = scale.Value;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        private static void CreatePathLantern(
+            string lanternName,
+            Transform parent,
+            Vector3 position,
+            float yawDegrees,
+            Mesh lanternMesh,
+            Material propMat,
+            Material glowMat)
+        {
+            var root = CreateVisualMeshProp(lanternName, parent, lanternMesh, propMat, position, new Vector3(0f, yawDegrees, 0f));
+
+            var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orb.name = "LanternCoreGlow";
+            orb.transform.SetParent(root.transform, false);
+            orb.transform.localPosition = new Vector3(0.36f, 1.94f, 0f);
+            orb.transform.localScale = new Vector3(0.18f, 0.22f, 0.18f);
+            orb.GetComponent<Renderer>().sharedMaterial = glowMat;
+            UnityEngine.Object.DestroyImmediate(orb.GetComponent<Collider>());
+
+            var lightObj = new GameObject("PathLantern_Light");
+            lightObj.transform.SetParent(root.transform, false);
+            lightObj.transform.localPosition = new Vector3(0.36f, 1.92f, 0f);
+            var pointLight = lightObj.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = new Color(1.0f, 0.78f, 0.42f);
+            pointLight.range = 11f;
+            pointLight.intensity = 1.15f;
+            pointLight.shadows = LightShadows.None;
         }
     }
 }

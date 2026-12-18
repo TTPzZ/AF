@@ -100,10 +100,12 @@ namespace AF.Client.Homestead
             if (itemId == "mat_stone")
             {
                 AudioSettingsManager.PlayMineHit();
+                FarmFeedbackVfx.SpawnOreStrikeVfx(transform.position, new Color(0.75f, 0.78f, 0.84f));
             }
             else
             {
                 AudioSettingsManager.PlayWoodChop();
+                FarmFeedbackVfx.SpawnWoodChopVfx(transform.position);
             }
             SpawnChips();
 

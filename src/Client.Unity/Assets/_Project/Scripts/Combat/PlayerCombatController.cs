@@ -2267,20 +2267,40 @@ namespace AF.Client.Combat
         {
             var hits = Physics.OverlapSphere(transform.position, interactRange);
             AF.Client.Homestead.HomesteadPlotInteractable closestPlot = null;
-            float bestDist = float.MaxValue;
+            float bestPlotDist = float.MaxValue;
+            AF.Client.Homestead.FarmBedInteractable closestBed = null;
+            float bestBedDist = float.MaxValue;
             for (int i = 0; i < hits.Length; i++)
             {
                 var plot = hits[i].GetComponentInParent<AF.Client.Homestead.HomesteadPlotInteractable>();
-                if (plot == null) continue;
-                float dist = Vector3.Distance(transform.position, plot.transform.position);
-                if (dist < bestDist)
+                if (plot != null)
                 {
-                    bestDist = dist;
-                    closestPlot = plot;
+                    float dist = Vector3.Distance(transform.position, plot.transform.position);
+                    if (dist < bestPlotDist)
+                    {
+                        bestPlotDist = dist;
+                        closestPlot = plot;
+                    }
+                    continue;
+                }
+
+                var bed = hits[i].GetComponentInParent<AF.Client.Homestead.FarmBedInteractable>();
+                if (bed != null)
+                {
+                    float dist = Vector3.Distance(transform.position, hits[i].ClosestPoint(transform.position));
+                    if (dist < bestBedDist)
+                    {
+                        bestBedDist = dist;
+                        closestBed = bed;
+                    }
                 }
             }
 
-            if (closestPlot != null)
+            if (closestBed != null && (closestPlot == null || bestBedDist <= bestPlotDist))
+            {
+                closestBed.TryUpgradeHomesteadFromPlayer(gameObject);
+            }
+            else if (closestPlot != null)
             {
                 closestPlot.TryUpgradeSoilFromPlayer(gameObject);
             }

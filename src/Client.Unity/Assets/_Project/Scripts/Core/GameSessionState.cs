@@ -44,12 +44,50 @@ namespace AF.Client.Core
         public string SelectedFarmItemId { get; private set; } = "seed_wheat";
         public bool IsShieldEquipped { get; private set; } = true;
 
+        public int HomesteadTier { get; private set; } = 1;
+        public const int MaxHomesteadTier = 3;
+
+        public readonly struct HomesteadTierCost
+        {
+            public readonly int TargetTier;
+            public readonly int GoldCost;
+            public readonly int WoodCost;
+            public readonly int StoneCost;
+            public readonly string Title;
+
+            public HomesteadTierCost(int targetTier, int goldCost, int woodCost, int stoneCost, string title)
+            {
+                TargetTier = targetTier;
+                GoldCost = goldCost;
+                WoodCost = woodCost;
+                StoneCost = stoneCost;
+                Title = title;
+            }
+        }
+
+        public readonly struct HomesteadTierPerks
+        {
+            public readonly int Tier;
+            public readonly string Title;
+            public readonly float MaxStaminaBonus;
+            public readonly float StaminaRegenBonus;
+
+            public HomesteadTierPerks(int tier, string title, float maxStaminaBonus, float staminaRegenBonus)
+            {
+                Tier = tier;
+                Title = title;
+                MaxStaminaBonus = maxStaminaBonus;
+                StaminaRegenBonus = staminaRegenBonus;
+            }
+        }
+
         public string LastStatusMessage { get; private set; } = "Ready";
 
         public event Action ProfileUpdated;
         public event Action<string> StatusChanged;
         public event Action TripLootUpdated;
         public event Action HomesteadUpdated;
+        public event Action<int> HomesteadTierChanged;
         public event Action<bool> BuildModeChanged;
         public event Action<string> ToastRequested;
         public event Action ActiveWeaponChanged;
@@ -100,11 +138,13 @@ namespace AF.Client.Core
             TripLoot.Clear();
             ActiveWeaponSlot = EquippedSlotKind.PrimaryWeapon;
             SelectedFarmItemId = "seed_wheat";
+            HomesteadTier = 1;
             ProfileUpdated?.Invoke();
             ActiveWeaponChanged?.Invoke();
             SelectedFarmItemChanged?.Invoke();
             TripLootUpdated?.Invoke();
             HomesteadUpdated?.Invoke();
+            HomesteadTierChanged?.Invoke(HomesteadTier);
             SetStatus("Signed out");
         }
 
@@ -324,6 +364,72 @@ namespace AF.Client.Core
 
             SetMyHomestead(homestead);
             return homestead;
+        }
+
+        public HomesteadTierCost GetHomesteadTierCost(int targetTier)
+        {
+            switch (targetTier)
+            {
+                case 2: return new HomesteadTierCost(2, 300, 12, 8, "Nhà Gỗ Ấm Cúng");
+                case 3: return new HomesteadTierCost(3, 800, 24, 18, "Trang Viên Huyền Thoại");
+                default: return new HomesteadTierCost(0, 0, 0, 0, "Cấp Tối Đa");
+            }
+        }
+
+        public HomesteadTierPerks GetHomesteadTierPerks(int tier)
+        {
+            switch (Mathf.Clamp(tier, 1, MaxHomesteadTier))
+            {
+                case 2: return new HomesteadTierPerks(2, "Nhà Gỗ Ấm Cúng", 15f, 0.10f);
+                case 3: return new HomesteadTierPerks(3, "Trang Viên Huyền Thoại", 30f, 0.20f);
+                default: return new HomesteadTierPerks(1, "Lều Trại Khởi Đầu", 0f, 0f);
+            }
+        }
+
+        public bool TryUpgradeHomesteadTier(out int newTier, out string errorCode)
+        {
+            newTier = HomesteadTier;
+            errorCode = string.Empty;
+            if (HomesteadTier >= MaxHomesteadTier)
+            {
+                errorCode = "MAX_TIER_REACHED";
+                return false;
+            }
+
+            if (Profile == null) Profile = new PlayerProfileDto();
+            int nextTier = HomesteadTier + 1;
+            var cost = GetHomesteadTierCost(nextTier);
+            if (Profile.Gold < cost.GoldCost)
+            {
+                errorCode = "INSUFFICIENT_GOLD";
+                return false;
+            }
+
+            if (GetInventoryQuantity("mat_wood") < cost.WoodCost || GetInventoryQuantity("mat_stone") < cost.StoneCost)
+            {
+                errorCode = "INSUFFICIENT_MATERIALS";
+                return false;
+            }
+
+            Profile.Gold -= cost.GoldCost;
+            AddLocalInventory("mat_wood", -cost.WoodCost);
+            AddLocalInventory("mat_stone", -cost.StoneCost);
+            HomesteadTier = nextTier;
+            newTier = HomesteadTier;
+
+            ProfileUpdated?.Invoke();
+            HomesteadTierChanged?.Invoke(HomesteadTier);
+            HomesteadUpdated?.Invoke();
+            ToastRequested?.Invoke($"Nâng cấp Căn Cứ Cấp {HomesteadTier}: {GetHomesteadTierPerks(HomesteadTier).Title}!");
+            return true;
+        }
+
+        public void SetHomesteadTierForTest(int tier)
+        {
+            HomesteadTier = Mathf.Clamp(tier, 1, MaxHomesteadTier);
+            ProfileUpdated?.Invoke();
+            HomesteadTierChanged?.Invoke(HomesteadTier);
+            HomesteadUpdated?.Invoke();
         }
 
         public int GetInventoryQuantity(string itemId)
@@ -1442,6 +1548,10 @@ namespace AF.Client.Core
                 var gearAgg = GetEffectiveGearAggregates();
                 maxHp += gearAgg.ExtraMaxHp;
                 maxStamina += gearAgg.ExtraMaxStamina;
+
+                var tierPerks = GetHomesteadTierPerks(HomesteadTier);
+                maxStamina += tierPerks.MaxStaminaBonus;
+                stamRegenMult += tierPerks.StaminaRegenBonus;
             }
 
             return (maxHp, maxStamina, atk, def, atkMult, stamRegenMult);

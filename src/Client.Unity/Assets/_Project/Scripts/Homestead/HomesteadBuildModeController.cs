@@ -37,12 +37,31 @@ namespace AF.Client.Homestead
         private int _hoverGridY = -1;
         private bool _hasHoverCell;
         private bool _hoverValid;
+        private bool _hasTestHoverOverride;
         private bool _isRequestInFlight;
+        private bool _isDragPainting;
+        private int _lastDragPaintX = int.MinValue;
+        private int _lastDragPaintY = int.MinValue;
+
+        private GameObject _gridOverlayRoot;
+        private Material _gridLineMaterial;
+        private readonly List<LineRenderer> _gridLines = new List<LineRenderer>(12);
+        private int _lastOverlayGridX = int.MinValue;
+        private int _lastOverlayGridY = int.MinValue;
 
         public bool IsBuildModeActive { get; private set; }
         public HomesteadStructureType SelectedStructure { get; private set; } = HomesteadStructureType.FarmPlot;
         public HomesteadBuildTool SelectedMode { get; private set; } = HomesteadBuildTool.Place;
         public int CurrentRotationDegrees { get; private set; }
+        public bool IsCursorGridOverlayVisible => _gridOverlayRoot != null && _gridOverlayRoot.activeSelf;
+
+        public static bool IsDragPaintable(HomesteadStructureType type)
+        {
+            return type == HomesteadStructureType.StonePath
+                   || type == HomesteadStructureType.Fence
+                   || type == HomesteadStructureType.FarmPlot
+                   || type == HomesteadStructureType.FlowerBed;
+        }
 
         public event Action StateChanged;
 
@@ -50,7 +69,9 @@ namespace AF.Client.Homestead
         {
             _gridManager = GetComponent<HomesteadGridManager>() ?? FindFirstObjectByType<HomesteadGridManager>();
             EnsureGhostPreview();
+            EnsureCursorGridOverlay();
             SetGhostVisible(false);
+            SetCursorGridVisible(false);
         }
 
         private void OnDestroy()
@@ -62,6 +83,14 @@ namespace AF.Client.Homestead
             if (_ghostMaterial != null)
             {
                 Destroy(_ghostMaterial);
+            }
+            if (_gridOverlayRoot != null)
+            {
+                Destroy(_gridOverlayRoot);
+            }
+            if (_gridLineMaterial != null)
+            {
+                Destroy(_gridLineMaterial);
             }
         }
 
@@ -89,12 +118,16 @@ namespace AF.Client.Homestead
             if (!active)
             {
                 _movingStructureId = null;
+                _isDragPainting = false;
+                _hasTestHoverOverride = false;
                 SetGhostVisible(false);
+                SetCursorGridVisible(false);
             }
             else
             {
                 GameSessionState.Instance.EnsureOfflineStarterHomestead();
                 UpdateGhostMesh();
+                UpdateCursorGridOverlay();
             }
 
             GameSessionState.Instance.NotifyBuildModeChanged(active);
@@ -147,7 +180,9 @@ namespace AF.Client.Homestead
 
             if (!IsBuildModeActive)
             {
+                _isDragPainting = false;
                 SetGhostVisible(false);
+                SetCursorGridVisible(false);
                 return;
             }
 
@@ -159,6 +194,12 @@ namespace AF.Client.Homestead
 
             if (kb != null)
             {
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    ExitBuildMode();
+                    return;
+                }
+
                 if (kb.rKey.wasPressedThisFrame)
                 {
                     RotateSelected();
@@ -179,14 +220,49 @@ namespace AF.Client.Homestead
                 }
             }
 
-            UpdateHoverCellFromCursor();
+            if (!_hasTestHoverOverride)
+            {
+                UpdateHoverCellFromCursor();
+            }
+            else
+            {
+                RefreshHoverValidity(_hoverGridX, _hoverGridY);
+            }
             UpdateGhostVisual();
+            UpdateCursorGridOverlay();
 
             var mouse = Mouse.current;
             bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (!_isRequestInFlight && !pointerOverUi && mouse != null && mouse.leftButton.wasPressedThisFrame && _hasHoverCell)
+            if (mouse == null || !mouse.leftButton.isPressed)
             {
-                HandlePrimaryClick();
+                _isDragPainting = false;
+            }
+
+            if (!_isRequestInFlight && !pointerOverUi && mouse != null && _hasHoverCell)
+            {
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    HandlePrimaryClick();
+                    if (SelectedMode == HomesteadBuildTool.Place && IsDragPaintable(SelectedStructure))
+                    {
+                        _isDragPainting = true;
+                        _lastDragPaintX = _hoverGridX;
+                        _lastDragPaintY = _hoverGridY;
+                    }
+                }
+                else if (_isDragPainting
+                         && mouse.leftButton.isPressed
+                         && SelectedMode == HomesteadBuildTool.Place
+                         && IsDragPaintable(SelectedStructure)
+                         && (_hoverGridX != _lastDragPaintX || _hoverGridY != _lastDragPaintY))
+                {
+                    _lastDragPaintX = _hoverGridX;
+                    _lastDragPaintY = _hoverGridY;
+                    if (_hoverValid)
+                    {
+                        _ = PlaceStructureAsync(SelectedStructure, _hoverGridX, _hoverGridY, CurrentRotationDegrees);
+                    }
+                }
             }
         }
 
@@ -202,6 +278,22 @@ namespace AF.Client.Homestead
             if (CookingMinigameUI.Instance != null && CookingMinigameUI.Instance.IsActive) return true;
             if (RpgMenuController.IsAnyInputFocused()) return true;
             return false;
+        }
+
+        public void SetTestHoverCell(int gridX, int gridY)
+        {
+            _hasTestHoverOverride = true;
+            _hoverGridX = gridX;
+            _hoverGridY = gridY;
+            _hasHoverCell = true;
+            RefreshHoverValidity(gridX, gridY);
+            UpdateGhostVisual();
+            UpdateCursorGridOverlay();
+        }
+
+        public void ClearTestHoverCell()
+        {
+            _hasTestHoverOverride = false;
         }
 
         private void UpdateHoverCellFromCursor()
@@ -222,7 +314,11 @@ namespace AF.Client.Homestead
             _hoverGridX = gx;
             _hoverGridY = gy;
             _hasHoverCell = true;
+            RefreshHoverValidity(gx, gy);
+        }
 
+        private void RefreshHoverValidity(int gx, int gy)
+        {
             bool inBounds = HomesteadGridMath.IsInBounds(gx, gy);
             if (!inBounds)
             {
@@ -339,6 +435,8 @@ namespace AF.Client.Homestead
                         string msg = LocalizationManager.Format("status.PLACED", LocalizationManager.GetStructureName(type), gridX, gridY);
                         session.SetStatus(msg);
                         AudioSettingsManager.PlayCraftSuccess();
+                        var (placeWx, placeWz) = HomesteadGridMath.GridToWorldCenter(gridX, gridY);
+                        FarmFeedbackVfx.SpawnDirtPuff(new Vector3(placeWx, 0.08f, placeWz));
                         if (!wasEnded && (res.Data.FarmProgress?.FarmEndingCompleted ?? false))
                         {
                             var (wx, wz) = HomesteadGridMath.GridToWorldCenter(gridX, gridY);
@@ -411,6 +509,8 @@ namespace AF.Client.Homestead
             }
             session.SetStatus(LocalizationManager.Format("status.PLACED", LocalizationManager.GetStructureName(type), gridX, gridY));
             AudioSettingsManager.PlayCraftSuccess();
+            var (offlineWx, offlineWz) = HomesteadGridMath.GridToWorldCenter(gridX, gridY);
+            FarmFeedbackVfx.SpawnDirtPuff(new Vector3(offlineWx, 0.08f, offlineWz));
             return true;
         }
 
@@ -800,6 +900,92 @@ namespace AF.Client.Homestead
                 _ghostMaterial.SetColor("_BaseColor", color);
             }
             _ghostMaterial.color = color;
+        }
+
+        private void EnsureCursorGridOverlay()
+        {
+            if (_gridOverlayRoot != null) return;
+
+            _gridOverlayRoot = new GameObject("HomesteadCursorGridOverlay");
+            Shader shader = Shader.Find("Sprites/Default")
+                            ?? Shader.Find("Universal Render Pipeline/Unlit")
+                            ?? Shader.Find("Standard");
+            _gridLineMaterial = new Material(shader);
+            var lineColor = new Color(0.70f, 0.96f, 0.85f, 0.50f);
+            if (_gridLineMaterial.HasProperty("_BaseColor"))
+            {
+                _gridLineMaterial.SetColor("_BaseColor", lineColor);
+            }
+            _gridLineMaterial.color = lineColor;
+
+            _gridLines.Clear();
+            for (int i = 0; i < 12; i++)
+            {
+                var lineGo = new GameObject($"GridLine_{i}");
+                lineGo.transform.SetParent(_gridOverlayRoot.transform, false);
+                var lr = lineGo.AddComponent<LineRenderer>();
+                lr.useWorldSpace = true;
+                lr.positionCount = 2;
+                lr.startWidth = 0.045f;
+                lr.endWidth = 0.045f;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+                lr.sharedMaterial = _gridLineMaterial;
+                lr.startColor = lineColor;
+                lr.endColor = lineColor;
+                _gridLines.Add(lr);
+            }
+        }
+
+        private void SetCursorGridVisible(bool visible)
+        {
+            if (_gridOverlayRoot != null && _gridOverlayRoot.activeSelf != visible)
+            {
+                _gridOverlayRoot.SetActive(visible);
+            }
+        }
+
+        private void UpdateCursorGridOverlay()
+        {
+            if (!IsBuildModeActive || !_hasHoverCell)
+            {
+                SetCursorGridVisible(false);
+                return;
+            }
+
+            EnsureCursorGridOverlay();
+            SetCursorGridVisible(true);
+
+            if (_lastOverlayGridX == _hoverGridX && _lastOverlayGridY == _hoverGridY)
+            {
+                return;
+            }
+
+            _lastOverlayGridX = _hoverGridX;
+            _lastOverlayGridY = _hoverGridY;
+
+            var (x0, z0) = HomesteadGridMath.GridToWorldCenter(0, 0);
+            var (x1, z1) = HomesteadGridMath.GridToWorldCenter(1, 1);
+            float cellX = Mathf.Max(0.25f, Mathf.Abs(x1 - x0));
+            float cellZ = Mathf.Max(0.25f, Mathf.Abs(z1 - z0));
+
+            var (cx, cz) = HomesteadGridMath.GridToWorldCenter(_hoverGridX, _hoverGridY);
+            float minX = cx - 2.5f * cellX;
+            float maxX = cx + 2.5f * cellX;
+            float minZ = cz - 2.5f * cellZ;
+            float maxZ = cz + 2.5f * cellZ;
+            const float y = 0.03f;
+
+            for (int i = 0; i < 6; i++)
+            {
+                float x = minX + i * cellX;
+                _gridLines[i].SetPosition(0, new Vector3(x, y, minZ));
+                _gridLines[i].SetPosition(1, new Vector3(x, y, maxZ));
+
+                float z = minZ + i * cellZ;
+                _gridLines[6 + i].SetPosition(0, new Vector3(minX, y, z));
+                _gridLines[6 + i].SetPosition(1, new Vector3(maxX, y, z));
+            }
         }
 
         private void SetGhostVisible(bool visible)

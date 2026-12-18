@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AF.Client.Visuals;
 using AF.Shared.Enums;
 using TMPro;
 using UnityEngine;
@@ -15,33 +16,38 @@ namespace AF.Client.UI
 {
     public static class AFUiTheme
     {
-        public static readonly Color PanelBackground = new Color(0.08f, 0.10f, 0.14f, 0.94f);
-        public static readonly Color HeaderBackground = new Color(0.05f, 0.07f, 0.10f, 0.98f);
-        public static readonly Color CardBackground = new Color(0.13f, 0.16f, 0.22f, 0.96f);
-        public static readonly Color SubCardBackground = new Color(0.10f, 0.12f, 0.17f, 0.95f);
-        public static readonly Color BorderGold = new Color(0.85f, 0.66f, 0.27f, 0.90f);
-        public static readonly Color BorderSubtle = new Color(0.28f, 0.34f, 0.44f, 0.85f);
+        public static readonly Color PanelBackground = new Color(0.06f, 0.09f, 0.14f, 0.62f);
+        public static readonly Color HeaderBackground = new Color(0.08f, 0.12f, 0.19f, 0.56f);
+        public static readonly Color CardBackground = new Color(0.11f, 0.16f, 0.24f, 0.58f);
+        public static readonly Color SubCardBackground = new Color(0.08f, 0.12f, 0.19f, 0.50f);
+        public static readonly Color BorderGold = new Color(0.95f, 0.78f, 0.36f, 0.85f);
+        public static readonly Color BorderSubtle = new Color(0.58f, 0.72f, 0.90f, 0.40f);
 
-        public static readonly Color TextPrimary = new Color(0.96f, 0.94f, 0.88f, 1f);
-        public static readonly Color TextSecondary = new Color(0.72f, 0.77f, 0.84f, 1f);
-        public static readonly Color TextGold = new Color(0.95f, 0.78f, 0.35f, 1f);
-        public static readonly Color TextSuccess = new Color(0.45f, 0.88f, 0.56f, 1f);
-        public static readonly Color TextDanger = new Color(0.95f, 0.42f, 0.42f, 1f);
-        public static readonly Color TextWarning = new Color(0.96f, 0.72f, 0.30f, 1f);
+        public static readonly Color TextPrimary = new Color(0.96f, 0.95f, 0.91f, 1f);
+        public static readonly Color TextSecondary = new Color(0.76f, 0.82f, 0.90f, 1f);
+        public static readonly Color TextGold = new Color(0.97f, 0.82f, 0.42f, 1f);
+        public static readonly Color TextSuccess = new Color(0.45f, 0.92f, 0.60f, 1f);
+        public static readonly Color TextDanger = new Color(0.98f, 0.45f, 0.45f, 1f);
+        public static readonly Color TextWarning = new Color(0.98f, 0.74f, 0.32f, 1f);
 
-        public static readonly Color ButtonDefault = new Color(0.20f, 0.25f, 0.35f, 1f);
-        public static readonly Color ButtonActive = new Color(0.68f, 0.50f, 0.18f, 1f);
-        public static readonly Color ButtonSuccess = new Color(0.18f, 0.48f, 0.30f, 1f);
-        public static readonly Color ButtonDanger = new Color(0.62f, 0.18f, 0.20f, 1f);
-        public static readonly Color ButtonMuted = new Color(0.15f, 0.18f, 0.24f, 0.9f);
+        public static readonly Color ButtonDefault = new Color(0.18f, 0.25f, 0.36f, 0.68f);
+        public static readonly Color ButtonActive = new Color(0.76f, 0.54f, 0.20f, 0.86f);
+        public static readonly Color ButtonSuccess = new Color(0.16f, 0.56f, 0.36f, 0.82f);
+        public static readonly Color ButtonDanger = new Color(0.70f, 0.20f, 0.24f, 0.82f);
+        public static readonly Color ButtonMuted = new Color(0.13f, 0.17f, 0.24f, 0.62f);
 
-        public static readonly Color HpFill = new Color(0.82f, 0.20f, 0.24f, 1f);
-        public static readonly Color StaminaFill = new Color(0.24f, 0.74f, 0.44f, 1f);
-        public static readonly Color BossHpFill = new Color(0.72f, 0.15f, 0.36f, 1f);
-        public static readonly Color XpFill = new Color(0.32f, 0.62f, 0.92f, 1f);
-        public static readonly Color BarTrack = new Color(0.06f, 0.07f, 0.10f, 0.95f);
+        public static readonly Color HpFill = new Color(0.86f, 0.24f, 0.28f, 0.95f);
+        public static readonly Color StaminaFill = new Color(0.26f, 0.78f, 0.48f, 0.95f);
+        public static readonly Color BossHpFill = new Color(0.76f, 0.18f, 0.40f, 0.95f);
+        public static readonly Color XpFill = new Color(0.35f, 0.68f, 0.96f, 0.95f);
+        public static readonly Color BarTrack = new Color(0.05f, 0.08f, 0.13f, 0.68f);
 
         private static Sprite _solidWhiteSprite;
+        private static Sprite _glassRectSprite;
+        private static Sprite _glassPillSprite;
+        private static Material _backdropGlassMaterial;
+        private static Material _cardGlassMaterial;
+        private static Material _pillGlassMaterial;
         private static TMP_FontAsset _cachedRegularFont;
         private static TMP_FontAsset _cachedBoldFont;
 
@@ -63,6 +69,121 @@ namespace AF.Client.UI
                 }
                 return _solidWhiteSprite;
             }
+        }
+
+        public static Sprite GlassRectSprite
+        {
+            get
+            {
+                if (_glassRectSprite == null)
+                {
+                    _glassRectSprite = BuildGlassSurfaceSprite("AF_GlassRectSprite", 64, 13.5f, 8f, 16f);
+                }
+                return _glassRectSprite;
+            }
+        }
+
+        public static Sprite GlassPillSprite
+        {
+            get
+            {
+                if (_glassPillSprite == null)
+                {
+                    _glassPillSprite = BuildGlassSurfaceSprite("AF_GlassPillSprite", 64, 27.5f, 8f, 29f);
+                }
+                return _glassPillSprite;
+            }
+        }
+
+        public static Material BackdropGlassMaterial => GetOrCreateGlassMaterial(ref _backdropGlassMaterial, "AFUI/Mat_LiquidGlassBackdrop", useBackdrop: true, rim: 0.60f, gloss: 0.16f);
+        public static Material CardGlassMaterial => GetOrCreateGlassMaterial(ref _cardGlassMaterial, "AFUI/Mat_LiquidGlassCard", useBackdrop: false, rim: 0.42f, gloss: 0.14f);
+        public static Material PillGlassMaterial => GetOrCreateGlassMaterial(ref _pillGlassMaterial, "AFUI/Mat_LiquidGlassPill", useBackdrop: false, rim: 0.55f, gloss: 0.20f);
+
+        private static Material GetOrCreateGlassMaterial(ref Material cached, string resourcePath, bool useBackdrop, float rim, float gloss)
+        {
+            if (cached != null) return cached;
+            cached = Resources.Load<Material>(resourcePath);
+            if (cached != null) return cached;
+
+            var shader = Shader.Find("AF/LiquidGlassUI");
+            if (shader == null) return null;
+
+            cached = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            cached.SetFloat("_UseBackdrop", useBackdrop ? 1f : 0f);
+            cached.SetFloat("_RefractStrength", 0.018f);
+            cached.SetFloat("_ChromaticSplit", 0.0022f);
+            cached.SetFloat("_RimIntensity", rim);
+            cached.SetFloat("_GlossStrength", gloss);
+            return cached;
+        }
+
+        private static Sprite BuildGlassSurfaceSprite(string spriteName, int size, float cornerRadius, float bevelThickness, float sliceBorder)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = spriteName + "_Tex";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+
+            var pixels = new Color32[size * size];
+            float center = size * 0.5f;
+            float half = center - 1.5f;
+            float inner = Mathf.Max(1f, half - cornerRadius);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - center;
+                    float py = (y + 0.5f) - center;
+                    float ax = Mathf.Abs(px);
+                    float ay = Mathf.Abs(py);
+                    float qx = ax - inner;
+                    float qy = ay - inner;
+
+                    float outX = Mathf.Max(qx, 0f);
+                    float outY = Mathf.Max(qy, 0f);
+                    float distOutside = Mathf.Sqrt(outX * outX + outY * outY);
+                    float distInside = Mathf.Min(Mathf.Max(qx, qy), 0f);
+                    float sdf = distOutside + distInside - cornerRadius;
+
+                    float alpha = Mathf.Clamp01(0.5f - sdf / 1.25f);
+                    float bevel = Mathf.Clamp01(-sdf / Mathf.Max(1f, bevelThickness));
+
+                    float nx = 0f;
+                    float ny = 1f;
+                    if (qx > 0f && qy > 0f && distOutside > 0.0001f)
+                    {
+                        nx = (outX / distOutside) * (px >= 0f ? 1f : -1f);
+                        ny = (outY / distOutside) * (py >= 0f ? 1f : -1f);
+                    }
+                    else if (qx >= qy)
+                    {
+                        nx = px >= 0f ? 1f : -1f;
+                        ny = 0f;
+                    }
+                    else
+                    {
+                        nx = 0f;
+                        ny = py >= 0f ? 1f : -1f;
+                    }
+
+                    byte r = (byte)Mathf.RoundToInt(bevel * 255f);
+                    byte g = (byte)Mathf.RoundToInt((nx * 0.5f + 0.5f) * 255f);
+                    byte b = (byte)Mathf.RoundToInt((ny * 0.5f + 0.5f) * 255f);
+                    byte a = (byte)Mathf.RoundToInt(alpha * 255f);
+                    pixels[y * size + x] = new Color32(r, g, b, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+
+            var border = new Vector4(sliceBorder, sliceBorder, sliceBorder, sliceBorder);
+            var sprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            sprite.name = spriteName;
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         public static TMP_FontAsset GetRegularFont()
@@ -234,18 +355,69 @@ namespace AF.Client.UI
         {
             var rt = CreateRect(parent, name);
             var img = rt.gameObject.AddComponent<Image>();
-            img.sprite = SolidWhiteSprite;
-            img.type = Image.Type.Simple;
-            img.color = bgColor;
 
-            if (addBorder)
+            bool isDarkScrim = !addBorder
+                               && bgColor.r < 0.03f
+                               && bgColor.g < 0.03f
+                               && bgColor.b < 0.03f
+                               && (name.EndsWith("Modal", StringComparison.Ordinal) || name.EndsWith("Overlay", StringComparison.Ordinal));
+            if (isDarkScrim)
             {
-                var outline = rt.gameObject.AddComponent<Outline>();
-                outline.effectColor = borderColor ?? BorderSubtle;
-                outline.effectDistance = new Vector2(1.5f, -1.5f);
+                img.sprite = SolidWhiteSprite;
+                img.type = Image.Type.Simple;
+                img.color = new Color(bgColor.r, bgColor.g, bgColor.b, Mathf.Min(bgColor.a, 0.34f));
+                return rt;
+            }
+
+            bool isPrimaryWindow = name == "Window" || name == "HomesteadBuildBar";
+            bool isPill = name == "InteractPromptPill"
+                          || name == "VisitorBanner"
+                          || name == "KeyBadge"
+                          || name == "ChargeBadge"
+                          || name == "SlidingTabPill";
+
+            img.sprite = isPill ? GlassPillSprite : GlassRectSprite;
+            img.type = Image.Type.Sliced;
+            img.color = bgColor;
+            img.material = isPrimaryWindow
+                ? BackdropGlassMaterial
+                : (isPill ? PillGlassMaterial : CardGlassMaterial);
+
+            if (isPrimaryWindow && rt.gameObject.GetComponent<AFLiquidGlassSurface>() == null)
+            {
+                rt.gameObject.AddComponent<AFLiquidGlassSurface>();
+            }
+            if ((name == "Window" || name == "HomesteadBuildBar") && rt.gameObject.GetComponent<AFGlassModalAnimator>() == null)
+            {
+                rt.gameObject.AddComponent<AFGlassModalAnimator>();
             }
 
             return rt;
+        }
+
+        public static AFSlidingTabIndicator CreateSlidingTabIndicator(
+            RectTransform barContainer,
+            RectTransform pillHostParent = null,
+            string pillName = "SlidingTabPill",
+            Color? pillColor = null)
+        {
+            Transform host = pillHostParent != null ? pillHostParent : barContainer;
+            var pill = CreatePanel(host, pillName, pillColor ?? new Color(0.86f, 0.62f, 0.22f, 0.88f), addBorder: true, borderColor: BorderGold);
+            pill.anchorMin = new Vector2(0.5f, 0.5f);
+            pill.anchorMax = new Vector2(0.5f, 0.5f);
+            pill.pivot = new Vector2(0.5f, 0.5f);
+            pill.sizeDelta = new Vector2(120f, 34f);
+
+            var le = pill.gameObject.AddComponent<LayoutElement>();
+            le.ignoreLayout = true;
+
+            var img = pill.GetComponent<Image>();
+            if (img != null) img.raycastTarget = false;
+
+            var indicator = barContainer.gameObject.GetComponent<AFSlidingTabIndicator>();
+            if (indicator == null) indicator = barContainer.gameObject.AddComponent<AFSlidingTabIndicator>();
+            indicator.Initialize(pill);
+            return indicator;
         }
 
         public static TextMeshProUGUI CreateText(
@@ -286,15 +458,27 @@ namespace AF.Client.UI
         {
             var rt = CreatePanel(parent, name, bgColor, addBorder: true, borderColor: BorderSubtle);
             var img = rt.GetComponent<Image>();
+            bool isPillBtn = height > 0f && height <= 40f;
+            if (img != null)
+            {
+                img.sprite = isPillBtn ? GlassPillSprite : GlassRectSprite;
+                img.type = Image.Type.Sliced;
+                img.material = isPillBtn ? PillGlassMaterial : CardGlassMaterial;
+            }
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
 
             var colors = btn.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-            colors.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1f);
-            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.65f);
+            colors.highlightedColor = new Color(1.18f, 1.20f, 1.25f, 1f);
+            colors.pressedColor = new Color(0.84f, 0.86f, 0.90f, 1f);
+            colors.disabledColor = new Color(0.55f, 0.58f, 0.65f, 0.55f);
             btn.colors = colors;
+
+            if (rt.gameObject.GetComponent<AFGlassInteractiveButton>() == null)
+            {
+                rt.gameObject.AddComponent<AFGlassInteractiveButton>();
+            }
 
             var le = rt.gameObject.AddComponent<LayoutElement>();
             if (width > 0f) le.preferredWidth = width;

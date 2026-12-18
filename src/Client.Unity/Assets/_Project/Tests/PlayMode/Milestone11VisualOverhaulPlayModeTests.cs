@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using AF.Client.Combat;
 using AF.Client.Core;
+using AF.Client.Homestead;
 using AF.Client.UI;
 using AF.Client.Visuals;
 using AF.Shared.Enums;
@@ -1713,6 +1714,503 @@ namespace AF.Client.Tests.PlayMode
                 {
                     if (spawnedProjs[i] != null) UnityEngine.Object.DestroyImmediate(spawnedProjs[i].gameObject);
                 }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HomesteadPhase1_CozyValleyLayout_WaterAndPathLanterns_LoadCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var ground = GameObject.Find("Ground");
+            Assert.IsNotNull(ground, "Ground missing in HomesteadScene.");
+            var groundMr = ground.GetComponent<MeshRenderer>();
+            Assert.IsNotNull(groundMr?.sharedMaterial?.shader);
+            Assert.AreEqual("AF/CozyMeadowGround", groundMr.sharedMaterial.shader.name);
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing in HomesteadScene.");
+            var footsteps = solo.GetComponent<PlayerFootstepController>();
+            Assert.IsNotNull(footsteps);
+            Assert.AreEqual(FootstepSurface.Grass, footsteps.DetectSurface(),
+                "Homestead Ground must resolve FootstepSurface.Grass.");
+
+            Assert.IsNotNull(GameObject.Find("HomesteadValleyBackdrop"), "HomesteadValleyBackdrop missing.");
+            Assert.IsNotNull(GameObject.Find("HomesteadPathsRoot"), "HomesteadPathsRoot missing.");
+            Assert.IsNotNull(GameObject.Find("GateArch_South"), "GateArch_South missing.");
+            Assert.IsNotNull(GameObject.Find("QuarryCliffBackdrop_0"), "QuarryCliffBackdrop_0 missing.");
+
+            var pondWater = GameObject.Find("FishingSpot/PondWater");
+            Assert.IsNotNull(pondWater, "FishingSpot/PondWater missing.");
+            var pondMr = pondWater.GetComponent<MeshRenderer>();
+            Assert.IsNotNull(pondMr?.sharedMaterial?.shader);
+            Assert.AreEqual("AF/CozyWater", pondMr.sharedMaterial.shader.name);
+
+            var boundary = GameObject.Find("HomesteadGridBoundary");
+            Assert.IsNotNull(boundary, "HomesteadGridBoundary missing.");
+            Assert.IsNotNull(boundary.transform.Find("BorderSouth_W"), "Split BorderSouth_W curb missing.");
+            Assert.IsNotNull(boundary.transform.Find("BorderSouth_E"), "Split BorderSouth_E curb missing.");
+            Assert.IsNull(boundary.transform.Find("BorderSouth"), "Legacy solid BorderSouth bar must not block South road.");
+
+            Assert.IsNotNull(HomesteadDayNightController.Instance, "HomesteadDayNightController missing.");
+            HomesteadDayNightController.Instance.SetTimeOfDay(0.92f); // Night
+            var pathLights = new System.Collections.Generic.List<Light>();
+            var allLights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allLights.Length; i++)
+            {
+                var l = allLights[i];
+                if (l != null && l.type == LightType.Point && l.transform.parent != null &&
+                    l.transform.parent.name.StartsWith("PathLantern_", StringComparison.Ordinal))
+                {
+                    pathLights.Add(l);
+                    Assert.Greater(l.intensity, 2.0f, $"Nighttime intensity on {l.transform.parent.name} must boost above 2.0.");
+                }
+            }
+            Assert.GreaterOrEqual(pathLights.Count, 6, "Expected at least 6 PathLantern point lights in HomesteadScene.");
+        }
+
+        [UnityTest]
+        public IEnumerator HomesteadPhase2_MultiColorStations_PlotFrame_And_5LifeTools_WorkCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            string[] cozyStations =
+            {
+                "FarmCottageBed",
+                "FarmShopStand",
+                "PortalToBossArena",
+                "AlchemyCauldronStation",
+                "ShippingBin",
+                "VillageOrderBoard"
+            };
+            for (int i = 0; i < cozyStations.Length; i++)
+            {
+                var go = GameObject.Find(cozyStations[i]);
+                Assert.IsNotNull(go, $"{cozyStations[i]} missing.");
+                var mr = go.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(mr?.sharedMaterial?.shader, $"{cozyStations[i]} renderer/material missing.");
+                Assert.AreEqual("AF/StylizedToon", mr.sharedMaterial.shader.name);
+                Assert.GreaterOrEqual(mr.sharedMaterial.GetFloat("_UseVertexColor"), 0.99f,
+                    $"{cozyStations[i]} must use vertex-colored AF/StylizedToon.");
+            }
+
+            Assert.IsNotNull(GameObject.Find("PortalToBossArena/PortalInnerEnergy"),
+                "PortalToBossArena/PortalInnerEnergy child missing.");
+
+            GameSessionState.Instance.EnsureOfflineStarterHomestead();
+            Assert.IsNotNull(HomesteadGridManager.Instance, "HomesteadGridManager missing.");
+            HomesteadGridManager.Instance.RebuildFromSession();
+            yield return null;
+
+            var plot = UnityEngine.Object.FindFirstObjectByType<HomesteadPlotInteractable>();
+            Assert.IsNotNull(plot, "Starter HomesteadPlotInteractable missing.");
+            Assert.IsNotNull(plot.transform.Find("PlotTimberFrame"), "FarmPlot must have separate PlotTimberFrame child.");
+            var cropVisual = plot.transform.Find("CropVisual");
+            Assert.IsNotNull(cropVisual, "CropVisual child missing.");
+            var cropMr = cropVisual.GetComponent<MeshRenderer>();
+            Assert.IsNotNull(cropMr?.sharedMaterial);
+            Assert.AreEqual("AF/StylizedToon", cropMr.sharedMaterial.shader.name);
+            Assert.GreaterOrEqual(cropMr.sharedMaterial.GetFloat("_UseVertexColor"), 0.99f);
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing.");
+            var haon = solo.GetComponent<HaonAvatarController>();
+            var animDriver = solo.GetComponent<PlayerAnimationDriver>();
+            Assert.IsNotNull(haon, "HaonAvatarController missing.");
+            Assert.IsNotNull(animDriver, "PlayerAnimationDriver missing.");
+
+            Assert.IsTrue(haon.HasLifeToolVisual(HaonToolKind.Shovel), "Missing Shovel/Hoe visual.");
+            Assert.IsTrue(haon.HasLifeToolVisual(HaonToolKind.WateringCan), "Missing WateringCan visual.");
+            Assert.IsTrue(haon.HasLifeToolVisual(HaonToolKind.Axe), "Missing Axe visual.");
+            Assert.IsTrue(haon.HasLifeToolVisual(HaonToolKind.Pickaxe), "Missing Pickaxe visual.");
+            Assert.IsTrue(haon.HasLifeToolVisual(HaonToolKind.FishingRod), "Missing FishingRod visual.");
+
+            animDriver.TriggerFarmAction(0);
+            Assert.AreEqual(HaonToolKind.Shovel, haon.ActiveToolKind);
+            animDriver.TriggerFarmAction(1);
+            Assert.AreEqual(HaonToolKind.WateringCan, haon.ActiveToolKind);
+            animDriver.TriggerFarmAction(3);
+            Assert.AreEqual(HaonToolKind.Axe, haon.ActiveToolKind);
+            animDriver.TriggerFarmAction(4);
+            Assert.AreEqual(HaonToolKind.Pickaxe, haon.ActiveToolKind);
+            animDriver.SetFishingAnimMode(2);
+            Assert.AreEqual(HaonToolKind.FishingRod, haon.ActiveToolKind);
+            animDriver.SetFishingAnimMode(0);
+        }
+
+        [UnityTest]
+        public IEnumerator HomesteadPhase3_CompactHoe_AtmosphereFireflies_RainParticles_And_LifeFeelVfx_WorkCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing.");
+            var haon = solo.GetComponent<HaonAvatarController>();
+            Assert.IsNotNull(haon, "HaonAvatarController missing.");
+
+            haon.ShowTemporaryTool(HaonToolKind.Shovel, 1.0f);
+            yield return null;
+            var hoeObj = haon.GetLifeToolObject(HaonToolKind.Shovel);
+            Assert.IsNotNull(hoeObj, "Hoe visual object missing.");
+            var hoeMf = hoeObj.GetComponentInChildren<MeshFilter>(true);
+            Assert.IsNotNull(hoeMf?.sharedMesh, "Hoe MeshFilter missing.");
+            Assert.AreEqual("Mesh_Tool_Hoe", hoeMf.sharedMesh.name, "Planting tool must use compact procedural Mesh_Tool_Hoe rather than legacy Haon dummy.");
+            var hoeMr = hoeObj.GetComponentInChildren<MeshRenderer>(true);
+            Assert.IsNotNull(hoeMr, "Hoe MeshRenderer missing.");
+            float hoeExtent = Mathf.Max(hoeMr.bounds.size.x, Mathf.Max(hoeMr.bounds.size.y, hoeMr.bounds.size.z));
+            Assert.LessOrEqual(hoeExtent, 0.58f, $"Planting Hoe must be compact chibi-sized (actual={hoeExtent:F3}).");
+
+            HaonToolKind[] allTools =
+            {
+                HaonToolKind.Shovel,
+                HaonToolKind.WateringCan,
+                HaonToolKind.Axe,
+                HaonToolKind.Pickaxe,
+                HaonToolKind.FishingRod
+            };
+            for (int t = 0; t < allTools.Length; t++)
+            {
+                var toolGo = haon.GetLifeToolObject(allTools[t]);
+                Assert.IsNotNull(toolGo, $"{allTools[t]} visual object missing.");
+                var toolMr = toolGo.GetComponentInChildren<MeshRenderer>(true);
+                Assert.IsNotNull(toolMr?.sharedMaterial?.shader, $"{allTools[t]} material/shader missing.");
+                Assert.AreEqual("AF/StylizedToon", toolMr.sharedMaterial.shader.name, $"{allTools[t]} must use AF/StylizedToon.");
+                Assert.GreaterOrEqual(toolMr.sharedMaterial.GetFloat("_UseVertexColor"), 0.99f, $"{allTools[t]} must render vertex-colored Cozy tool.");
+            }
+
+            var atmo = HomesteadAtmosphereController.Instance;
+            Assert.IsNotNull(atmo, "HomesteadAtmosphereController missing.");
+            Assert.IsNotNull(atmo.FirefliesParticleSystem, "FirefliesParticleSystem missing.");
+            Assert.IsNotNull(atmo.DayPetalsParticleSystem, "DayPetalsParticleSystem missing.");
+            Assert.IsNotNull(atmo.PondRainRipplesParticleSystem, "PondRainRipplesParticleSystem missing.");
+            Assert.GreaterOrEqual(atmo.ActiveStationFxCount, 4, "Expected at least 4 living station FX in HomesteadScene.");
+
+            var dn = HomesteadDayNightController.Instance;
+            Assert.IsNotNull(dn, "HomesteadDayNightController missing.");
+            dn.SetTimeOfDay(0.92f); // Night
+            yield return null;
+            Assert.IsTrue(atmo.FirefliesParticleSystem.emission.enabled, "Fireflies must emit at night.");
+            Assert.IsFalse(atmo.DayPetalsParticleSystem.emission.enabled, "Day petals must stop at night.");
+
+            dn.SetTimeOfDay(0.45f); // Midday
+            yield return null;
+            Assert.IsFalse(atmo.FirefliesParticleSystem.emission.enabled, "Fireflies must stop during daytime.");
+            Assert.IsTrue(atmo.DayPetalsParticleSystem.emission.enabled, "Day petals must emit during sunny daytime.");
+
+            var weather = HomesteadWeatherController.Instance;
+            Assert.IsNotNull(weather, "HomesteadWeatherController missing.");
+            Assert.IsNotNull(weather.RainParticleSystem, "RainParticleSystem missing.");
+            GameSessionState.Instance.EnsureOfflineStarterHomestead();
+            GameSessionState.Instance.SetWeatherOffline(HomesteadWeather.Rainy);
+            yield return null;
+            Assert.IsTrue(weather.RainParticleSystem.emission.enabled, "RainParticleSystem must emit during Rainy weather.");
+            Assert.IsTrue(atmo.PondRainRipplesParticleSystem.emission.enabled, "Pond ripples must emit during Rainy weather.");
+
+            GameSessionState.Instance.SetWeatherOffline(HomesteadWeather.Sunny);
+            yield return null;
+            Assert.IsFalse(weather.RainParticleSystem.emission.enabled, "RainParticleSystem must stop during Sunny weather.");
+            Assert.IsFalse(atmo.PondRainRipplesParticleSystem.emission.enabled, "Pond ripples must stop during Sunny weather.");
+
+            FarmFeedbackVfx.SpawnDirtPuff(solo.transform.position);
+            FarmFeedbackVfx.SpawnWaterSplash(solo.transform.position);
+            FarmFeedbackVfx.SpawnSprinklerSpray(solo.transform.position);
+            FarmFeedbackVfx.SpawnWoodChopVfx(solo.transform.position);
+            FarmFeedbackVfx.SpawnOreStrikeVfx(solo.transform.position, Color.cyan);
+            FarmFeedbackVfx.SpawnHarvestBurst(solo.transform.position, Color.yellow, isGold: true);
+            yield return null;
+
+            dn.SetTimeOfDay(0.29f);
+        }
+
+        [UnityTest]
+        public IEnumerator FishingVisuals_UsesHandHeldRodTip_HidesFloatingRod_AndAllowsFreeCameraOrbit()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            var spotGo = GameObject.Find("FishingSpot");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing.");
+            Assert.IsNotNull(spotGo, "FishingSpot missing.");
+
+            var haon = solo.GetComponent<HaonAvatarController>();
+            var spot = spotGo.GetComponent<FishingSpotInteractable>();
+            var worldFx = FishingWorldVisualController.Instance;
+            var cam = TopDownCameraFollow.Instance;
+            Assert.IsNotNull(haon);
+            Assert.IsNotNull(spot);
+            Assert.IsNotNull(worldFx);
+            Assert.IsNotNull(cam);
+
+            Transform shieldTr = null;
+            foreach (var tr in solo.GetComponentsInChildren<Transform>(true))
+            {
+                if (tr.name == "Prop_Shield")
+                {
+                    shieldTr = tr;
+                    break;
+                }
+            }
+            Assert.IsNotNull(shieldTr, "Prop_Shield missing.");
+            Assert.IsTrue(shieldTr.gameObject.activeSelf, "Shield should be visible initially before fishing.");
+
+            try
+            {
+                spot.Interact(solo);
+                yield return null;
+
+                Assert.IsTrue(FishingMinigameUI.Instance.IsOpen, "FishingMinigameUI must open.");
+                Assert.IsFalse(FishingMinigameUI.Instance.RequiresCursorModal, "Active fishing CastAim must NOT lock camera as cursor modal.");
+                Assert.IsFalse(cam.HasBlockingModalOpen, "TopDownCameraFollow must allow free orbit during active fishing.");
+
+                worldFx.SetPhase(FishingVisualPhase.BobberWait, solo.transform);
+                yield return null;
+
+                Assert.IsFalse(worldFx.IsFloatingLegacyRodActive, "Duplicate floating ActiveFishingRod must stay inactive when player holds Prop_FishingRod.");
+                Assert.IsFalse(shieldTr.gameObject.activeSelf, "Shield must stay hidden while holding FishingRod.");
+                Assert.IsTrue(haon.TryGetFishingRodTipWorld(out Vector3 tipWorld), "Hand-held Prop_FishingRod tip missing.");
+                Assert.Less(Vector3.Distance(worldFx.CurrentLineStartWorld, tipWorld), 0.06f,
+                    $"Fishing line must originate from hand-held rod tip (lineStart={worldFx.CurrentLineStartWorld}, tip={tipWorld}).");
+
+                FishingMinigameUI.Instance.ShowCatchReveal(new AF.Shared.Dtos.FishingCatchV2ResponseDto
+                {
+                    SpeciesId = "fish_carp",
+                    Rarity = FishRarity.Common,
+                    LengthCm = 35.0f,
+                    WeightKg = 1.2f
+                }, 1, null);
+                Assert.IsTrue(FishingMinigameUI.Instance.RequiresCursorModal, "CatchReveal popup must unlock cursor as modal.");
+                Assert.IsTrue(cam.HasBlockingModalOpen, "CatchReveal popup must report blocking modal.");
+            }
+            finally
+            {
+                FishingMinigameUI.Instance?.Close();
+            }
+
+            yield return null;
+            Assert.IsTrue(shieldTr.gameObject.activeSelf, "Shield must restore once fishing ends.");
+        }
+
+        [UnityTest]
+        public IEnumerator HomesteadPhase4_BuildMode2CameraGridDragPaint_And_HomesteadTierUpgrades_WorkCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            var bedGo = GameObject.Find("FarmCottageBed");
+            var buildCtrl = UnityEngine.Object.FindFirstObjectByType<HomesteadBuildModeController>();
+            var gridMgr = UnityEngine.Object.FindFirstObjectByType<HomesteadGridManager>();
+            var buildBar = HomesteadBuildBarUI.Instance ?? UnityEngine.Object.FindFirstObjectByType<HomesteadBuildBarUI>();
+            var cam = TopDownCameraFollow.Instance;
+
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing.");
+            Assert.IsNotNull(bedGo, "FarmCottageBed missing.");
+            Assert.IsNotNull(buildCtrl, "HomesteadBuildModeController missing.");
+            Assert.IsNotNull(gridMgr, "HomesteadGridManager missing.");
+            Assert.IsNotNull(buildBar, "HomesteadBuildBarUI missing.");
+            Assert.IsNotNull(cam, "TopDownCameraFollow missing.");
+
+            var farmBed = bedGo.GetComponent<FarmBedInteractable>();
+            var tierVisual = bedGo.GetComponent<HomesteadTierVisualController>();
+            var bedMeshFilter = bedGo.GetComponent<MeshFilter>();
+            Assert.IsNotNull(farmBed, "FarmBedInteractable missing.");
+            Assert.IsNotNull(tierVisual, "HomesteadTierVisualController missing on FarmCottageBed.");
+            Assert.IsNotNull(bedMeshFilter, "Bed MeshFilter missing.");
+
+            var session = GameSessionState.Instance;
+            session.SetHomesteadTierForTest(1);
+            yield return null;
+
+            try
+            {
+                // 1. Verify Homestead Tier 1 -> 2 -> 3 upgrades + Manor mesh swap + Stamina perks
+                var statsT1 = session.GetEffectiveCombatStats();
+                session.Profile.Gold += 2000;
+                session.AddLocalInventory("mat_wood", 60);
+                session.AddLocalInventory("mat_stone", 60);
+
+                Assert.IsTrue(farmBed.TryUpgradeHomesteadFromPlayer(solo), "Tier 1->2 upgrade should succeed with resources.");
+                yield return null;
+                Assert.AreEqual(2, session.HomesteadTier);
+                Assert.AreEqual("Mesh_BedCottage_Tier2", bedMeshFilter.sharedMesh.name);
+                var statsT2 = session.GetEffectiveCombatStats();
+                Assert.AreEqual(statsT1.MaxStamina + 15f, statsT2.MaxStamina, 0.01f);
+                Assert.AreEqual(statsT1.StaminaRegenMultiplier + 0.10f, statsT2.StaminaRegenMultiplier, 0.001f);
+
+                Assert.IsTrue(farmBed.TryUpgradeHomesteadFromPlayer(solo), "Tier 2->3 upgrade should succeed with resources.");
+                yield return null;
+                Assert.AreEqual(3, session.HomesteadTier);
+                Assert.AreEqual("Mesh_BedCottage_Tier3", bedMeshFilter.sharedMesh.name);
+                var statsT3 = session.GetEffectiveCombatStats();
+                Assert.AreEqual(statsT1.MaxStamina + 30f, statsT3.MaxStamina, 0.01f);
+                Assert.AreEqual(statsT1.StaminaRegenMultiplier + 0.20f, statsT3.StaminaRegenMultiplier, 0.001f);
+
+                Assert.IsFalse(farmBed.TryUpgradeHomesteadFromPlayer(solo), "Cannot upgrade past Tier 3.");
+
+                // 2. Verify Build Mode 2.0 Overhead Camera + Cursor Grid + UI + Drag-Paint + Esc exit
+                float prevPitch = cam.TargetPitch;
+                float prevDist = cam.TargetDistance;
+
+                Set(_mouse.position, new Vector2(Screen.width * 0.5f, Screen.height * 0.65f));
+                yield return null;
+
+                buildCtrl.SelectStructure(HomesteadStructureType.StonePath);
+                buildCtrl.SetBuildMode(true);
+
+                int paintX = -1;
+                int paintY = -1;
+                for (int x = 1; x <= 18 && paintX < 0; x++)
+                {
+                    for (int y = 1; y <= 17; y++)
+                    {
+                        if (!gridMgr.IsCellOccupied(x, y) && !gridMgr.IsCellOccupied(x, y + 1))
+                        {
+                            paintX = x;
+                            paintY = y;
+                            break;
+                        }
+                    }
+                }
+                Assert.GreaterOrEqual(paintX, 0, "Expected an unoccupied adjacent grid pair for drag-paint test.");
+
+                buildCtrl.SetTestHoverCell(paintX, paintY);
+                yield return null;
+                yield return null;
+
+                Assert.IsTrue(buildCtrl.IsBuildModeActive);
+                Assert.IsTrue(cam.IsBuildCameraOverrideActive, "Build Mode 2.0 camera override must activate.");
+                Assert.AreEqual(52f, cam.TargetPitch, 0.5f, "Build Mode camera must tilt to 52 deg overhead.");
+                Assert.AreEqual(15.5f, cam.TargetDistance, 0.5f, "Build Mode camera must zoom to 15.5m overview.");
+                Assert.IsTrue(buildCtrl.IsCursorGridOverlayVisible, "Cursor local 5x5 grid overlay must be visible.");
+
+                var barTransform = buildBar.transform.Find("HomesteadBuildBar");
+                Assert.IsNotNull(barTransform);
+                Assert.IsNotNull(barTransform.Find("HeaderRow/Resources"), "BuildBar HeaderRow/Resources missing.");
+                Assert.IsNotNull(barTransform.Find("ToolsRow/UpgradeBaseBtn"), "BuildBar ToolsRow/UpgradeBaseBtn missing.");
+                var rotBadge = barTransform.Find("HeaderRow/RotationBadge")?.GetComponent<TMPro.TextMeshProUGUI>();
+                Assert.IsNotNull(rotBadge);
+                StringAssert.Contains("[Kéo đặt hàng loạt]", rotBadge.text);
+
+                // Drag-paint two adjacent StonePath cells (paintX, paintY) -> (paintX, paintY + 1)
+                buildCtrl.SetTestHoverCell(paintX, paintY);
+                yield return null;
+                Press(_mouse.leftButton);
+                yield return null;
+                buildCtrl.SetTestHoverCell(paintX, paintY + 1);
+                yield return null;
+                Release(_mouse.leftButton);
+                yield return null;
+
+                var placed1 = gridMgr.FindStructureAtCell(paintX, paintY);
+                var placed2 = gridMgr.FindStructureAtCell(paintX, paintY + 1);
+                Assert.IsNotNull(placed1, $"Drag-paint start cell ({paintX},{paintY}) must place StonePath.");
+                Assert.IsNotNull(placed2, $"Drag-paint dragged cell ({paintX},{paintY + 1}) must place StonePath.");
+                Assert.AreEqual(HomesteadStructureType.StonePath, placed1.StructureType);
+                Assert.AreEqual(HomesteadStructureType.StonePath, placed2.StructureType);
+
+                // Exit via Escape key and verify camera & grid restore
+                Press(_keyboard.escapeKey);
+                yield return null;
+                Release(_keyboard.escapeKey);
+                yield return null;
+
+                Assert.IsFalse(buildCtrl.IsBuildModeActive, "Escape must exit Build Mode.");
+                Assert.IsFalse(buildCtrl.IsCursorGridOverlayVisible, "Cursor grid overlay must hide when Build Mode exits.");
+                Assert.IsFalse(cam.IsBuildCameraOverrideActive, "Camera build override must deactivate on exit.");
+                Assert.AreEqual(prevPitch, cam.TargetPitch, 0.5f, "Camera pitch must restore on Build Mode exit.");
+                Assert.AreEqual(prevDist, cam.TargetDistance, 0.5f, "Camera distance must restore on Build Mode exit.");
+            }
+            finally
+            {
+                buildCtrl.ClearTestHoverCell();
+                buildCtrl.SetBuildMode(false);
+                session.SetHomesteadTierForTest(1);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LiquidGlassUi_RpgMenuMotionSlidingTabsAndInventorySplitView_WorkCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var rpg = RpgMenuController.Instance;
+            Assert.IsNotNull(rpg, "RpgMenuController.Instance missing.");
+            bool prevGlassBlur = ClientRuntimeConfig.LoadLiquidGlassBlur();
+
+            try
+            {
+                rpg.SetOpen(false);
+                yield return null;
+                Assert.AreEqual(0, AFLiquidGlassSurface.ActiveBackdropCount,
+                    "Liquid glass blur capture must stay completely off (0 active surfaces) during gameplay when all menus are closed.");
+
+                rpg.OpenTab(RpgTab.Inventory);
+                yield return null;
+
+                Assert.IsTrue(rpg.IsOpen);
+                Assert.Greater(AFLiquidGlassSurface.ActiveBackdropCount, 0,
+                    "Opening RpgMenu must activate AFLiquidGlassSurface backdrop tracking.");
+
+                var modalWindow = rpg.transform.Find("RpgMenuModal/Window");
+                Assert.IsNotNull(modalWindow, "RpgMenuModal/Window missing.");
+                var windowImg = modalWindow.GetComponent<UnityEngine.UI.Image>();
+                Assert.IsNotNull(windowImg?.material, "RpgMenu window must use Liquid Glass material.");
+                Assert.AreEqual("AF/LiquidGlassUI", windowImg.material.shader.name);
+                Assert.IsNotNull(modalWindow.GetComponent<AFGlassModalAnimator>(), "Window must attach AFGlassModalAnimator.");
+
+                var tabBar = rpg.transform.Find("RpgMenuModal/Window/TabBar");
+                Assert.IsNotNull(tabBar?.GetComponent<AFSlidingTabIndicator>(), "TabBar must have AFSlidingTabIndicator.");
+                Assert.IsNotNull(tabBar.Find("SlidingTabPill"), "TabBar SlidingTabPill missing.");
+
+                // Verify minimalist 2-column Inventory layout & compact 40px filter bar
+                var filterRow = rpg.transform.Find("RpgMenuModal/Window/Body/Content_Inventory/InventoryFilterRow") as RectTransform;
+                var detailPanel = rpg.transform.Find("RpgMenuModal/Window/Body/Content_Inventory/InventorySplit/ItemDetailPanel") as RectTransform;
+                Assert.IsNotNull(filterRow, "Compact InventoryFilterRow missing.");
+                Assert.IsNotNull(detailPanel, "Inventory ItemDetailPanel missing.");
+                Assert.LessOrEqual(filterRow.rect.height, 46f, "Filter bar must remain compact (~40px) with no giant wasted gap.");
+                Assert.Greater(detailPanel.rect.width, 200f, "Detail inspector panel must occupy right split column.");
+
+                // Switch tabs and verify Liquid Glass Settings toggle
+                rpg.OpenTab(RpgTab.Settings);
+                yield return null;
+
+                var glassToggleBtn = rpg.transform.Find("RpgMenuModal/Window/Body/Content_Settings/SettingsScroll/Viewport/Content/AudioCard/LiquidGlassRow/LiquidGlassToggleBtn")?.GetComponent<UnityEngine.UI.Button>();
+                Assert.IsNotNull(glassToggleBtn, "LiquidGlassToggleBtn missing in Settings AudioCard.");
+
+                ClientRuntimeConfig.SaveLiquidGlassBlur(true);
+                glassToggleBtn.onClick.Invoke();
+                yield return null;
+                Assert.IsFalse(ClientRuntimeConfig.LoadLiquidGlassBlur(), "Clicking LiquidGlassToggleBtn must disable Liquid Glass Blur.");
+
+                glassToggleBtn.onClick.Invoke();
+                yield return null;
+                Assert.IsTrue(ClientRuntimeConfig.LoadLiquidGlassBlur(), "Clicking LiquidGlassToggleBtn again must re-enable Liquid Glass Blur.");
+
+                rpg.SetOpen(false);
+                yield return null;
+                Assert.AreEqual(0, AFLiquidGlassSurface.ActiveBackdropCount, "Closing RpgMenu must disable backdrop blur pass.");
+            }
+            finally
+            {
+                rpg.SetOpen(false);
+                ClientRuntimeConfig.SaveLiquidGlassBlur(prevGlassBlur);
             }
         }
 

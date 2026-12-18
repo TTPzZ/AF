@@ -142,6 +142,7 @@ namespace AF.Client.UI
         private bool _treasureClaimed;
 
         public bool IsOpen { get; private set; }
+        public bool RequiresCursorModal => IsOpen && (!_isV2Mode || _v2Phase == FishingV2Phase.CatchReveal);
         public int LastClosedFrame { get; private set; } = -1;
         public FishingV2Phase CurrentV2Phase => _v2Phase;
         public float CurrentCatchProgress => _reelProgress;
@@ -1020,7 +1021,9 @@ namespace AF.Client.UI
         private void UpdateV2Loop(Keyboard kb)
         {
             float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
-            bool pressedThisFrame = Time.frameCount > _openedFrame && kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame);
+            bool pressedThisFrame = Time.frameCount > _openedFrame
+                && ((kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+                    || (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked && Mouse.current.leftButton.wasPressedThisFrame));
 
             switch (_v2Phase)
             {

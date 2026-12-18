@@ -41,6 +41,7 @@ namespace AF.Client.UI
 
         private readonly Dictionary<FarmHubTab, Image> _tabBgs = new Dictionary<FarmHubTab, Image>();
         private readonly Dictionary<FarmHubTab, TextMeshProUGUI> _tabLabels = new Dictionary<FarmHubTab, TextMeshProUGUI>();
+        private AFSlidingTabIndicator _tabSlideIndicator;
 
         private GameObject _endingOverlayRoot;
         private TextMeshProUGUI _endingTitleText;
@@ -358,6 +359,25 @@ namespace AF.Client.UI
             if (IsOpen) RefreshContent();
         }
 
+        private void EnsureAndMoveTabIndicator()
+        {
+            if (_modalRoot == null) return;
+            if (_tabSlideIndicator == null)
+            {
+                var win = _modalRoot.transform.Find("Window") as RectTransform;
+                var tabRow = _modalRoot.transform.Find("Window/TabRow") as RectTransform;
+                if (win != null && tabRow != null)
+                {
+                    _tabSlideIndicator = AFUiTheme.CreateSlidingTabIndicator(tabRow, win, "SlidingTabPill");
+                    _tabSlideIndicator.PillRect.SetSiblingIndex(tabRow.GetSiblingIndex());
+                }
+            }
+            if (_tabSlideIndicator != null && _tabBgs.TryGetValue(ActiveTab, out var activeImg) && activeImg != null)
+            {
+                _tabSlideIndicator.SetTarget(activeImg.rectTransform);
+            }
+        }
+
         private void OnDataChanged()
         {
             if (IsOpen) RefreshContent();
@@ -381,8 +401,11 @@ namespace AF.Client.UI
 
             foreach (var kvp in _tabBgs)
             {
-                kvp.Value.color = kvp.Key == ActiveTab ? AFUiTheme.ButtonActive : AFUiTheme.ButtonDefault;
+                kvp.Value.color = kvp.Key == ActiveTab
+                    ? new Color(0.95f, 0.78f, 0.35f, 0.24f)
+                    : new Color(0.14f, 0.20f, 0.30f, 0.42f);
             }
+            EnsureAndMoveTabIndicator();
 
             AFUiTheme.ClearChildren(_contentRoot);
             switch (ActiveTab)

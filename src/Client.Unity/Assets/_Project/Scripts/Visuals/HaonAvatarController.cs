@@ -426,6 +426,49 @@ namespace AF.Client.Visuals
             }
         }
 
+        public bool TryGetActiveBladeWorldSegment(out Vector3 baseWorld, out Vector3 tipWorld)
+        {
+            if (_activeWeapon == WeaponArchetype.HeavyGreatsword && _greatSwordTrail != null)
+            {
+                _greatSwordTrail.GetBladeWorldSegment(out baseWorld, out tipWorld);
+                return true;
+            }
+
+            if (_activeWeapon == WeaponArchetype.LightSword && _lightSwordTrail != null)
+            {
+                _lightSwordTrail.GetBladeWorldSegment(out baseWorld, out tipWorld);
+                return true;
+            }
+
+            if (_propRightMount != null)
+            {
+                baseWorld = _propRightMount.position;
+                tipWorld = baseWorld + transform.forward * 0.95f + Vector3.up * 0.25f;
+                return true;
+            }
+
+            baseWorld = transform.position + Vector3.up * 1.0f;
+            tipWorld = baseWorld + transform.forward * 0.9f;
+            return false;
+        }
+
+        public Vector3 GetLeftGuardWorldPosition()
+        {
+            if (_shieldObj != null && _shieldObj.activeInHierarchy)
+            {
+                var r = _shieldObj.GetComponentInChildren<Renderer>(true);
+                if (r != null) return r.bounds.center;
+                return _shieldObj.transform.position;
+            }
+
+            if (_propLeftMount != null)
+            {
+                return _propLeftMount.position + transform.forward * 0.15f;
+            }
+
+            return transform.position + transform.forward * 0.65f + Vector3.up * 1.0f;
+        }
+
         public bool IsModularArmorPieceEquipped(ArmorEquipmentSlot slot, string setId = DefaultHeavyArmorSetId)
         {
             return _activeModularRig != null && _activeModularRig.IsArmorSlotEquipped(slot, setId);

@@ -66,3 +66,6 @@ Thumbs.db
 
 # External raw mocap pack (curated clips live under Assets/Art/04_Animations/Rokoko/)
 Rokoko_Free_Mocap_FBX_263/
+
+# External raw SFX pack (curated OGG clips live under Assets/Art/05_Audio/TomMusic/)
+Free Fantasy SFX Pack By TomMusic/

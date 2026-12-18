@@ -120,6 +120,7 @@ namespace AF.Client.Combat
         private void LateUpdate()
         {
             ResolveRig();
+            UpdateBodyFlashColors();
 
             if (CombatFeedbackManager.IsHitstopActive)
             {
@@ -131,7 +132,6 @@ namespace AF.Client.Combat
             if (_recoilTimer > 0f) _recoilTimer = Mathf.Max(0f, _recoilTimer - dt);
             if (_parryRecoilTimer > 0f) _parryRecoilTimer = Mathf.Max(0f, _parryRecoilTimer - dt);
 
-            UpdateBodyFlashColors();
             UpdateAccentEmissives();
 
             if (_hips == null)
@@ -363,12 +363,24 @@ namespace AF.Client.Combat
 
                     if (flashing)
                     {
-                        target = Color.Lerp(target, Color.white, 0.85f);
+                        target = Color.Lerp(target, Color.white, 0.92f);
                     }
                 }
 
                 var mat = r.material;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", target);
+                if (mat.HasProperty("_EmissionColor"))
+                {
+                    if (flashing)
+                    {
+                        mat.EnableKeyword("_EMISSION");
+                        mat.SetColor("_EmissionColor", Color.white * 0.55f);
+                    }
+                    else
+                    {
+                        mat.SetColor("_EmissionColor", Color.black);
+                    }
+                }
                 mat.color = target;
             }
         }

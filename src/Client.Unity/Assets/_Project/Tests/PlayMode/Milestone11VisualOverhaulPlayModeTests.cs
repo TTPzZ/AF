@@ -1445,6 +1445,277 @@ namespace AF.Client.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator EldenRingLockOnSwitchAutoRetarget_HitstopFreeze_And_MeleeCleave_WorkCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.BossArenaScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+            yield return null;
+
+            var cam = TopDownCameraFollow.Instance;
+            var solo = GameObject.Find("LocalSoloPlayer");
+            var bossObj = GameObject.Find("ArenaSentinelBoss");
+            var guardEastObj = GameObject.Find("ArenaGuard_East");
+            var guardWestObj = GameObject.Find("ArenaGuard_West");
+            Assert.IsNotNull(cam, "TopDownCameraFollow missing in BossArenaScene.");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing in BossArenaScene.");
+            Assert.IsNotNull(bossObj, "ArenaSentinelBoss missing in BossArenaScene.");
+            Assert.IsNotNull(guardEastObj, "ArenaGuard_East missing in BossArenaScene.");
+            Assert.IsNotNull(guardWestObj, "ArenaGuard_West missing in BossArenaScene.");
+
+            var combatCtrl = solo.GetComponent<PlayerCombatController>();
+            var guardEast = guardEastObj.GetComponent<ArenaGuardAI>();
+            var guardWest = guardWestObj.GetComponent<ArenaGuardAI>();
+            Assert.IsNotNull(combatCtrl);
+            Assert.IsNotNull(guardEast);
+            Assert.IsNotNull(guardWest);
+
+            try
+            {
+                GameSessionState.Instance.ApplyOfflineDevTestKit(DevTestKitType.AllWeapons);
+                var gsEq = GameSessionState.Instance.Profile.Equipment.Find(e => e != null && e.ItemId == "equip_sentinel_greatsword");
+                Assert.IsNotNull(gsEq, "Expected equip_sentinel_greatsword in DevTestKitType.AllWeapons.");
+                Assert.IsTrue(GameSessionState.Instance.EquipOffline(gsEq.Id, EquippedSlotKind.PrimaryWeapon));
+                combatCtrl.CombatModel.ConfigureStats(9999f, 500f, 45, 0, 1f, 1f, resetVitals: true);
+                yield return null;
+
+                // 1) Initial lock-on shows screen-space reticle (no legacy 3D CameraLockOnReticle) and switches targets cleanly
+                bool locked = cam.TryToggleLockOnOrReset();
+                Assert.IsTrue(locked, "TryToggleLockOnOrReset must acquire target.");
+                yield return null;
+                Assert.IsTrue(cam.IsLockedOn, "Camera must be locked on.");
+                Assert.IsTrue(cam.IsLockOnReticleVisible, "Screen-space glowing white lock-on reticle must be visible.");
+                Assert.IsNull(GameObject.Find("CameraLockOnReticle"), "Legacy 3D sphere CameraLockOnReticle must not exist.");
+
+                Transform firstTarget = cam.LockOnTarget;
+                bool switchedRight = cam.TrySwitchLockOnTarget(1, allowWrap: true);
+                Assert.IsTrue(switchedRight, "TrySwitchLockOnTarget(+1, allowWrap: true) must switch to another enemy.");
+                Assert.AreNotSame(firstTarget, cam.LockOnTarget, "Switched lock-on target must differ from previous target.");
+                bool switchedLeft = cam.TrySwitchLockOnTarget(-1, allowWrap: true);
+                Assert.IsTrue(switchedLeft, "TrySwitchLockOnTarget(-1, allowWrap: true) must switch back/left cleanly.");
+
+                cam.ClearLockOn();
+                Assert.IsFalse(cam.IsLockedOn);
+                Assert.IsFalse(cam.IsLockOnReticleVisible);
+
+                // 2) Close-threat priority + auto-retarget when locked-on Guard dies
+                Vector3 pPos = solo.transform.position;
+                guardEast.transform.position = pPos + Vector3.forward * 2.5f;
+                guardWest.transform.position = pPos + Vector3.forward * 2.6f + Vector3.right * 1.4f;
+                Physics.SyncTransforms();
+                cam.AdjustOrbit(-cam.CurrentYaw, 14f - cam.CurrentPitch, immediate: true);
+
+                Assert.IsTrue(cam.TryToggleLockOnOrReset(), "Must lock onto nearby guard directly ahead.");
+                Assert.AreEqual(guardEast.transform, cam.LockOnTarget, "Close-threat priority must prefer guard directly in front.");
+
+                guardEast.ApplyPlayerHit(9999f);
+                yield return null;
+                Assert.IsTrue(guardEast.IsDefeated, "Guard must be defeated.");
+                Assert.IsTrue(cam.IsLockedOn, "Lock-on must auto-retarget next valid enemy instead of clearing.");
+                Assert.AreNotSame(guardEast.transform, cam.LockOnTarget, "Auto-retarget must leave defeated guard.");
+
+                cam.ClearLockOn();
+
+                // 3) Multi-target cleave hits both guards inside Greatsword arc + triggers white flash & knockback
+                guardEast.ResetGuard();
+                guardWest.ResetGuard();
+                yield return null;
+
+                pPos = solo.transform.position;
+                guardEast.transform.position = pPos + Vector3.forward * 2.1f - Vector3.right * 0.45f;
+                guardWest.transform.position = pPos + Vector3.forward * 2.1f + Vector3.right * 0.45f;
+                Physics.SyncTransforms();
+                cam.AdjustOrbit(-cam.CurrentYaw, 14f - cam.CurrentPitch, immediate: true);
+                solo.transform.forward = Vector3.forward;
+
+                float hpEastBefore = guardEast.CurrentHp;
+                float hpWestBefore = guardWest.CurrentHp;
+                Vector3 posEastBefore = guardEast.transform.position;
+                Vector3 posWestBefore = guardWest.transform.position;
+
+                Assert.IsTrue(combatCtrl.TriggerAttack(), "Greatsword attack must start cleanly.");
+                float swingWait = 0f;
+                while ((guardEast.CurrentHp >= hpEastBefore || guardWest.CurrentHp >= hpWestBefore) && swingWait < 0.70f)
+                {
+                    yield return null;
+                    swingWait += Time.deltaTime;
+                }
+                Assert.Less(guardEast.CurrentHp, hpEastBefore, "Multi-target cleave must damage left guard inside swing arc.");
+                Assert.Less(guardWest.CurrentHp, hpWestBefore, "Multi-target cleave must damage right guard inside swing arc.");
+
+                yield return null;
+                yield return null;
+                Assert.Greater((guardEast.transform.position - posEastBefore).sqrMagnitude, 0.0001f, "Cleaved guard East must receive micro-knockback.");
+                Assert.Greater((guardWest.transform.position - posWestBefore).sqrMagnitude, 0.0001f, "Cleaved guard West must receive micro-knockback.");
+
+                // Wait for swing recovery before testing Hitstop freeze & directional shake
+                float settle = 0f;
+                while ((combatCtrl.CombatModel.IsAttacking || combatCtrl.CombatModel.IsAttackLocked) && settle < 1.5f)
+                {
+                    yield return null;
+                    settle += Time.deltaTime;
+                }
+
+                // 4) Hitstop freezes player movement; clearing restores movement; directional shake stays finite
+                CombatFeedbackManager.TriggerHitstopForceForTest(0.15f);
+                Vector3 posBeforeHitstop = solo.transform.position;
+                Press(_keyboard.wKey);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.Less((solo.transform.position - posBeforeHitstop).magnitude, 0.005f, "Player movement must freeze while Hitstop is active.");
+
+                CombatFeedbackManager.ClearHitstopForTest();
+                float resumeWait = 0f;
+                while (resumeWait < 0.18f)
+                {
+                    yield return null;
+                    resumeWait += Time.deltaTime;
+                }
+                Assert.Greater((solo.transform.position - posBeforeHitstop).magnitude, 0.05f, "Player movement must resume smoothly once Hitstop ends.");
+
+                cam.AddDirectionalShake(Vector3.forward, 0.35f, 0.20f);
+                for (int i = 0; i < 3; i++) yield return null;
+                Assert.IsFalse(float.IsNaN(cam.transform.position.x) || float.IsNaN(cam.transform.position.y) || float.IsNaN(cam.transform.position.z),
+                    "Directional camera shake position must stay finite.");
+            }
+            finally
+            {
+                CombatFeedbackManager.ClearHitstopForTest();
+                Release(_keyboard.wKey);
+                cam?.ClearLockOn();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AudioBank_FootstepSurfaceAndNaturalAmbient_ResolveInBothScenes()
+        {
+            var opHome = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!opHome.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var homeSolo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(homeSolo, "LocalSoloPlayer missing in HomesteadScene.");
+            var homeSteps = homeSolo.GetComponent<PlayerFootstepController>();
+            Assert.IsNotNull(homeSteps, "PlayerFootstepController must auto-attach in PlayerCombatController.Awake.");
+            Assert.IsNotNull(CozyFarmBgmPlayer.Instance, "CozyFarmBgmPlayer missing in HomesteadScene.");
+            Assert.IsNotNull(AudioSettingsManager.Bank, "AudioSettingsManager.Bank must load AFAudioBank.");
+            Assert.AreSame(AudioSettingsManager.Bank.ambientForestDay, CozyFarmBgmPlayer.Instance.ActiveAmbientClip,
+                "HomesteadScene default daytime Sunny ambient must be Forest Day.");
+
+            var opArena = SceneManager.LoadSceneAsync(AFSceneNames.BossArenaScene, LoadSceneMode.Single);
+            while (!opArena.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var arenaSolo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(arenaSolo, "LocalSoloPlayer missing in BossArenaScene.");
+            var arenaSteps = arenaSolo.GetComponent<PlayerFootstepController>();
+            Assert.IsNotNull(arenaSteps, "PlayerFootstepController must auto-attach in BossArenaScene.");
+            Assert.AreEqual(FootstepSurface.Stone, arenaSteps.DetectSurface(), "BossArenaScene ground surface must resolve to Stone.");
+            Assert.IsNotNull(CozyFarmBgmPlayer.Instance, "CozyFarmBgmPlayer missing in BossArenaScene.");
+            Assert.AreSame(AudioSettingsManager.Bank.ambientArenaCave, CozyFarmBgmPlayer.Instance.ActiveAmbientClip,
+                "BossArenaScene ambient must resolve to Cave.");
+        }
+
+        [UnityTest]
+        public IEnumerator CombatVfx_ChargeParticles_ParryClashes_And_TieredProjectiles_SpawnCleanly()
+        {
+            var op = SceneManager.LoadSceneAsync(AFSceneNames.HomesteadScene, LoadSceneMode.Single);
+            while (!op.isDone) yield return null;
+            yield return null;
+            yield return null;
+
+            var solo = GameObject.Find("LocalSoloPlayer");
+            Assert.IsNotNull(solo, "LocalSoloPlayer missing in HomesteadScene.");
+            var combatCtrl = solo.GetComponent<PlayerCombatController>();
+            var chargeVfx = solo.GetComponent<GreatswordChargeVfxController>();
+            Assert.IsNotNull(combatCtrl);
+            Assert.IsNotNull(chargeVfx, "GreatswordChargeVfxController must auto-attach in PlayerCombatController.Awake.");
+
+            var spawnedProjs = new System.Collections.Generic.List<CombatProjectile>();
+            try
+            {
+                GameSessionState.Instance.ApplyOfflineDevTestKit(DevTestKitType.AllWeapons);
+                var gsEq = GameSessionState.Instance.Profile.Equipment.Find(e => e != null && e.ItemId == "equip_sentinel_greatsword");
+                Assert.IsNotNull(gsEq);
+                Assert.IsTrue(GameSessionState.Instance.EquipOffline(gsEq.Id, EquippedSlotKind.PrimaryWeapon));
+                combatCtrl.CombatModel.ConfigureStats(500f, 500f, 20, 0, 1f, 1f, resetVitals: true);
+                yield return null;
+
+                Set(_mouse.position, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+                Release(_mouse.leftButton);
+                yield return null;
+
+                // 1) Partial hold emits gather motes without ready aura; full hold emits ready aura
+                Press(_mouse.leftButton);
+                float elapsed = 0f;
+                while (elapsed < 0.38f)
+                {
+                    yield return null;
+                    elapsed += Time.deltaTime;
+                }
+                Assert.IsTrue(chargeVfx.IsGatherEmitting, "GreatswordChargeVfxController must emit gather motes while charging.");
+                Assert.IsFalse(chargeVfx.IsReadyEmitting, "Ready aura must not emit before 0.70s threshold.");
+
+                while (elapsed < 0.82f)
+                {
+                    yield return null;
+                    elapsed += Time.deltaTime;
+                }
+                Assert.IsTrue(combatCtrl.CombatModel.IsChargeReady, "Greatsword must reach full charge.");
+                Assert.IsTrue(chargeVfx.IsReadyEmitting, "Ready aura must emit at full charge.");
+
+                Release(_mouse.leftButton);
+                yield return null;
+                Assert.IsFalse(chargeVfx.IsGatherEmitting, "Charge gather VFX must stop after release.");
+                Assert.IsFalse(chargeVfx.IsReadyEmitting, "Charge ready VFX must stop after release.");
+
+                // 2) URP CombatFeedbackManager particle & hollow-ring VFX spawn cleanly without legacy primitive spheres
+                Vector3 fxPos = solo.transform.position + Vector3.forward * 2.0f + Vector3.up * 1.0f;
+                CombatFeedbackManager.SpawnParryClashVfx(fxPos, Vector3.forward, isBossBreak: true);
+                CombatFeedbackManager.SpawnBlockClashVfx(fxPos, Vector3.forward);
+                CombatFeedbackManager.SpawnChargedSlamVfx(solo.transform.position + Vector3.forward * 2.0f, Vector3.forward);
+                CombatFeedbackManager.SpawnSpellExplosionVfx(fxPos, 0, Color.cyan);
+                CombatFeedbackManager.SpawnSpellExplosionVfx(fxPos, 1, new Color(1f, 0.5f, 0.14f));
+                CombatFeedbackManager.SpawnSpellExplosionVfx(fxPos, 2, new Color(0.78f, 0.32f, 1f));
+                CombatFeedbackManager.SpawnArrowImpactVfx(fxPos, Vector3.forward, fullDraw: true);
+                yield return null;
+
+                Assert.IsNull(GameObject.Find("VFX_Burst"), "Legacy opaque PrimitiveType.Sphere VFX_Burst must no longer be spawned.");
+                Assert.IsNotNull(GameObject.Find("VFX_GlintFlare"), "URP billboard VFX_GlintFlare must exist.");
+                Assert.IsNotNull(GameObject.Find("VFX_ShockwaveRing"), "URP hollow ring VFX_ShockwaveRing must exist.");
+                Assert.IsNotNull(GameObject.Find("VFX_SparkBurstPS"), "URP ParticleSystem VFX_SparkBurstPS must exist.");
+                Assert.IsNotNull(GameObject.Find("VFX_DustCloudPS"), "URP ParticleSystem VFX_DustCloudPS must exist.");
+
+                // 3) Tiered Staff projectiles carry TrailRenderer + ParticleSystem
+                for (int tier = 0; tier <= 2; tier++)
+                {
+                    var proj = CombatProjectile.Spawn(
+                        fxPos,
+                        Vector3.forward,
+                        14f,
+                        15f,
+                        fromPlayer: true,
+                        Color.cyan,
+                        hasAuthority: false,
+                        spellTier: tier);
+                    spawnedProjs.Add(proj);
+                    Assert.IsNotNull(proj.GetComponent<TrailRenderer>(), $"Staff tier {tier} projectile must have TrailRenderer.");
+                    Assert.IsNotNull(proj.GetComponentInChildren<ParticleSystem>(), $"Staff tier {tier} projectile must have ParticleSystem.");
+                }
+            }
+            finally
+            {
+                Release(_mouse.leftButton);
+                for (int i = 0; i < spawnedProjs.Count; i++)
+                {
+                    if (spawnedProjs[i] != null) UnityEngine.Object.DestroyImmediate(spawnedProjs[i].gameObject);
+                }
+            }
+        }
+
         private static float MeasureLowestSkinnedVertexY(GameObject root, string filterPrefix = null)
         {
             float minY = float.MaxValue;

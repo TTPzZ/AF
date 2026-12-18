@@ -59,6 +59,8 @@ namespace AF.Client.Homestead
                 return;
             }
 
+            AudioSettingsManager.PlayTeleport();
+
             var nm = NetworkManager.Singleton;
             if (nm != null && nm.IsListening)
             {

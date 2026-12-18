@@ -31,15 +31,19 @@ namespace AF.Client.Combat
         private float _phaseTimer;
         private float _staggerTimer;
         private float _hitFlashTimer;
+        private float _hitJoltTimer;
+        private Vector3 _knockbackVelocity;
         private bool _parryCueFired;
         private bool _lootDropped;
         private Vector3 _spawnPosition;
+        private Vector3 _baseScale = Vector3.one;
         private Renderer[] _renderers;
         private Color _baseColor = new Color(0.28f, 0.30f, 0.36f);
 
         private void Awake()
         {
             _spawnPosition = transform.position;
+            _baseScale = transform.localScale;
             CurrentHp = guardMaxHp;
             _renderers = GetComponentsInChildren<Renderer>(true);
             if (_renderers != null && _renderers.Length > 0 && _renderers[0].sharedMaterial != null)
@@ -60,25 +64,70 @@ namespace AF.Client.Combat
         public void ResetGuard()
         {
             transform.position = _spawnPosition;
+            transform.localScale = _baseScale;
             gameObject.SetActive(true);
             CurrentHp = guardMaxHp;
             _phase = GuardPhase.Idle;
             _phaseTimer = 0f;
             _staggerTimer = 0f;
             _hitFlashTimer = 0f;
+            _hitJoltTimer = 0f;
+            _knockbackVelocity = Vector3.zero;
             _parryCueFired = false;
             _lootDropped = false;
-            ApplyColor(_baseColor);
+            ApplyColor(_baseColor, 0f);
         }
 
         private void Update()
         {
             if (IsDefeated || CombatFeedbackManager.IsHitstopActive) return;
 
+            if (_knockbackVelocity.sqrMagnitude > 0.001f)
+            {
+                Vector3 nextPos = transform.position + _knockbackVelocity * Time.deltaTime;
+                Vector3 offset = nextPos - _spawnPosition;
+                offset.y = 0f;
+                if (offset.magnitude > 18f)
+                {
+                    offset = offset.normalized * 18f;
+                    nextPos.x = _spawnPosition.x + offset.x;
+                    nextPos.z = _spawnPosition.z + offset.z;
+                }
+                transform.position = nextPos;
+                _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 24f * Time.deltaTime);
+            }
+
+            if (_hitJoltTimer > 0f)
+            {
+                _hitJoltTimer = Mathf.Max(0f, _hitJoltTimer - Time.deltaTime);
+                float joltT = _hitJoltTimer / 0.12f;
+                float squash = Mathf.Sin(joltT * Mathf.PI);
+                transform.localScale = new Vector3(
+                    _baseScale.x * (1f + squash * 0.09f),
+                    _baseScale.y * (1f - squash * 0.08f),
+                    _baseScale.z * (1f + squash * 0.09f));
+                if (_hitJoltTimer <= 0f)
+                {
+                    transform.localScale = _baseScale;
+                }
+            }
+
             if (_hitFlashTimer > 0f)
             {
                 _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - Time.deltaTime);
-                if (_hitFlashTimer <= 0f) ApplyColor(_baseColor);
+                if (_hitFlashTimer > 0.06f)
+                {
+                    ApplyColor(new Color(1f, 0.97f, 0.92f), 0.70f);
+                }
+                else if (_hitFlashTimer > 0f)
+                {
+                    Color warmFlash = Color.Lerp(_baseColor, new Color(1f, 0.42f, 0.32f), _hitFlashTimer / 0.06f);
+                    ApplyColor(warmFlash, (_hitFlashTimer / 0.06f) * 0.25f);
+                }
+                else
+                {
+                    ApplyColor(_baseColor, 0f);
+                }
             }
 
             if (_staggerTimer > 0f)
@@ -180,14 +229,31 @@ namespace AF.Client.Combat
 
         public void ApplyPlayerHit(float damage)
         {
+            ApplyPlayerHit(damage, null, 0f);
+        }
+
+        public void ApplyPlayerHit(float damage, Vector3? knockbackDir, float knockbackStrength)
+        {
             if (IsDefeated) return;
             CurrentHp = Mathf.Max(0f, CurrentHp - damage);
-            _hitFlashTimer = 0.12f;
-            ApplyColor(new Color(1f, 0.30f, 0.30f));
+            _hitFlashTimer = 0.14f;
+            _hitJoltTimer = 0.12f;
+            ApplyColor(new Color(1f, 0.97f, 0.92f), 0.70f);
+
+            if (knockbackDir.HasValue && knockbackStrength > 0.01f)
+            {
+                Vector3 flatDir = knockbackDir.Value;
+                flatDir.y = 0f;
+                if (flatDir.sqrMagnitude > 0.0001f)
+                {
+                    _knockbackVelocity = flatDir.normalized * knockbackStrength;
+                }
+            }
 
             if (IsDefeated && !_lootDropped)
             {
                 _lootDropped = true;
+                AudioSettingsManager.PlayEnemyDeath();
                 CombatFeedbackManager.SpawnImpactBurst(transform.position + Vector3.up * 1.0f, new Color(1f, 0.82f, 0.28f), 1.6f, 0.32f);
                 CombatFeedbackManager.SpawnSparkBurst(transform.position + Vector3.up * 1.0f, Vector3.up, new Color(1f, 0.88f, 0.32f), 14, 10f, 0.30f);
                 GrantGuardDrops();
@@ -242,7 +308,7 @@ namespace AF.Client.Combat
             return best;
         }
 
-        private void ApplyColor(Color c)
+        private void ApplyColor(Color c, float emissionStrength = 0f)
         {
             if (_renderers == null) return;
             for (int i = 0; i < _renderers.Length; i++)
@@ -251,6 +317,18 @@ namespace AF.Client.Combat
                 if (r == null) continue;
                 var m = r.material;
                 if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+                if (m.HasProperty("_EmissionColor"))
+                {
+                    if (emissionStrength > 0.001f)
+                    {
+                        m.EnableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", c * emissionStrength);
+                    }
+                    else
+                    {
+                        m.SetColor("_EmissionColor", Color.black);
+                    }
+                }
                 m.color = c;
             }
         }

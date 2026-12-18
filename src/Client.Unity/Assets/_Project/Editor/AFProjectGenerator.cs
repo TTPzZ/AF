@@ -77,8 +77,10 @@ namespace AF.Client.Editor
             var meshes = EnsureLowPolyMeshes();
             var textures = AFStylizedTextureFactory.EnsureAllStylizedTextures();
 
-            // 3. Generate Mixamo/Haon-ready Humanoid Animator Controller & Clips
+            // 3. Generate Mixamo/Haon-ready Humanoid Animator Controller & Clips + AudioBank + VFX Resources
             var humanoidController = HumanoidControllerBuilder.EnsureController();
+            AFAudioBankBuilder.BuildOrUpdateAudioBank();
+            EnsureVfxResourceMaterialsAndAlwaysIncludedShaders();
 
             // 4. Create Stylized Toon & URP Lit materials
             var matGroundGrass = CreateOrUpdateStylizedToonMaterial("Mat_GroundGrass", Color.white, textures["Tex_StylizedGrass"], new Vector2(10f, 10f), shadowColor: new Color(0.45f, 0.52f, 0.68f), rimStrength: 0.08f, gradBottom: new Color(0.92f, 0.94f, 0.96f));
@@ -206,6 +208,82 @@ namespace AF.Client.Editor
             EnsureFolder(RootAssets, "InputActions");
             EnsureFolder(RootAssets, "Prefabs");
             EnsureFolder(RootAssets, "Scenes");
+            EnsureFolder(RootAssets, "Resources");
+            EnsureFolder(RootAssets + "/Resources", "AFVfx");
+        }
+
+        private static void EnsureVfxResourceMaterialsAndAlwaysIncludedShaders()
+        {
+            const string vfxResDir = RootAssets + "/Resources/AFVfx";
+            EnsureFolder(RootAssets + "/Resources", "AFVfx");
+
+            Shader shSlash = Shader.Find("AF/GlowingSlashVfx");
+            Shader shAdd = Shader.Find("AF/CombatParticleAdditive");
+            Shader shAlpha = Shader.Find("AF/CombatParticleAlpha");
+
+            EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_GlowingSlash.mat", shSlash);
+            EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_ParticleAdditive.mat", shAdd);
+            EnsureVfxMaterialAsset(vfxResDir + "/Mat_AFVfx_ParticleAlpha.mat", shAlpha);
+
+            var graphicsAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (graphicsAssets != null && graphicsAssets.Length > 0 && graphicsAssets[0] != null)
+            {
+                var so = new SerializedObject(graphicsAssets[0]);
+                var prop = so.FindProperty("m_AlwaysIncludedShaders");
+                if (prop != null && prop.isArray)
+                {
+                    bool changed = false;
+                    Shader[] required = { shSlash, shAdd, shAlpha };
+                    for (int s = 0; s < required.Length; s++)
+                    {
+                        Shader sh = required[s];
+                        if (sh == null) continue;
+                        bool found = false;
+                        for (int i = 0; i < prop.arraySize; i++)
+                        {
+                            if (prop.GetArrayElementAtIndex(i).objectReferenceValue == sh)
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found)
+                        {
+                            int idx = prop.arraySize;
+                            prop.InsertArrayElementAtIndex(idx);
+                            prop.GetArrayElementAtIndex(idx).objectReferenceValue = sh;
+                            changed = true;
+                        }
+                    }
+                    if (changed)
+                    {
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
+            }
+        }
+
+        private static void EnsureVfxMaterialAsset(string assetPath, Shader shader)
+        {
+            if (shader == null)
+            {
+                Debug.LogWarning($"[AFProjectGenerator] Missing custom VFX shader for '{assetPath}'.");
+                return;
+            }
+
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            EditorUtility.SetDirty(mat);
         }
 
         private static void EnsureFolder(string parent, string folderName)
@@ -1372,12 +1450,15 @@ namespace AF.Client.Editor
             }
             _ = matStoneRoad;
 
-            // Softcore Survival System
+            // Softcore Survival System + Arena Cave Ambient Audio
             var survivalObj = new GameObject("SoftcoreSurvivalSystem");
             var survival = survivalObj.AddComponent<SoftcoreSurvivalSystem>();
             var so = new SerializedObject(survival);
             so.FindProperty("lootBagPrefab").objectReferenceValue = lootBagPrefab;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            var arenaAudioObj = new GameObject("ArenaAmbientAudio");
+            arenaAudioObj.AddComponent<CozyFarmBgmPlayer>();
 
             // Boss Instance (950 HP Standard Hardcore 2-Phase Arena encounter)
             var boss = (GameObject)PrefabUtility.InstantiatePrefab(bossPrefab);

@@ -1,5 +1,7 @@
 using AF.Client.Homestead;
+using AF.Shared.Enums;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace AF.Client.Core
 {
@@ -7,10 +9,19 @@ namespace AF.Client.Core
     {
         public static CozyFarmBgmPlayer Instance { get; private set; }
 
-        private AudioSource _source;
-        private AudioClip _dayLoopClip;
-        private AudioClip _nightLoopClip;
-        private bool _playingNight;
+        private const float CrossfadeDuration = 1.4f;
+
+        private AudioSource _sourceA;
+        private AudioSource _sourceB;
+        private int _activeIndex;
+        private AudioClip _currentDesiredClip;
+        private float _currentDesiredScale = 0.48f;
+        private float _crossfadeProgress = 1f;
+
+        private AudioClip _fallbackDayLoopClip;
+        private AudioClip _fallbackNightLoopClip;
+
+        public AudioClip ActiveAmbientClip => _currentDesiredClip;
 
         private void Awake()
         {
@@ -24,9 +35,20 @@ namespace AF.Client.Core
 
         private void Start()
         {
+            _currentDesiredClip = ResolveDesiredAmbientClip(out _currentDesiredScale);
             if (Application.isBatchMode || !Application.isPlaying) return;
-            EnsureAudioSource();
-            StartClip(isNight: false);
+
+            EnsureAudioSources();
+            AudioSource active = _sourceA;
+            if (active != null && _currentDesiredClip != null)
+            {
+                active.clip = _currentDesiredClip;
+                active.volume = 0f;
+                if (AudioSettingsManager.MusicEnabled)
+                {
+                    active.Play();
+                }
+            }
         }
 
         private void OnDestroy()
@@ -36,57 +58,130 @@ namespace AF.Client.Core
 
         private void Update()
         {
-            if (Application.isBatchMode || !Application.isPlaying || _source == null) return;
-
-            bool shouldPlay = AudioSettingsManager.MusicEnabled && AudioSettingsManager.MasterVolume > 0.001f;
-            float targetVol = shouldPlay ? AudioSettingsManager.MusicVolume * 0.48f : 0f;
-            _source.volume = Mathf.MoveTowards(_source.volume, targetVol, Time.deltaTime * 0.6f);
-
-            if (shouldPlay && !_source.isPlaying)
+            AudioClip desiredClip = ResolveDesiredAmbientClip(out float desiredScale);
+            if (desiredClip != _currentDesiredClip)
             {
-                _source.Play();
-            }
-            else if (!shouldPlay && _source.isPlaying && _source.volume <= 0.002f)
-            {
-                _source.Pause();
-            }
-
-            bool isNight = HomesteadDayNightController.Instance != null && HomesteadDayNightController.Instance.IsNight;
-            if (isNight != _playingNight)
-            {
-                StartClip(isNight);
-            }
-        }
-
-        private void EnsureAudioSource()
-        {
-            if (_source != null) return;
-            _source = gameObject.GetComponent<AudioSource>();
-            if (_source == null) _source = gameObject.AddComponent<AudioSource>();
-            _source.loop = true;
-            _source.playOnAwake = false;
-            _source.spatialBlend = 0f;
-            _source.volume = 0f;
-        }
-
-        private void StartClip(bool isNight)
-        {
-            if (_source == null) return;
-            _playingNight = isNight;
-            if (isNight)
-            {
-                if (_nightLoopClip == null) _nightLoopClip = BuildAmbientPentatonicLoop("af_bgm_night", isNight: true);
-                _source.clip = _nightLoopClip;
+                BeginCrossfadeTo(desiredClip, desiredScale);
             }
             else
             {
-                if (_dayLoopClip == null) _dayLoopClip = BuildAmbientPentatonicLoop("af_bgm_day", isNight: false);
-                _source.clip = _dayLoopClip;
+                _currentDesiredScale = desiredScale;
             }
-            if (AudioSettingsManager.MusicEnabled)
+
+            if (Application.isBatchMode || !Application.isPlaying || _sourceA == null || _sourceB == null) return;
+
+            bool shouldPlay = AudioSettingsManager.MusicEnabled && AudioSettingsManager.MasterVolume > 0.001f;
+            float baseTargetVol = shouldPlay ? AudioSettingsManager.MusicVolume * _currentDesiredScale : 0f;
+
+            if (_crossfadeProgress < 1f)
             {
-                _source.Play();
+                _crossfadeProgress = Mathf.Min(1f, _crossfadeProgress + Time.unscaledDeltaTime / CrossfadeDuration);
             }
+
+            AudioSource incoming = _activeIndex == 0 ? _sourceA : _sourceB;
+            AudioSource outgoing = _activeIndex == 0 ? _sourceB : _sourceA;
+
+            float incomingTarget = baseTargetVol * _crossfadeProgress;
+            float outgoingTarget = 0f;
+
+            incoming.volume = Mathf.MoveTowards(incoming.volume, incomingTarget, Time.unscaledDeltaTime * 0.85f);
+            outgoing.volume = Mathf.MoveTowards(outgoing.volume, outgoingTarget, Time.unscaledDeltaTime * 0.85f);
+
+            if (shouldPlay && incoming.clip != null && !incoming.isPlaying)
+            {
+                incoming.Play();
+            }
+            else if (!shouldPlay && incoming.isPlaying && incoming.volume <= 0.002f)
+            {
+                incoming.Pause();
+            }
+
+            if (outgoing.isPlaying && outgoing.volume <= 0.002f)
+            {
+                outgoing.Pause();
+            }
+        }
+
+        private void EnsureAudioSources()
+        {
+            if (_sourceA != null && _sourceB != null) return;
+            var existing = gameObject.GetComponents<AudioSource>();
+            _sourceA = existing.Length > 0 ? existing[0] : gameObject.AddComponent<AudioSource>();
+            _sourceB = existing.Length > 1 ? existing[1] : gameObject.AddComponent<AudioSource>();
+
+            ConfigureSource(_sourceA);
+            ConfigureSource(_sourceB);
+        }
+
+        private static void ConfigureSource(AudioSource src)
+        {
+            if (src == null) return;
+            src.loop = true;
+            src.playOnAwake = false;
+            src.spatialBlend = 0f;
+            src.volume = 0f;
+        }
+
+        private void BeginCrossfadeTo(AudioClip desiredClip, float desiredScale)
+        {
+            _currentDesiredClip = desiredClip;
+            _currentDesiredScale = desiredScale;
+
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            EnsureAudioSources();
+            if (_sourceA == null || _sourceB == null) return;
+
+            _activeIndex = _activeIndex == 0 ? 1 : 0;
+            _crossfadeProgress = 0f;
+
+            AudioSource incoming = _activeIndex == 0 ? _sourceA : _sourceB;
+            incoming.clip = desiredClip;
+            incoming.volume = 0f;
+            if (AudioSettingsManager.MusicEnabled && desiredClip != null)
+            {
+                incoming.Play();
+            }
+        }
+
+        private AudioClip ResolveDesiredAmbientClip(out float volumeScale)
+        {
+            var bank = AudioSettingsManager.Bank;
+            string sceneName = SceneManager.GetActiveScene().name;
+
+            if (sceneName == AFSceneNames.BossArenaScene)
+            {
+                volumeScale = 0.38f;
+                if (bank != null && bank.ambientArenaCave != null)
+                {
+                    return bank.ambientArenaCave;
+                }
+                return GetFallbackLoop(isNight: true);
+            }
+
+            volumeScale = 0.48f;
+            bool isNight = HomesteadDayNightController.Instance != null && HomesteadDayNightController.Instance.IsNight;
+            bool isRaining = HomesteadWeatherController.Instance != null && HomesteadWeatherController.Instance.CurrentWeather == HomesteadWeather.Rainy;
+
+            if (bank != null)
+            {
+                AudioClip chosen = isNight
+                    ? (isRaining ? bank.ambientForestNightRain : bank.ambientForestNight)
+                    : (isRaining ? bank.ambientForestDayRain : bank.ambientForestDay);
+                if (chosen != null) return chosen;
+            }
+
+            return GetFallbackLoop(isNight);
+        }
+
+        private AudioClip GetFallbackLoop(bool isNight)
+        {
+            if (isNight)
+            {
+                if (_fallbackNightLoopClip == null) _fallbackNightLoopClip = BuildAmbientPentatonicLoop("af_bgm_night", isNight: true);
+                return _fallbackNightLoopClip;
+            }
+            if (_fallbackDayLoopClip == null) _fallbackDayLoopClip = BuildAmbientPentatonicLoop("af_bgm_day", isNight: false);
+            return _fallbackDayLoopClip;
         }
 
         private static AudioClip BuildAmbientPentatonicLoop(string name, bool isNight)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AF.Client.Core
@@ -15,6 +16,12 @@ namespace AF.Client.Core
         private static float _sfxVolume = DefaultVolume;
         private static bool _musicEnabled = true;
         private static float _musicVolume = 0.42f;
+
+        private static AFAudioBank _audioBank;
+        private static bool _bankLoaded;
+        private static readonly AudioSource[] _sfxPool = new AudioSource[6];
+        private static int _sfxPoolCursor;
+        private static readonly Dictionary<string, int> _lastClipIndex = new Dictionary<string, int>(32);
 
         private static AudioSource _sfxSource;
         private static AudioSource _pitchedSfxSource;
@@ -70,6 +77,25 @@ namespace AF.Client.Core
             public float DelayFraction;
             public float DecayPower;
             public bool HarmonicMetallic;
+        }
+
+        public static AFAudioBank Bank
+        {
+            get
+            {
+                if (!_bankLoaded)
+                {
+                    _bankLoaded = true;
+                    _audioBank = Resources.Load<AFAudioBank>("AFAudioBank");
+                }
+                return _audioBank;
+            }
+        }
+
+        internal static void InvalidateAudioBankCacheForTest()
+        {
+            _bankLoaded = false;
+            _audioBank = null;
         }
 
         public static float MasterVolume
@@ -166,11 +192,13 @@ namespace AF.Client.Core
 
         public static void PlayClick()
         {
+            if (TryPlayBankClip(Bank?.uiClicks, "ui_click", 0.42f, 0.97f, 1.04f)) return;
             PlayClip(ref _clickClip, "af_sfx_click", 660f, 440f, 0.055f, 0.25f);
         }
 
         public static void PlayMineHit()
         {
+            if (TryPlayBankClip(Bank?.mineHits, "mine_hit", 0.72f, 0.92f, 1.08f)) return;
             PlayClip(ref _mineHitClip, "af_sfx_mine_hit", 210f, 95f, 0.11f, 0.45f);
         }
 
@@ -181,16 +209,19 @@ namespace AF.Client.Core
 
         public static void PlayCraftSuccess()
         {
+            if (TryPlayBankClip(Bank?.uiConfirms, "ui_confirm", 0.65f, 0.97f, 1.05f)) return;
             PlayClip(ref _craftSuccessClip, "af_sfx_craft_success", 440f, 660f, 0.20f, 0.35f);
         }
 
         public static void PlayAlert()
         {
+            if (TryPlayBankClip(Bank?.uiDeclines, "ui_decline", 0.55f, 0.96f, 1.04f)) return;
             PlayClip(ref _alertClip, "af_sfx_alert", 740f, 520f, 0.14f, 0.30f);
         }
 
         public static void PlaySwordSwing()
         {
+            if (TryPlayBankClip(Bank?.swordSwings, "sword_swing", 0.68f, 0.95f, 1.08f)) return;
             PlayMultiLayerClip(ref _swordSwingClip, "af_sfx_sword_swing", 0.11f, 0.34f, noiseMix: 0.45f,
                 new SynthLayer { StartFreqHz = 620f, EndFreqHz = 190f, Amplitude = 0.65f, DecayPower = 2.2f },
                 new SynthLayer { StartFreqHz = 1320f, EndFreqHz = 440f, Amplitude = 0.28f, DecayPower = 2.8f, HarmonicMetallic = true });
@@ -198,6 +229,7 @@ namespace AF.Client.Core
 
         public static void PlayHeavySwing()
         {
+            if (TryPlayBankClip(Bank?.heavySwings, "heavy_swing", 0.78f, 0.78f, 0.88f)) return;
             PlayMultiLayerClip(ref _heavySwingClip, "af_sfx_heavy_swing", 0.22f, 0.48f, noiseMix: 0.55f,
                 new SynthLayer { StartFreqHz = 280f, EndFreqHz = 72f, Amplitude = 0.78f, DecayPower = 1.9f },
                 new SynthLayer { StartFreqHz = 560f, EndFreqHz = 150f, Amplitude = 0.35f, DecayPower = 2.4f, HarmonicMetallic = true });
@@ -205,6 +237,7 @@ namespace AF.Client.Core
 
         public static void PlayRangedShot()
         {
+            if (TryPlayBankClip(Bank?.bowShots, "ranged_shot", 0.68f, 0.95f, 1.06f)) return;
             PlayMultiLayerClip(ref _rangedShotClip, "af_sfx_ranged_shot", 0.14f, 0.34f, noiseMix: 0.22f,
                 new SynthLayer { StartFreqHz = 1040f, EndFreqHz = 320f, Amplitude = 0.70f, DecayPower = 2.4f },
                 new SynthLayer { StartFreqHz = 1650f, EndFreqHz = 980f, Amplitude = 0.32f, DecayPower = 3.0f, HarmonicMetallic = true });
@@ -212,11 +245,143 @@ namespace AF.Client.Core
 
         public static void PlayParryClang()
         {
+            if (TryPlayBankClip(Bank?.parryClangs, "parry_clang", 0.88f, 0.96f, 1.08f)) return;
             PlayMultiLayerClip(ref _parryClangClip, "af_sfx_parry_clang", 0.34f, 0.55f, noiseMix: 0.18f,
                 new SynthLayer { StartFreqHz = 1480f, EndFreqHz = 1360f, Amplitude = 0.62f, DecayPower = 1.5f, HarmonicMetallic = true },
                 new SynthLayer { StartFreqHz = 2210f, EndFreqHz = 2090f, Amplitude = 0.48f, DecayPower = 1.8f, HarmonicMetallic = true },
                 new SynthLayer { StartFreqHz = 3320f, EndFreqHz = 2980f, Amplitude = 0.32f, DecayPower = 2.2f, HarmonicMetallic = true },
                 new SynthLayer { StartFreqHz = 180f, EndFreqHz = 70f, Amplitude = 0.45f, DecayPower = 3.5f });
+        }
+
+        public static void PlayShieldBlock()
+        {
+            if (TryPlayBankClip(Bank?.shieldBlocks, "shield_block", 0.78f, 0.90f, 1.04f)) return;
+            PlayParryClang();
+        }
+
+        public static void PlayGuardBreak()
+        {
+            if (TryPlayBankClip(Bank?.guardBreaks, "guard_break", 0.82f, 0.82f, 0.92f)) return;
+            PlayAlert();
+        }
+
+        public static void PlayChargeStart()
+        {
+            TryPlayBankClip(Bank?.chargeStarts, "charge_start", 0.52f, 0.92f, 1.00f);
+        }
+
+        public static void PlayChargeReady()
+        {
+            TryPlayBankClip(Bank?.chargeReadyChimes, "charge_ready", 0.70f, 1.04f, 1.10f);
+        }
+
+        public static void PlayChargedSlash()
+        {
+            bool played = TryPlayBankClip(Bank?.chargedSlashes, "charged_slash", 0.88f, 0.82f, 0.90f);
+            bool playedSwing = TryPlayBankClip(Bank?.heavySwings, "charged_swing", 0.55f, 0.76f, 0.84f);
+            if (!played && !playedSwing) PlayHeavySwing();
+        }
+
+        public static void PlayBowDraw()
+        {
+            TryPlayBankClip(Bank?.bowDraws, "bow_draw", 0.46f, 0.86f, 0.94f);
+        }
+
+        public static void PlayBowShot(bool fullDraw)
+        {
+            float vol = fullDraw ? 0.78f : 0.65f;
+            float minP = fullDraw ? 0.90f : 1.02f;
+            float maxP = fullDraw ? 0.98f : 1.12f;
+            if (TryPlayBankClip(Bank?.bowShots, "bow_shot", vol, minP, maxP)) return;
+            PlayRangedShot();
+        }
+
+        public static void PlayBowImpact()
+        {
+            if (TryPlayBankClip(Bank?.bowImpacts, "bow_impact", 0.74f, 0.94f, 1.08f)) return;
+            PlayHitImpact(heavy: false);
+        }
+
+        public static void PlaySpellCast(int comboIndex)
+        {
+            AudioClip[] pool = comboIndex <= 0
+                ? Bank?.spellCastLight
+                : (comboIndex == 1 ? Bank?.spellCastMedium : Bank?.spellCastHeavy);
+            float vol = comboIndex >= 2 ? 0.78f : 0.66f;
+            if (TryPlayBankClip(pool, $"spell_cast_{comboIndex}", vol, 0.95f, 1.05f)) return;
+            PlayRangedShot();
+        }
+
+        public static void PlaySpellImpact()
+        {
+            if (TryPlayBankClip(Bank?.spellImpacts, "spell_impact", 0.74f, 0.93f, 1.08f)) return;
+            PlayHitImpact(heavy: false);
+        }
+
+        public static void PlayWoodChop()
+        {
+            if (TryPlayBankClip(Bank?.woodChops, "wood_chop", 0.72f, 0.92f, 1.08f)) return;
+            PlayMineHit();
+        }
+
+        public static void PlayChestOpen()
+        {
+            if (TryPlayBankClip(Bank?.chestOpens, "chest_open", 0.68f, 0.95f, 1.05f)) return;
+            PlayClick();
+        }
+
+        public static void PlayTeleport()
+        {
+            TryPlayBankClip(Bank?.teleports, "teleport", 0.75f, 0.96f, 1.04f);
+        }
+
+        public static void PlayEquipItem()
+        {
+            if (TryPlayBankClip(Bank?.uiEquips, "ui_equip", 0.65f, 0.96f, 1.06f)) return;
+            PlayClick();
+        }
+
+        public static void PlayEnemyDeath()
+        {
+            TryPlayBankClip(Bank?.enemyDeaths, "enemy_death", 0.72f, 0.90f, 1.05f);
+        }
+
+        public static void PlayPlayerHurt()
+        {
+            if (TryPlayBankClip(Bank?.playerHurts, "player_hurt", 0.74f, 0.92f, 1.05f)) return;
+            PlayAlert();
+        }
+
+        public static void PlayFootstep(FootstepSurface surface, bool isRunning, bool isSprinting, bool heavyArmor)
+        {
+            var bank = Bank;
+            if (bank == null) return;
+
+            AudioClip[] clips;
+            switch (surface)
+            {
+                case FootstepSurface.Dirt:
+                    clips = isRunning ? bank.footstepDirtRun : bank.footstepDirtWalk;
+                    break;
+                case FootstepSurface.Stone:
+                    clips = isRunning ? bank.footstepStoneRun : bank.footstepStoneWalk;
+                    break;
+                case FootstepSurface.Wood:
+                    clips = isRunning ? bank.footstepWoodRun : bank.footstepWoodWalk;
+                    break;
+                default:
+                    clips = isRunning ? bank.footstepGrassRun : bank.footstepGrassWalk;
+                    break;
+            }
+
+            float vol = isSprinting ? 0.56f : (isRunning ? 0.44f : 0.28f);
+            TryPlayBankClip(clips, $"step_{surface}_{(isRunning ? "r" : "w")}", vol, 0.93f, 1.07f);
+
+            if (heavyArmor)
+            {
+                AudioClip[] chainClips = (isRunning || isSprinting) ? bank.footstepChainRun : bank.footstepChainWalk;
+                TryPlayBankClip(chainClips, (isRunning || isSprinting) ? "step_chain_r" : "step_chain_w", vol * 0.36f, 0.94f, 1.06f);
+            }
         }
 
         public static void PlayParryCueGlint()
@@ -235,6 +400,11 @@ namespace AF.Client.Core
 
         public static void PlayRiposteImpact()
         {
+            if (TryPlayBankClip(Bank?.riposteImpacts, "riposte", 0.90f, 0.86f, 0.94f))
+            {
+                TryPlayBankClip(Bank?.hitHeavy, "riposte_punch", 0.45f, 0.80f, 0.88f);
+                return;
+            }
             PlayMultiLayerClip(ref _riposteClip, "af_sfx_riposte", 0.30f, 0.58f, noiseMix: 0.30f,
                 new SynthLayer { StartFreqHz = 120f, EndFreqHz = 38f, Amplitude = 0.85f, DecayPower = 2.0f },
                 new SynthLayer { StartFreqHz = 980f, EndFreqHz = 420f, Amplitude = 0.48f, DecayPower = 2.5f, HarmonicMetallic = true });
@@ -242,6 +412,7 @@ namespace AF.Client.Core
 
         public static void PlayDodgeWhoosh()
         {
+            if (TryPlayBankClip(Bank?.dodgeWhooshes, "dodge", 0.58f, 0.94f, 1.08f)) return;
             PlayMultiLayerClip(ref _dodgeWhooshClip, "af_sfx_dodge_whoosh", 0.14f, 0.30f, noiseMix: 0.65f,
                 new SynthLayer { StartFreqHz = 420f, EndFreqHz = 140f, Amplitude = 0.55f, DecayPower = 2.6f });
         }
@@ -250,12 +421,14 @@ namespace AF.Client.Core
         {
             if (heavy)
             {
+                if (TryPlayBankClip(Bank?.hitHeavy, "hit_heavy", 0.82f, 0.84f, 0.95f)) return;
                 PlayMultiLayerClip(ref _hitHeavyClip, "af_sfx_hit_heavy", 0.14f, 0.45f, noiseMix: 0.40f,
                     new SynthLayer { StartFreqHz = 145f, EndFreqHz = 45f, Amplitude = 0.80f, DecayPower = 2.4f },
                     new SynthLayer { StartFreqHz = 520f, EndFreqHz = 190f, Amplitude = 0.35f, DecayPower = 3.2f, HarmonicMetallic = true });
             }
             else
             {
+                if (TryPlayBankClip(Bank?.hitLight, "hit_light", 0.72f, 0.95f, 1.10f)) return;
                 PlayMultiLayerClip(ref _hitLightClip, "af_sfx_hit_light", 0.10f, 0.36f, noiseMix: 0.38f,
                     new SynthLayer { StartFreqHz = 210f, EndFreqHz = 75f, Amplitude = 0.72f, DecayPower = 2.8f },
                     new SynthLayer { StartFreqHz = 760f, EndFreqHz = 310f, Amplitude = 0.28f, DecayPower = 3.5f, HarmonicMetallic = true });
@@ -264,16 +437,21 @@ namespace AF.Client.Core
 
         public static void PlayFlaskDrink()
         {
+            bool drank = TryPlayBankClip(Bank?.flaskDrinks, "flask_drink", 0.72f, 0.97f, 1.04f);
+            bool healed = TryPlayBankClip(Bank?.flaskHeals, "flask_heal", 0.42f, 1.00f, 1.04f);
+            if (drank || healed) return;
             PlayClip(ref _flaskDrinkClip, "af_sfx_flask_drink", 380f, 760f, 0.22f, 0.34f);
         }
 
         public static void PlayWeaponSwap()
         {
+            if (TryPlayBankClip(Bank?.weaponSwaps, "weapon_swap", 0.65f, 0.95f, 1.06f)) return;
             PlayClip(ref _weaponSwapClip, "af_sfx_weapon_swap", 540f, 720f, 0.08f, 0.24f);
         }
 
         public static void PlayBossRoar()
         {
+            if (TryPlayBankClip(Bank?.bossRoars, "boss_roar", 0.82f, 0.78f, 0.88f)) return;
             PlayMultiLayerClip(ref _bossRoarClip, "af_sfx_boss_roar", 0.55f, 0.55f, noiseMix: 0.38f,
                 new SynthLayer { StartFreqHz = 145f, EndFreqHz = 52f, Amplitude = 0.85f, DecayPower = 1.3f },
                 new SynthLayer { StartFreqHz = 218f, EndFreqHz = 78f, Amplitude = 0.52f, DecayPower = 1.5f });
@@ -281,6 +459,7 @@ namespace AF.Client.Core
 
         public static void PlayBossSlam()
         {
+            if (TryPlayBankClip(Bank?.bossSlams, "boss_slam", 0.86f, 0.85f, 0.95f)) return;
             PlayMultiLayerClip(ref _bossSlamClip, "af_sfx_boss_slam", 0.40f, 0.58f, noiseMix: 0.45f,
                 new SynthLayer { StartFreqHz = 95f, EndFreqHz = 32f, Amplitude = 0.90f, DecayPower = 1.8f },
                 new SynthLayer { StartFreqHz = 190f, EndFreqHz = 64f, Amplitude = 0.42f, DecayPower = 2.4f });
@@ -288,6 +467,7 @@ namespace AF.Client.Core
 
         public static void PlayWaterSplash()
         {
+            if (TryPlayBankClip(Bank?.waterSplashes, "water_splash", 0.65f, 0.93f, 1.07f)) return;
             PlayMultiLayerClip(ref _waterSplashClip, "af_sfx_water_splash", 0.18f, 0.36f, noiseMix: 0.62f,
                 new SynthLayer { StartFreqHz = 540f, EndFreqHz = 960f, Amplitude = 0.52f, DecayPower = 2.5f });
         }
@@ -306,6 +486,7 @@ namespace AF.Client.Core
 
         public static void PlayGoldCoin()
         {
+            if (TryPlayBankClip(Bank?.uiBuySells, "ui_buy_sell", 0.65f, 0.97f, 1.05f)) return;
             PlayMultiLayerClip(ref _goldCoinClip, "af_sfx_gold_coin", 0.20f, 0.38f, noiseMix: 0.02f,
                 new SynthLayer { StartFreqHz = 987f, EndFreqHz = 987f, Amplitude = 0.58f, DecayPower = 2.2f, HarmonicMetallic = true },
                 new SynthLayer { StartFreqHz = 1318f, EndFreqHz = 1318f, Amplitude = 0.62f, DelayFraction = 0.38f, DecayPower = 2.4f, HarmonicMetallic = true });
@@ -640,16 +821,57 @@ namespace AF.Client.Core
             }
         }
 
+        private static bool TryPlayBankClip(
+            AudioClip[] clips,
+            string slotKey,
+            float volumeScale = 1f,
+            float minPitch = 0.96f,
+            float maxPitch = 1.04f)
+        {
+            if (clips == null || clips.Length == 0) return false;
+
+            EnsureInitialized();
+            if (Application.isBatchMode || !Application.isPlaying) return true;
+            if (_masterVolume <= 0.001f || _sfxVolume <= 0.001f) return true;
+
+            EnsureAudioSource();
+            if (_sfxPool[0] == null) return false;
+
+            int idx = Random.Range(0, clips.Length);
+            if (clips.Length > 1 && _lastClipIndex.TryGetValue(slotKey, out int lastIdx) && idx == lastIdx)
+            {
+                idx = (idx + Random.Range(1, clips.Length)) % clips.Length;
+            }
+            _lastClipIndex[slotKey] = idx;
+
+            AudioClip clip = clips[idx];
+            if (clip == null) return false;
+
+            AudioSource src = _sfxPool[_sfxPoolCursor];
+            _sfxPoolCursor = (_sfxPoolCursor + 1) % _sfxPool.Length;
+            if (src == null) return false;
+
+            src.pitch = Mathf.Approximately(minPitch, maxPitch) ? minPitch : Random.Range(minPitch, maxPitch);
+            src.PlayOneShot(clip, Mathf.Clamp01(_sfxVolume * volumeScale));
+            return true;
+        }
+
         private static void EnsureAudioSource()
         {
-            if (_sfxSource != null) return;
+            if (_sfxSource != null && _sfxPool[0] != null) return;
 
             var host = new GameObject("AFAudioSfxHost");
             host.hideFlags = HideFlags.HideAndDontSave;
             Object.DontDestroyOnLoad(host);
-            _sfxSource = host.AddComponent<AudioSource>();
-            _sfxSource.playOnAwake = false;
-            _sfxSource.spatialBlend = 0f;
+
+            for (int i = 0; i < _sfxPool.Length; i++)
+            {
+                var src = host.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.spatialBlend = 0f;
+                _sfxPool[i] = src;
+            }
+            _sfxSource = _sfxPool[0];
 
             _pitchedSfxSource = host.AddComponent<AudioSource>();
             _pitchedSfxSource.playOnAwake = false;

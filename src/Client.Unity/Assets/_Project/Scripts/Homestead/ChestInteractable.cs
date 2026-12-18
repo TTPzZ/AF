@@ -25,7 +25,7 @@ namespace AF.Client.Homestead
                 return;
             }
 
-            AudioSettingsManager.PlayClick();
+            AudioSettingsManager.PlayChestOpen();
             interactor?.GetComponent<PlayerAnimationDriver>()?.TriggerFarmAction(5);
             if (RpgMenuController.Instance != null)
             {

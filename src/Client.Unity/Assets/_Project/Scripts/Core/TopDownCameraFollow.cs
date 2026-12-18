@@ -5,6 +5,7 @@ using AF.Client.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace AF.Client.Core
 {
@@ -64,6 +65,8 @@ namespace AF.Client.Core
         private float _shakeIntensity;
         private float _shakeTimer;
         private float _shakeDuration;
+        private Vector3 _shakeDirection;
+        private float _shakeSeed;
         private float _zoomPunchAmount;
         private float _zoomPunchTimer;
         private float _zoomPunchDuration;
@@ -74,8 +77,20 @@ namespace AF.Client.Core
         private HomesteadBuildModeController _cachedBuildMode;
 
         private Transform _lockOnTarget;
-        private GameObject _lockOnReticle;
+        private RectTransform _lockOnReticleRoot;
+        private RectTransform _lockOnReticleRingRect;
+        private Image _lockOnReticleCore;
+        private Image _lockOnReticleHalo;
+        private Image _lockOnReticleRing;
+        private static Sprite _reticleDotSprite;
+        private static Sprite _reticleRingSprite;
         private float _nextReticlePulse;
+        private float _reticleAcquireAnim;
+        private readonly List<Transform> _lockCandidateBuffer = new List<Transform>(16);
+        private float _lockSwitchAccumX;
+        private float _lockSwitchWindowTimer;
+        private float _lockSwitchCooldown;
+        private float _lockOnManualPitchTimer;
 
         private bool _isFirstPerson;
         private float _preFirstPersonDistance = 4.5f;
@@ -97,6 +112,7 @@ namespace AF.Client.Core
         public float MaxPitch => maxPitch;
         public Transform LockOnTarget => _lockOnTarget;
         public bool IsLockedOn => _lockOnTarget != null;
+        public bool IsLockOnReticleVisible => _lockOnReticleRoot != null && _lockOnReticleRoot.gameObject.activeSelf;
         public bool IsFirstPerson => _isFirstPerson;
         public bool IsFishingFocusActive => _fishingFocusActive;
         public bool IsCursorLockedGameplay => !Application.isBatchMode && Cursor.lockState == CursorLockMode.Locked;
@@ -135,10 +151,14 @@ namespace AF.Client.Core
         {
             RestoreFirstPersonRenderers();
 
-            if (_lockOnReticle != null)
+            if (_lockOnReticleRoot != null)
             {
-                Destroy(_lockOnReticle);
-                _lockOnReticle = null;
+                Destroy(_lockOnReticleRoot.gameObject);
+                _lockOnReticleRoot = null;
+                _lockOnReticleRingRect = null;
+                _lockOnReticleCore = null;
+                _lockOnReticleHalo = null;
+                _lockOnReticleRing = null;
             }
 
             if (!Application.isBatchMode)
@@ -161,12 +181,36 @@ namespace AF.Client.Core
             if (intensity <= 0f || duration <= 0f) return;
             if (intensity >= _shakeIntensity || _shakeTimer <= 0f)
             {
+                _shakeDirection = Vector3.zero;
+                _shakeSeed = Random.Range(0f, 100f);
                 _shakeIntensity = intensity;
                 _shakeDuration = duration;
                 _shakeTimer = duration;
             }
             else
             {
+                _shakeTimer = Mathf.Max(_shakeTimer, duration);
+            }
+        }
+
+        public void AddDirectionalShake(Vector3 worldImpulseDir, float intensity, float duration)
+        {
+            if (intensity <= 0f || duration <= 0f) return;
+            Vector3 normDir = worldImpulseDir.sqrMagnitude > 0.0001f ? worldImpulseDir.normalized : Vector3.zero;
+            if (intensity >= _shakeIntensity || _shakeTimer <= 0f)
+            {
+                _shakeDirection = normDir;
+                _shakeSeed = Random.Range(0f, 100f);
+                _shakeIntensity = intensity;
+                _shakeDuration = duration;
+                _shakeTimer = duration;
+            }
+            else
+            {
+                if (normDir.sqrMagnitude > 0.0001f)
+                {
+                    _shakeDirection = normDir;
+                }
                 _shakeTimer = Mathf.Max(_shakeTimer, duration);
             }
         }
@@ -279,6 +323,9 @@ namespace AF.Client.Core
             {
                 _lockOnTarget = found;
                 _isResettingYaw = false;
+                _reticleAcquireAnim = 1f;
+                _lockSwitchAccumX = 0f;
+                _lockSwitchWindowTimer = 0f;
                 UpdateLockOnReticle(visible: true);
                 return true;
             }
@@ -335,13 +382,7 @@ namespace AF.Client.Core
                 }
 
                 Vector3 eyePos = ResolveFirstPersonEyePosition();
-                Vector3 fpShake = Vector3.zero;
-                if (_shakeTimer > 0f)
-                {
-                    _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
-                    float damper = _shakeDuration > 0f ? (_shakeTimer / _shakeDuration) : 0f;
-                    fpShake = Random.insideUnitSphere * (_shakeIntensity * damper * 0.65f);
-                }
+                Vector3 fpShake = ComputeShakeOffset(dt, 0.65f);
 
                 transform.position = eyePos + fpShake;
                 transform.rotation = Quaternion.Euler(_currentPitch, _currentYaw, 0f);
@@ -419,11 +460,9 @@ namespace AF.Client.Core
             finalPos.y = Mathf.Max(finalPos.y, minCameraY);
 
             Vector3 lookTarget = focusPoint;
-            if (_shakeTimer > 0f)
+            Vector3 shakeOffset = ComputeShakeOffset(dt, 1.0f);
+            if (shakeOffset.sqrMagnitude > 0f)
             {
-                _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
-                float damper = _shakeDuration > 0f ? (_shakeTimer / _shakeDuration) : 0f;
-                Vector3 shakeOffset = Random.insideUnitSphere * (_shakeIntensity * damper);
                 finalPos += shakeOffset;
                 lookTarget += shakeOffset * 0.35f;
             }
@@ -594,6 +633,15 @@ namespace AF.Client.Core
 
         private void HandleOrbitInput(bool anyModalOpen, bool buildModeActive, bool altHeld)
         {
+            float unscaledDt = Time.unscaledDeltaTime;
+            if (_lockSwitchCooldown > 0f) _lockSwitchCooldown = Mathf.Max(0f, _lockSwitchCooldown - unscaledDt);
+            if (_lockSwitchWindowTimer > 0f)
+            {
+                _lockSwitchWindowTimer = Mathf.Max(0f, _lockSwitchWindowTimer - unscaledDt);
+                if (_lockSwitchWindowTimer <= 0f) _lockSwitchAccumX = 0f;
+            }
+            if (_lockOnManualPitchTimer > 0f) _lockOnManualPitchTimer = Mathf.Max(0f, _lockOnManualPitchTimer - unscaledDt);
+
             if (anyModalOpen || altHeld || Mouse.current == null) return;
 
             bool canOrbit = Cursor.lockState == CursorLockMode.Locked
@@ -609,6 +657,28 @@ namespace AF.Client.Core
             {
                 _targetYaw = Mathf.Repeat(_targetYaw + delta.x * mouseOrbitSpeed * sens, 360f);
             }
+            else
+            {
+                if (Mathf.Abs(delta.x) > 0.5f)
+                {
+                    if (delta.x * _lockSwitchAccumX < 0f) _lockSwitchAccumX = 0f;
+                    _lockSwitchAccumX += delta.x;
+                    _lockSwitchWindowTimer = 0.18f;
+                    float switchThreshold = 22f * Mathf.Max(0.5f, sens);
+                    if (_lockSwitchCooldown <= 0f && Mathf.Abs(_lockSwitchAccumX) >= switchThreshold)
+                    {
+                        int dir = _lockSwitchAccumX > 0f ? 1 : -1;
+                        _lockSwitchAccumX = 0f;
+                        _lockSwitchWindowTimer = 0f;
+                        _lockSwitchCooldown = 0.28f;
+                        TrySwitchLockOnTarget(dir, allowWrap: false);
+                    }
+                }
+                if (Mathf.Abs(delta.y) > 0.5f)
+                {
+                    _lockOnManualPitchTimer = 0.65f;
+                }
+            }
             _targetPitch = Mathf.Clamp(_targetPitch - delta.y * mouseOrbitSpeed * sens, minPitch, maxPitch);
         }
 
@@ -621,13 +691,43 @@ namespace AF.Client.Core
             if (mmbPressed || vPressed)
             {
                 TryToggleLockOnOrReset();
+                return;
+            }
+
+            if (IsLockedOn && Keyboard.current != null && !RpgMenuController.IsAnyInputFocused())
+            {
+                if (Keyboard.current.leftBracketKey.wasPressedThisFrame)
+                {
+                    TrySwitchLockOnTarget(-1, allowWrap: true);
+                }
+                else if (Keyboard.current.rightBracketKey.wasPressedThisFrame)
+                {
+                    TrySwitchLockOnTarget(1, allowWrap: true);
+                }
             }
         }
 
         private void ValidateAndTrackLockOn()
         {
             if (_lockOnTarget == null) return;
-            if (!IsTargetValidForLockOn(_lockOnTarget, lockOnBreakRange))
+
+            if (IsTargetDefeatedOrInactive(_lockOnTarget))
+            {
+                Transform nextTarget = FindBestLockOnTarget(_lockOnTarget);
+                if (nextTarget != null)
+                {
+                    _lockOnTarget = nextTarget;
+                    _reticleAcquireAnim = 1f;
+                    _lockSwitchAccumX = 0f;
+                    _lockSwitchWindowTimer = 0f;
+                }
+                else
+                {
+                    ClearLockOn();
+                    return;
+                }
+            }
+            else if (!IsTargetValidForLockOn(_lockOnTarget, lockOnBreakRange))
             {
                 ClearLockOn();
                 return;
@@ -635,50 +735,209 @@ namespace AF.Client.Core
 
             Vector3 toEnemy = _lockOnTarget.position - target.position;
             toEnemy.y = 0f;
-            if (toEnemy.sqrMagnitude > 0.04f)
+            float horizDist = toEnemy.magnitude;
+            if (horizDist > 0.2f)
             {
                 float desiredYaw = Mathf.Atan2(toEnemy.x, toEnemy.z) * Mathf.Rad2Deg;
-                _targetYaw = Mathf.LerpAngle(_targetYaw, desiredYaw, Mathf.Clamp01(Time.deltaTime * 10f));
+                _targetYaw = Mathf.LerpAngle(_targetYaw, desiredYaw, Mathf.Clamp01(Time.unscaledDeltaTime * 10f));
+            }
+
+            if (_lockOnManualPitchTimer <= 0f && !_isFirstPerson)
+            {
+                Vector3 anchorPos = GetLockOnAnchorWorldPosition(_lockOnTarget);
+                float desiredPitch = Mathf.Clamp(
+                    Mathf.Lerp(20f, 11f, Mathf.InverseLerp(3f, 16f, horizDist))
+                    - Mathf.Clamp((anchorPos.y - target.position.y - 1.2f) * 3.5f, -6f, 8f),
+                    6f,
+                    30f);
+                _targetPitch = Mathf.Lerp(_targetPitch, desiredPitch, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
             }
         }
 
-        private Transform FindBestLockOnTarget()
+        public bool TrySwitchLockOnTarget(int direction, bool allowWrap = false)
         {
-            if (target == null) return null;
+            if (_lockOnTarget == null || target == null || direction == 0) return false;
 
-            Transform best = null;
-            float bestScore = float.MaxValue;
-            Vector3 camFwd = GetCameraForwardXZ();
+            CollectLockOnCandidates(_lockCandidateBuffer, lockOnMaxRange);
+            if (_lockCandidateBuffer.Count <= 1) return false;
+
+            bool hasCam = _cam != null || TryGetComponent<Camera>(out _cam);
+            Vector3 currentAnchor = GetLockOnAnchorWorldPosition(_lockOnTarget);
+            float currentX = hasCam ? _cam.WorldToViewportPoint(currentAnchor).x : 0.5f;
+            Vector3 camRight = GetCameraRightXZ();
+
+            Transform bestForward = null;
+            float bestForwardOffset = float.MaxValue;
+            Transform wrapCandidate = null;
+            float wrapExtremeOffset = float.MinValue;
+
+            int sign = direction > 0 ? 1 : -1;
+            for (int i = 0; i < _lockCandidateBuffer.Count; i++)
+            {
+                Transform candidate = _lockCandidateBuffer[i];
+                if (candidate == null || candidate == _lockOnTarget) continue;
+
+                float horizontalDelta;
+                if (hasCam)
+                {
+                    Vector3 vp = _cam.WorldToViewportPoint(GetLockOnAnchorWorldPosition(candidate));
+                    if (vp.z > 0.05f)
+                    {
+                        horizontalDelta = vp.x - currentX;
+                    }
+                    else
+                    {
+                        Vector3 rel = candidate.position - _lockOnTarget.position;
+                        rel.y = 0f;
+                        horizontalDelta = Vector3.Dot(rel, camRight);
+                    }
+                }
+                else
+                {
+                    Vector3 rel = candidate.position - _lockOnTarget.position;
+                    rel.y = 0f;
+                    horizontalDelta = Vector3.Dot(rel, camRight);
+                }
+
+                float signedOffset = horizontalDelta * sign;
+                if (signedOffset > 0.005f && signedOffset < bestForwardOffset)
+                {
+                    bestForwardOffset = signedOffset;
+                    bestForward = candidate;
+                }
+
+                if (allowWrap && -signedOffset > wrapExtremeOffset)
+                {
+                    wrapExtremeOffset = -signedOffset;
+                    wrapCandidate = candidate;
+                }
+            }
+
+            Transform chosen = bestForward != null ? bestForward : (allowWrap ? wrapCandidate : null);
+            if (chosen == null) return false;
+
+            _lockOnTarget = chosen;
+            _reticleAcquireAnim = 1f;
+            _isResettingYaw = false;
+            UpdateLockOnReticle(visible: true);
+            return true;
+        }
+
+        public Vector3 GetLockOnAnchorWorldPosition(Transform lockTarget)
+        {
+            if (lockTarget == null) return Vector3.zero;
+
+            var anim = lockTarget.GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                Transform chest = anim.GetBoneTransform(HumanBodyBones.Chest);
+                if (chest != null) return chest.position;
+            }
+
+            var col = lockTarget.GetComponentInChildren<Collider>();
+            if (col != null)
+            {
+                return col.bounds.center + Vector3.up * 0.15f;
+            }
+
+            bool isBoss = lockTarget.GetComponent<BossTelegraphAI>() != null;
+            return lockTarget.position + Vector3.up * (isBoss ? 1.75f : 1.20f);
+        }
+
+        private void CollectLockOnCandidates(List<Transform> outList, float maxRange)
+        {
+            outList.Clear();
+            if (target == null) return;
 
             var bosses = FindObjectsByType<BossTelegraphAI>(FindObjectsSortMode.None);
             for (int i = 0; i < bosses.Length; i++)
             {
                 var boss = bosses[i];
-                if (boss == null || !IsTargetValidForLockOn(boss.transform, lockOnMaxRange)) continue;
-                float score = ScoreLockOnCandidate(boss.transform, camFwd);
-                if (score < bestScore)
+                if (boss != null && IsTargetValidForLockOn(boss.transform, maxRange))
                 {
-                    bestScore = score;
-                    best = boss.transform;
+                    outList.Add(boss.transform);
                 }
             }
-
-            if (best != null) return best;
 
             var guards = FindObjectsByType<ArenaGuardAI>(FindObjectsSortMode.None);
             for (int i = 0; i < guards.Length; i++)
             {
                 var guard = guards[i];
-                if (guard == null || !IsTargetValidForLockOn(guard.transform, lockOnMaxRange)) continue;
-                float score = ScoreLockOnCandidate(guard.transform, camFwd);
-                if (score < bestScore)
+                if (guard != null && IsTargetValidForLockOn(guard.transform, maxRange))
                 {
-                    bestScore = score;
-                    best = guard.transform;
+                    outList.Add(guard.transform);
+                }
+            }
+        }
+
+        private Transform FindBestLockOnTarget(Transform exclude = null)
+        {
+            if (target == null) return null;
+
+            CollectLockOnCandidates(_lockCandidateBuffer, lockOnMaxRange);
+            if (_lockCandidateBuffer.Count == 0) return null;
+
+            Vector3 camFwd = GetCameraForwardXZ();
+
+            // Pass 1: Close-threat priority (guard/enemy directly in front within 9.5m)
+            Transform bestClose = null;
+            float bestCloseScore = float.MaxValue;
+            for (int i = 0; i < _lockCandidateBuffer.Count; i++)
+            {
+                Transform candidate = _lockCandidateBuffer[i];
+                if (candidate == null || candidate == exclude) continue;
+
+                Vector3 delta = candidate.position - target.position;
+                delta.y = 0f;
+                float dist = delta.magnitude;
+                float dot = dist > 0.01f ? Vector3.Dot(camFwd, delta / dist) : 1f;
+                if (dist <= 9.5f && dot >= 0.60f)
+                {
+                    float score = ScoreLockOnCandidate(candidate, camFwd);
+                    if (score < bestCloseScore)
+                    {
+                        bestCloseScore = score;
+                        bestClose = candidate;
+                    }
+                }
+            }
+            if (bestClose != null) return bestClose;
+
+            // Pass 2: Boss priority fallback
+            Transform bestBoss = null;
+            float bestBossScore = float.MaxValue;
+            for (int i = 0; i < _lockCandidateBuffer.Count; i++)
+            {
+                Transform candidate = _lockCandidateBuffer[i];
+                if (candidate == null || candidate == exclude) continue;
+                if (candidate.GetComponent<BossTelegraphAI>() == null) continue;
+
+                float score = ScoreLockOnCandidate(candidate, camFwd);
+                if (score < bestBossScore)
+                {
+                    bestBossScore = score;
+                    bestBoss = candidate;
+                }
+            }
+            if (bestBoss != null) return bestBoss;
+
+            // Pass 3: Remaining enemies fallback
+            Transform bestAny = null;
+            float bestAnyScore = float.MaxValue;
+            for (int i = 0; i < _lockCandidateBuffer.Count; i++)
+            {
+                Transform candidate = _lockCandidateBuffer[i];
+                if (candidate == null || candidate == exclude) continue;
+
+                float score = ScoreLockOnCandidate(candidate, camFwd);
+                if (score < bestAnyScore)
+                {
+                    bestAnyScore = score;
+                    bestAny = candidate;
                 }
             }
 
-            return best;
+            return bestAny;
         }
 
         private float ScoreLockOnCandidate(Transform candidate, Vector3 camFwd)
@@ -688,6 +947,20 @@ namespace AF.Client.Core
             float dist = delta.magnitude;
             float anglePenalty = dist > 0.01f ? (1f - Vector3.Dot(camFwd, delta / dist)) * 6f : 0f;
             return dist + anglePenalty;
+        }
+
+        private bool IsTargetDefeatedOrInactive(Transform candidate)
+        {
+            if (candidate == null || !candidate.gameObject.activeInHierarchy) return true;
+            if (candidate.TryGetComponent<BossTelegraphAI>(out var boss))
+            {
+                return boss.Model == null || boss.Model.IsDefeated;
+            }
+            if (candidate.TryGetComponent<ArenaGuardAI>(out var guard))
+            {
+                return guard.IsDefeated;
+            }
+            return true;
         }
 
         private bool IsTargetValidForLockOn(Transform candidate, float maxRange)
@@ -732,41 +1005,198 @@ namespace AF.Client.Core
             return false;
         }
 
+        private Vector3 ComputeShakeOffset(float dt, float ampScale)
+        {
+            if (_shakeTimer <= 0f) return Vector3.zero;
+            _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
+            float damper = _shakeDuration > 0f ? (_shakeTimer / _shakeDuration) : 0f;
+            float progress = _shakeDuration > 0f ? (1f - damper) : 1f;
+            float sampleT = Time.unscaledTime * 38f + _shakeSeed;
+            Vector3 perlin = new Vector3(
+                Mathf.PerlinNoise(sampleT, 13.7f) - 0.5f,
+                Mathf.PerlinNoise(sampleT + 27.3f, 5.1f) - 0.5f,
+                Mathf.PerlinNoise(51.9f, sampleT) - 0.5f) * 2f;
+            bool hasDir = _shakeDirection.sqrMagnitude > 0.01f;
+            Vector3 sway = perlin * (_shakeIntensity * (hasDir ? 0.55f : 0.90f) * damper);
+            Vector3 recoil = hasDir ? _shakeDirection * (_shakeIntensity * 0.65f * Mathf.Sin(progress * Mathf.PI) * damper) : Vector3.zero;
+            return (recoil + sway) * ampScale;
+        }
+
+        private void EnsureLockOnReticleUI()
+        {
+            if (_lockOnReticleRoot != null) return;
+
+            var uiRoot = GameObject.Find("AFUIRoot");
+            if (uiRoot == null)
+            {
+                uiRoot = AFUiTheme.BuildUIRoot();
+            }
+            if (uiRoot == null) return;
+
+            var existingLayer = uiRoot.transform.Find("LockOnReticleLayer") as RectTransform;
+            RectTransform layerRect;
+            if (existingLayer != null)
+            {
+                layerRect = existingLayer;
+            }
+            else
+            {
+                layerRect = AFUiTheme.CreateRect(uiRoot.transform as RectTransform, "LockOnReticleLayer");
+                AFUiTheme.Stretch(layerRect);
+                layerRect.SetAsFirstSibling();
+            }
+
+            var cg = layerRect.GetComponent<CanvasGroup>();
+            if (cg == null) cg = layerRect.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            var existingRoot = layerRect.Find("LockOnReticleRoot") as RectTransform;
+            if (existingRoot != null)
+            {
+                Destroy(existingRoot.gameObject);
+            }
+
+            _lockOnReticleRoot = AFUiTheme.CreateRect(layerRect, "LockOnReticleRoot");
+            _lockOnReticleRoot.anchorMin = new Vector2(0f, 0f);
+            _lockOnReticleRoot.anchorMax = new Vector2(0f, 0f);
+            _lockOnReticleRoot.pivot = new Vector2(0.5f, 0.5f);
+            _lockOnReticleRoot.sizeDelta = new Vector2(40f, 40f);
+
+            Sprite dotSprite = GetOrCreateReticleDotSprite();
+            Sprite ringSprite = GetOrCreateReticleRingSprite();
+
+            var haloRect = AFUiTheme.CreateRect(_lockOnReticleRoot, "Halo");
+            haloRect.anchorMin = new Vector2(0.5f, 0.5f);
+            haloRect.anchorMax = new Vector2(0.5f, 0.5f);
+            haloRect.pivot = new Vector2(0.5f, 0.5f);
+            haloRect.sizeDelta = new Vector2(26f, 26f);
+            _lockOnReticleHalo = haloRect.gameObject.AddComponent<Image>();
+            _lockOnReticleHalo.sprite = dotSprite;
+            _lockOnReticleHalo.color = new Color(1f, 0.98f, 0.92f, 0.34f);
+            _lockOnReticleHalo.raycastTarget = false;
+
+            _lockOnReticleRingRect = AFUiTheme.CreateRect(_lockOnReticleRoot, "Ring");
+            _lockOnReticleRingRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _lockOnReticleRingRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _lockOnReticleRingRect.pivot = new Vector2(0.5f, 0.5f);
+            _lockOnReticleRingRect.sizeDelta = new Vector2(30f, 30f);
+            _lockOnReticleRing = _lockOnReticleRingRect.gameObject.AddComponent<Image>();
+            _lockOnReticleRing.sprite = ringSprite;
+            _lockOnReticleRing.color = new Color(1f, 1f, 1f, 0.58f);
+            _lockOnReticleRing.raycastTarget = false;
+
+            var coreRect = AFUiTheme.CreateRect(_lockOnReticleRoot, "Core");
+            coreRect.anchorMin = new Vector2(0.5f, 0.5f);
+            coreRect.anchorMax = new Vector2(0.5f, 0.5f);
+            coreRect.pivot = new Vector2(0.5f, 0.5f);
+            coreRect.sizeDelta = new Vector2(14f, 14f);
+            _lockOnReticleCore = coreRect.gameObject.AddComponent<Image>();
+            _lockOnReticleCore.sprite = dotSprite;
+            _lockOnReticleCore.color = new Color(1f, 1f, 1f, 0.96f);
+            _lockOnReticleCore.raycastTarget = false;
+        }
+
+        private static Sprite GetOrCreateReticleDotSprite()
+        {
+            if (_reticleDotSprite != null) return _reticleDotSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            float half = (size - 1) * 0.5f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - r);
+                    a = a * a * (0.45f + 0.55f * Mathf.Clamp01(1f - r * 1.4f));
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            _reticleDotSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return _reticleDotSprite;
+        }
+
+        private static Sprite GetOrCreateReticleRingSprite()
+        {
+            if (_reticleRingSprite != null) return _reticleRingSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            float half = (size - 1) * 0.5f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float distFromRing = Mathf.Abs(r - 0.78f);
+                    float a = Mathf.Clamp01(1f - distFromRing / 0.14f);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            _reticleRingSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+            return _reticleRingSprite;
+        }
+
         private void UpdateLockOnReticle(bool visible)
         {
             if (!visible || _lockOnTarget == null)
             {
-                if (_lockOnReticle != null) _lockOnReticle.SetActive(false);
+                if (_lockOnReticleRoot != null) _lockOnReticleRoot.gameObject.SetActive(false);
                 return;
             }
 
-            if (_lockOnReticle == null)
+            EnsureLockOnReticleUI();
+            if (_lockOnReticleRoot == null) return;
+
+            if (_reticleAcquireAnim > 0f)
             {
-                _lockOnReticle = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                _lockOnReticle.name = "CameraLockOnReticle";
-                if (_lockOnReticle.TryGetComponent<Collider>(out var col))
-                {
-                    Destroy(col);
-                }
-                if (_lockOnReticle.TryGetComponent<Renderer>(out var rend))
-                {
-                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    rend.receiveShadows = false;
-                    var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                    if (shader != null)
-                    {
-                        var mat = new Material(shader);
-                        mat.color = new Color(1f, 0.88f, 0.35f, 0.95f);
-                        rend.sharedMaterial = mat;
-                    }
-                }
+                _reticleAcquireAnim = Mathf.Max(0f, _reticleAcquireAnim - Time.unscaledDeltaTime * 5.5f);
             }
 
-            _lockOnReticle.SetActive(true);
-            _nextReticlePulse += Time.unscaledDeltaTime * 5f;
-            float pulse = 0.24f + Mathf.Sin(_nextReticlePulse) * 0.04f;
-            _lockOnReticle.transform.localScale = Vector3.one * pulse;
-            _lockOnReticle.transform.position = _lockOnTarget.position + Vector3.up * 1.45f;
+            bool hasCam = _cam != null || TryGetComponent<Camera>(out _cam);
+            if (!hasCam)
+            {
+                _lockOnReticleRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            Vector3 anchorWorld = GetLockOnAnchorWorldPosition(_lockOnTarget);
+            Vector3 screenPos = _cam.WorldToScreenPoint(anchorWorld);
+            if (screenPos.z <= 0.05f && _reticleAcquireAnim < 0.90f)
+            {
+                _lockOnReticleRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            _lockOnReticleRoot.gameObject.SetActive(true);
+            _lockOnReticleRoot.position = new Vector3(screenPos.x, screenPos.y, 0f);
+
+            _nextReticlePulse += Time.unscaledDeltaTime * 4.2f;
+            float idlePulse = 1f + Mathf.Sin(_nextReticlePulse) * 0.06f;
+            float acquireScale = Mathf.Lerp(1f, 1.45f, _reticleAcquireAnim);
+            if (_lockOnReticleRingRect != null)
+            {
+                _lockOnReticleRingRect.localScale = Vector3.one * (idlePulse * acquireScale);
+            }
+            _lockOnReticleRoot.localScale = Vector3.one * (1f + Mathf.Sin(_nextReticlePulse) * 0.03f);
         }
 
         private bool IsBuildModeActive()

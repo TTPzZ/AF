@@ -20,6 +20,7 @@ namespace AF.Client.Visuals
         private const float MinTipMoveDistance = 0.015f;
 
         private readonly List<TrailSlice> _slices = new List<TrailSlice>(MaxSlices);
+        private readonly List<TrailSlice> _ribbonSamples = new List<TrailSlice>(MaxSlices * 2);
 
         private Vector3 _localBase = new Vector3(0f, 0.12f, 0f);
         private Vector3 _localTip = new Vector3(0f, 0.88f, 0f);
@@ -31,9 +32,14 @@ namespace AF.Client.Visuals
         private Mesh _mesh;
         private MeshRenderer _meshRenderer;
         private Material _material;
-        private Texture2D _fallbackTex;
 
         public bool IsEmitting => _isEmitting;
+
+        public void GetBladeWorldSegment(out Vector3 baseWorld, out Vector3 tipWorld)
+        {
+            baseWorld = transform.TransformPoint(_localBase);
+            tipWorld = transform.TransformPoint(_localTip);
+        }
 
         public void ConfigureBlade(Vector3 localBase, Vector3 localTip, Color color, float trailLifetimeSec = 0.16f)
         {
@@ -101,11 +107,6 @@ namespace AF.Client.Visuals
             {
                 Destroy(_material);
                 _material = null;
-            }
-            if (_fallbackTex != null)
-            {
-                Destroy(_fallbackTex);
-                _fallbackTex = null;
             }
         }
 
@@ -176,25 +177,9 @@ namespace AF.Client.Visuals
             _meshRenderer.receiveShadows = false;
             _meshRenderer.enabled = false;
 
-            Shader shader = Shader.Find("AF/GlowingSlashVfx")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
-            if (shader != null)
+            _material = AFVfxMaterialProvider.CreateGlowingSlashMaterial(_baseColor, 2.25f);
+            if (_material != null)
             {
-                _material = new Material(shader);
-                if (_material.HasProperty("_MainTex"))
-                {
-                    _material.SetTexture("_MainTex", CreateStreakTexture());
-                }
-                if (_material.HasProperty("_ScrollSpeed"))
-                {
-                    _material.SetVector("_ScrollSpeed", new Vector4(-1.8f, 0.1f, 0f, 0f));
-                }
-                if (_material.HasProperty("_GlowIntensity"))
-                {
-                    _material.SetFloat("_GlowIntensity", 2.35f);
-                }
-                ApplyMaterialColor(_baseColor);
                 _meshRenderer.sharedMaterial = _material;
             }
         }
@@ -207,42 +192,54 @@ namespace AF.Client.Visuals
             _material.color = col;
         }
 
-        private Texture2D CreateStreakTexture()
+        private static Vector3 EvalCatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
         {
-            if (_fallbackTex != null) return _fallbackTex;
-            const int w = 32;
-            const int h = 32;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var cols = new Color[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                float v = (float)y / (h - 1);
-                float tipBias = Mathf.Lerp(0.32f, 1.0f, Mathf.Pow(v, 0.7f));
-                for (int x = 0; x < w; x++)
-                {
-                    float u = (float)x / (w - 1);
-                    float edge = Mathf.Sin(u * Mathf.PI);
-                    float a = Mathf.Clamp01(tipBias * (0.35f + 0.65f * edge));
-                    cols[y * w + x] = new Color(1f, 1f, 1f, a);
-                }
-            }
-            tex.SetPixels(cols);
-            tex.Apply();
-            _fallbackTex = tex;
-            return _fallbackTex;
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * (
+                (2f * p1)
+                + (-p0 + p2) * t
+                + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2
+                + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
         }
 
         private void RebuildMesh(float now)
         {
             if (_mesh == null || _meshRenderer == null) return;
-            int count = _slices.Count;
-            if (count < 2)
+            int rawCount = _slices.Count;
+            if (rawCount < 2)
             {
                 _meshRenderer.enabled = false;
                 _mesh.Clear();
                 return;
             }
 
+            _ribbonSamples.Clear();
+            if (rawCount >= 3)
+            {
+                for (int i = 0; i < rawCount - 1; i++)
+                {
+                    var s0 = _slices[Mathf.Max(0, i - 1)];
+                    var s1 = _slices[i];
+                    var s2 = _slices[i + 1];
+                    var s3 = _slices[Mathf.Min(rawCount - 1, i + 2)];
+
+                    _ribbonSamples.Add(s1);
+                    _ribbonSamples.Add(new TrailSlice
+                    {
+                        BasePos = EvalCatmullRom(s0.BasePos, s1.BasePos, s2.BasePos, s3.BasePos, 0.5f),
+                        TipPos = EvalCatmullRom(s0.TipPos, s1.TipPos, s2.TipPos, s3.TipPos, 0.5f),
+                        SpawnTime = Mathf.Lerp(s1.SpawnTime, s2.SpawnTime, 0.5f)
+                    });
+                }
+                _ribbonSamples.Add(_slices[rawCount - 1]);
+            }
+            else
+            {
+                for (int i = 0; i < rawCount; i++) _ribbonSamples.Add(_slices[i]);
+            }
+
+            int count = _ribbonSamples.Count;
             _meshRenderer.enabled = true;
 
             int vertCount = count * 2;
@@ -253,10 +250,12 @@ namespace AF.Client.Visuals
 
             for (int i = 0; i < count; i++)
             {
-                var s = _slices[i];
+                var s = _ribbonSamples[i];
                 float age01 = Mathf.Clamp01((now - s.SpawnTime) / _trailLifetimeSec);
-                float fade = Mathf.Pow(1f - age01, 1.35f);
+                float fade = Mathf.Pow(1f - age01, 1.45f);
                 float u = (float)i / (count - 1);
+                float endTaper = Mathf.Clamp01(u / 0.15f) * Mathf.Clamp01((1f - u) / 0.10f);
+                float arcFade = fade * Mathf.Lerp(0.18f, 1.0f, endTaper);
 
                 int vi = i * 2;
                 vertices[vi] = s.BasePos;
@@ -265,9 +264,9 @@ namespace AF.Client.Visuals
                 uvs[vi + 1] = new Vector2(u, 1f);
 
                 Color baseCol = _baseColor;
-                baseCol.a *= fade * 0.42f;
+                baseCol.a *= arcFade * 0.20f;
                 Color tipCol = _baseColor;
-                tipCol.a *= fade;
+                tipCol.a *= arcFade * 0.95f;
                 colors[vi] = baseCol;
                 colors[vi + 1] = tipCol;
             }

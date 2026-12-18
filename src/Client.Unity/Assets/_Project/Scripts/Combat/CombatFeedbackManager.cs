@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using AF.Client.Core;
 using AF.Client.UI;
+using AF.Client.Visuals;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -32,6 +33,7 @@ namespace AF.Client.Combat
             public Vector3 Velocity;
             public float Gravity;
             public Color BaseColor;
+            public bool FaceCamera;
             public bool DestroyMeshOnEnd;
         }
 
@@ -39,8 +41,8 @@ namespace AF.Client.Combat
         private static Mesh _crescentLightMesh;
         private static Mesh _crescentHeavyMesh;
         private static Mesh _whirlwindMesh;
-        private static Mesh _sparkQuadMesh;
-        private static Texture2D _slashEnergyTex;
+        private static Mesh _hollowRingMesh;
+        private static Mesh _billboardQuadMesh;
 
         public static CombatFeedbackManager Instance
         {
@@ -92,6 +94,24 @@ namespace AF.Client.Combat
             }
         }
 
+        public static void TriggerHitstopForceForTest(float duration)
+        {
+            if (!Application.isPlaying || duration <= 0f) return;
+            var mgr = Instance;
+            if (mgr != null)
+            {
+                mgr._hitstopTimer = Mathf.Max(mgr._hitstopTimer, Mathf.Min(duration, 0.50f));
+            }
+        }
+
+        public static void ClearHitstopForTest()
+        {
+            if (_instance != null)
+            {
+                _instance._hitstopTimer = 0f;
+            }
+        }
+
         public static void ShakeCamera(float intensity, float duration)
         {
             if (!Application.isPlaying || Camera.main == null) return;
@@ -99,6 +119,16 @@ namespace AF.Client.Combat
             if (camFollow != null)
             {
                 camFollow.AddShake(intensity, duration);
+            }
+        }
+
+        public static void ShakeCameraDirectional(Vector3 worldImpulseDir, float intensity, float duration)
+        {
+            if (!Application.isPlaying || Camera.main == null) return;
+            var camFollow = Camera.main.GetComponent<TopDownCameraFollow>();
+            if (camFollow != null)
+            {
+                camFollow.AddDirectionalShake(worldImpulseDir, intensity, duration);
             }
         }
 
@@ -202,66 +232,97 @@ namespace AF.Client.Combat
             return _whirlwindMesh;
         }
 
-        private static Texture2D GetSlashEnergyTexture()
-        {
-            if (_slashEnergyTex != null) return _slashEnergyTex;
-            const int s = 64;
-            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat };
-            var pixels = new Color[s * s];
-            for (int y = 0; y < s; y++)
-            {
-                float ny = (float)y / s;
-                float core = Mathf.Sin(ny * Mathf.PI);
-                for (int x = 0; x < s; x++)
-                {
-                    float nx = (float)x / s;
-                    float streak = Mathf.PerlinNoise(nx * 3.5f + 2.1f, ny * 10f + 5.7f);
-                    float a = Mathf.Clamp01(core * (0.45f + 0.55f * streak));
-                    pixels[y * s + x] = new Color(1f, 1f, 1f, a);
-                }
-            }
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _slashEnergyTex = tex;
-            return _slashEnergyTex;
-        }
-
         private static Material CreateGlowingSlashMaterial(Color color, float glowIntensity)
         {
-            Shader glowShader = Shader.Find("AF/GlowingSlashVfx");
-            if (glowShader != null)
-            {
-                var mat = new Material(glowShader);
-                mat.SetTexture("_MainTex", GetSlashEnergyTexture());
-                mat.SetColor("_Color", color);
-                mat.SetVector("_ScrollSpeed", new Vector4(-2.4f, 0.35f, 0f, 0f));
-                mat.SetFloat("_GlowIntensity", glowIntensity);
-                return mat;
-            }
-            return null;
+            return AFVfxMaterialProvider.CreateGlowingSlashMaterial(color, glowIntensity);
         }
 
-        private static Mesh GetSparkShardMesh()
+        public static Mesh BuildHollowRingMesh(float innerRatio = 0.72f, int segments = 32)
         {
-            if (_sparkQuadMesh != null) return _sparkQuadMesh;
-            var mesh = new Mesh { name = "AFSparkShard" };
+            segments = Mathf.Max(12, segments);
+            float inner = Mathf.Clamp(innerRatio, 0.15f, 0.94f);
+            int vertCount = (segments + 1) * 2;
+            var vertices = new Vector3[vertCount];
+            var normals = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var triangles = new int[segments * 12];
+
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = (float)i / segments;
+                float angle = t * Mathf.PI * 2f;
+                float sin = Mathf.Sin(angle);
+                float cos = Mathf.Cos(angle);
+
+                int vi = i * 2;
+                vertices[vi] = new Vector3(sin * inner, 0f, cos * inner);
+                vertices[vi + 1] = new Vector3(sin, 0f, cos);
+                normals[vi] = Vector3.up;
+                normals[vi + 1] = Vector3.up;
+                uvs[vi] = new Vector2(0.5f, 0f);
+                uvs[vi + 1] = new Vector2(0.5f, 1f);
+            }
+
+            int ti = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                int a = i * 2;
+                int b = a + 1;
+                int c = a + 2;
+                int d = a + 3;
+
+                triangles[ti++] = a;
+                triangles[ti++] = b;
+                triangles[ti++] = c;
+                triangles[ti++] = b;
+                triangles[ti++] = d;
+                triangles[ti++] = c;
+
+                triangles[ti++] = a;
+                triangles[ti++] = c;
+                triangles[ti++] = b;
+                triangles[ti++] = b;
+                triangles[ti++] = c;
+                triangles[ti++] = d;
+            }
+
+            var mesh = new Mesh { name = "AFHollowRing" };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh GetHollowRingMesh()
+        {
+            if (_hollowRingMesh == null) _hollowRingMesh = BuildHollowRingMesh(0.72f, 32);
+            return _hollowRingMesh;
+        }
+
+        private static Mesh GetBillboardQuadMesh()
+        {
+            if (_billboardQuadMesh != null) return _billboardQuadMesh;
+            var mesh = new Mesh { name = "AFBillboardQuad" };
             mesh.vertices = new[]
             {
-                new Vector3(0f, 0f, 0.5f),
-                new Vector3(0.09f, 0f, 0f),
-                new Vector3(0f, 0f, -0.3f),
-                new Vector3(-0.09f, 0f, 0f),
-                new Vector3(0f, 0.08f, 0f),
-                new Vector3(0f, -0.08f, 0f)
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f)
             };
-            mesh.triangles = new[]
+            mesh.uv = new[]
             {
-                0, 1, 4,  1, 2, 4,  2, 3, 4,  3, 0, 4,
-                0, 4, 1,  1, 5, 2,  2, 5, 3,  3, 5, 0
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
             };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
             mesh.RecalculateNormals();
-            _sparkQuadMesh = mesh;
-            return _sparkQuadMesh;
+            _billboardQuadMesh = mesh;
+            return _billboardQuadMesh;
         }
 
         public static void SpawnSlashArc(Vector3 origin, Vector3 forward, float radius, Color color, bool heavy = false, bool reverseSweep = false, int comboIndex = 0)
@@ -351,32 +412,51 @@ namespace AF.Client.Combat
             if (mgr == null) return;
 
             Vector3 baseDir = direction.sqrMagnitude > 0.01f ? direction.normalized : Vector3.up;
-            var shardMesh = GetSparkShardMesh();
+            var go = new GameObject("VFX_SparkBurstPS");
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(baseDir, Vector3.up);
 
-            for (int i = 0; i < count; i++)
-            {
-                var go = new GameObject("VFX_Spark");
-                var mf = go.AddComponent<MeshFilter>();
-                mf.sharedMesh = shardMesh;
-                var mr = go.AddComponent<MeshRenderer>();
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = Mathf.Max(0.15f, duration);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(duration * 0.72f, duration * 1.12f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.55f, speed * 1.25f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+            main.gravityModifier = 1.4f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = Mathf.Max(32, count + 8);
 
-                Vector3 jitter = Random.insideUnitSphere;
-                jitter.y = Mathf.Abs(jitter.y) * 0.8f + 0.15f;
-                Vector3 vel = (baseDir * 0.55f + jitter).normalized * Random.Range(speed * 0.55f, speed * 1.25f);
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Max(1, count)) });
 
-                go.transform.position = pos;
-                go.transform.rotation = Quaternion.LookRotation(vel, Vector3.up);
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.radius = 0.06f;
+            shape.angle = 52f;
 
-                mgr.RegisterVfx(
-                    go,
-                    mr,
-                    color,
-                    new Vector3(1.1f, 1.1f, 1.5f),
-                    new Vector3(0.05f, 0.05f, 0.15f),
-                    duration * Random.Range(0.75f, 1.15f),
-                    velocity: vel,
-                    gravity: 16f);
-            }
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(color, 0.35f), new GradientColorKey(color * 0.7f, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            var psRend = go.GetComponent<ParticleSystemRenderer>();
+            psRend.renderMode = ParticleSystemRenderMode.Stretch;
+            psRend.lengthScale = 2.4f;
+            psRend.velocityScale = 0.14f;
+            psRend.sharedMaterial = AFVfxMaterialProvider.GetAdditiveParticleMaterial(AFVfxMaterialProvider.SparkStreakTexture, 2.2f);
+            psRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psRend.receiveShadows = false;
+
+            ps.Play(false);
+            mgr.RegisterTransientCleanup(go, duration * 1.25f + 0.08f);
         }
 
         public static void SpawnDashAfterimage(Vector3 pos, Quaternion rot, Color tint, float duration = 0.22f)
@@ -385,20 +465,17 @@ namespace AF.Client.Combat
             var mgr = Instance;
             if (mgr == null) return;
 
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = "VFX_DashAfterimage";
-            DestroyImmediateSafeCollider(go);
-            go.transform.position = pos;
+            var go = new GameObject("VFX_DashAfterimageRing");
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetHollowRingMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = CreateGlowingSlashMaterial(tint, 1.8f);
+            go.transform.position = pos + Vector3.up * 0.12f;
             go.transform.rotation = rot;
 
-            var mr = go.GetComponent<Renderer>();
-            mgr.RegisterVfx(
-                go,
-                mr,
-                tint,
-                new Vector3(0.72f, 0.88f, 0.72f),
-                new Vector3(0.45f, 0.78f, 0.45f),
-                duration);
+            mgr.RegisterVfx(go, mr, tint, new Vector3(0.55f, 1f, 0.55f), new Vector3(1.15f, 1f, 1.15f), duration);
         }
 
         public static void SpawnGlintFlash(Vector3 pos, Color color, float maxScale = 1.6f, float duration = 0.20f)
@@ -407,20 +484,28 @@ namespace AF.Client.Combat
             var mgr = Instance;
             if (mgr == null) return;
 
-            // Crossed 4-point star glint for Dark Souls parry / unparryable timing signal
-            for (int bar = 0; bar < 2; bar++)
-            {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                go.name = "VFX_GlintStar";
-                DestroyImmediateSafeCollider(go);
-                go.transform.position = pos;
-                go.transform.rotation = Quaternion.Euler(0f, 0f, bar == 0 ? 0f : 90f);
+            var go = new GameObject("VFX_GlintFlare");
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetBillboardQuadMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
 
-                var mr = go.GetComponent<Renderer>();
-                Vector3 startS = new Vector3(0.12f, 0.10f, 0.12f);
-                Vector3 endS = new Vector3(maxScale, 0.07f, 0.12f);
-                mgr.RegisterVfx(go, mr, color, startS, endS, duration);
-            }
+            Material mat = new Material(AFVfxMaterialProvider.GetAdditiveParticleMaterial(AFVfxMaterialProvider.StarFlare4PtTexture, 2.6f));
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            mat.color = color;
+            mr.sharedMaterial = mat;
+
+            go.transform.position = pos;
+            OrientToMainCamera(go.transform);
+            mgr.RegisterVfx(
+                go,
+                mr,
+                color,
+                Vector3.one * 0.25f,
+                Vector3.one * (maxScale * 1.35f),
+                duration,
+                faceCamera: true);
         }
 
         public static void SpawnImpactBurst(Vector3 pos, Color color, float maxScale = 1.4f, float duration = 0.25f)
@@ -429,27 +514,238 @@ namespace AF.Client.Combat
             var mgr = Instance;
             if (mgr == null) return;
 
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "VFX_Burst";
-            DestroyImmediateSafeCollider(go);
-            go.transform.position = pos;
-            var mr = go.GetComponent<Renderer>();
-            mgr.RegisterVfx(go, mr, color, Vector3.one * 0.25f, Vector3.one * maxScale, duration);
+            // 1. Soft additive radial glow flash
+            var flashGo = new GameObject("VFX_ImpactFlash");
+            var mf = flashGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetBillboardQuadMesh();
+            var mr = flashGo.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            Material mat = new Material(AFVfxMaterialProvider.GetAdditiveParticleMaterial(AFVfxMaterialProvider.SoftGlowTexture, 2.4f));
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            mat.color = color;
+            mr.sharedMaterial = mat;
+
+            flashGo.transform.position = pos;
+            OrientToMainCamera(flashGo.transform);
+            mgr.RegisterVfx(
+                flashGo,
+                mr,
+                color,
+                Vector3.one * (maxScale * 0.35f),
+                Vector3.one * (maxScale * 1.25f),
+                duration * 0.72f,
+                faceCamera: true);
+
+            // 2. Outward ember burst particle system
+            var emberGo = new GameObject("VFX_ImpactEmbersPS");
+            emberGo.transform.position = pos;
+            var ps = emberGo.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = Mathf.Max(0.14f, duration);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(duration * 0.65f, duration);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3.2f * maxScale, 6.2f * maxScale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.16f * Mathf.Clamp(maxScale, 0.8f, 1.8f));
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 24;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(Mathf.RoundToInt(8f * maxScale), 8, 16)) });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.08f;
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(color, 0.4f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            var psRend = emberGo.GetComponent<ParticleSystemRenderer>();
+            psRend.renderMode = ParticleSystemRenderMode.Billboard;
+            psRend.sharedMaterial = AFVfxMaterialProvider.GetAdditiveParticleMaterial(AFVfxMaterialProvider.SoftGlowTexture, 2.0f);
+            psRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psRend.receiveShadows = false;
+
+            ps.Play(false);
+            mgr.RegisterTransientCleanup(emberGo, duration + 0.08f);
         }
 
-        public static void SpawnShockwaveRing(Vector3 pos, Color color, float radius, float duration = 0.34f)
+        public static void SpawnShockwaveRing(Vector3 pos, Color color, float radius, float duration = 0.34f, bool alignToGround = true)
         {
             if (!Application.isPlaying) return;
             var mgr = Instance;
             if (mgr == null) return;
 
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "VFX_Shockwave";
-            DestroyImmediateSafeCollider(go);
-            go.transform.position = new Vector3(pos.x, 0.08f, pos.z);
-            float diameter = radius * 2f;
-            var mr = go.GetComponent<Renderer>();
-            mgr.RegisterVfx(go, mr, color, new Vector3(0.8f, 0.04f, 0.8f), new Vector3(diameter, 0.02f, diameter), duration);
+            var go = new GameObject("VFX_ShockwaveRing");
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetHollowRingMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = CreateGlowingSlashMaterial(color, 2.4f);
+
+            go.transform.position = alignToGround ? new Vector3(pos.x, 0.08f, pos.z) : pos;
+            if (!alignToGround && Camera.main != null)
+            {
+                Vector3 toCam = (Camera.main.transform.position - pos).normalized;
+                if (toCam.sqrMagnitude > 0.001f)
+                {
+                    go.transform.rotation = Quaternion.FromToRotation(Vector3.up, toCam);
+                }
+            }
+
+            Vector3 startScale = Vector3.one * Mathf.Max(0.25f, radius * 0.45f);
+            Vector3 endScale = Vector3.one * Mathf.Max(0.50f, radius * 1.35f);
+            mgr.RegisterVfx(go, mr, color, startScale, endScale, duration);
+        }
+
+        public static void SpawnParryClashVfx(Vector3 pos, Vector3 forward, bool isBossBreak)
+        {
+            if (!Application.isPlaying) return;
+            SpawnGlintFlash(pos, new Color(1f, 0.96f, 0.65f, 1f), isBossBreak ? 2.2f : 1.75f, 0.22f);
+            SpawnShockwaveRing(pos, new Color(1f, 0.85f, 0.26f, 0.95f), isBossBreak ? 2.35f : 1.45f, 0.26f, alignToGround: false);
+            SpawnSparkBurst(pos, forward, new Color(1f, 0.86f, 0.24f, 1f), isBossBreak ? 28 : 16, isBossBreak ? 13f : 10.5f, 0.32f);
+        }
+
+        public static void SpawnBlockClashVfx(Vector3 pos, Vector3 forward)
+        {
+            if (!Application.isPlaying) return;
+            SpawnShockwaveRing(pos, new Color(0.72f, 0.90f, 1f, 0.85f), 0.95f, 0.18f, alignToGround: false);
+            SpawnSparkBurst(pos, forward, new Color(0.78f, 0.92f, 1f, 1f), 12, 8.5f, 0.22f);
+        }
+
+        public static void SpawnChargedSlamVfx(Vector3 pos, Vector3 forward)
+        {
+            if (!Application.isPlaying) return;
+            SpawnShockwaveRing(pos, new Color(1f, 0.66f, 0.18f, 0.95f), 3.1f, 0.36f, alignToGround: true);
+            SpawnShockwaveRing(pos, new Color(1f, 0.92f, 0.45f, 0.95f), 1.8f, 0.24f, alignToGround: true);
+            SpawnDustCloudPS(pos + Vector3.up * 0.15f, new Color(0.78f, 0.72f, 0.64f, 0.52f), 14, 4.5f, 0.45f);
+            SpawnSparkBurst(pos + Vector3.up * 0.30f, Vector3.up + forward * 0.4f, new Color(1f, 0.72f, 0.20f, 1f), 22, 10f, 0.36f);
+        }
+
+        public static void SpawnSpellExplosionVfx(Vector3 pos, int spellTier, Color color)
+        {
+            if (!Application.isPlaying) return;
+            if (spellTier <= 0)
+            {
+                SpawnImpactBurst(pos, color, 1.35f, 0.22f);
+                SpawnGlintFlash(pos, Color.Lerp(color, Color.white, 0.5f), 1.35f, 0.18f);
+                SpawnSparkBurst(pos, Vector3.up, color, 12, 7.5f, 0.24f);
+            }
+            else if (spellTier == 1)
+            {
+                SpawnImpactBurst(pos, color, 1.85f, 0.28f);
+                SpawnShockwaveRing(pos, color, 1.55f, 0.24f, alignToGround: false);
+                SpawnDustCloudPS(pos, new Color(0.45f, 0.38f, 0.34f, 0.55f), 10, 3.8f, 0.38f);
+                SpawnSparkBurst(pos, Vector3.up, color, 18, 9.5f, 0.30f);
+            }
+            else
+            {
+                SpawnImpactBurst(pos, color, 2.35f, 0.32f);
+                SpawnShockwaveRing(pos, color, 2.4f, 0.32f, alignToGround: true);
+                SpawnShockwaveRing(pos, Color.Lerp(color, Color.white, 0.4f), 1.7f, 0.26f, alignToGround: false);
+                SpawnGlintFlash(pos, Color.white, 2.1f, 0.24f);
+                SpawnSparkBurst(pos, Vector3.up, color, 26, 11.5f, 0.36f);
+            }
+        }
+
+        public static void SpawnArrowImpactVfx(Vector3 pos, Vector3 hitDir, bool fullDraw)
+        {
+            if (!Application.isPlaying) return;
+            SpawnDustCloudPS(pos, new Color(0.82f, 0.80f, 0.76f, 0.48f), fullDraw ? 8 : 5, 2.8f, 0.26f);
+            SpawnSparkBurst(
+                pos,
+                -hitDir,
+                fullDraw ? new Color(1f, 0.90f, 0.45f, 1f) : new Color(0.85f, 0.95f, 1f, 1f),
+                fullDraw ? 12 : 7,
+                fullDraw ? 9f : 6.5f,
+                0.20f);
+        }
+
+        private static void SpawnDustCloudPS(Vector3 pos, Color color, int count, float speed, float duration)
+        {
+            var mgr = Instance;
+            if (mgr == null) return;
+
+            var go = new GameObject("VFX_DustCloudPS");
+            go.transform.position = pos;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = Mathf.Max(0.15f, duration);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(duration * 0.70f, duration * 1.10f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.45f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+            main.startColor = color;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = Mathf.Max(20, count + 4);
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Max(1, count)) });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = 0.25f;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(1f, 1.55f)));
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
+                new[] { new GradientAlphaKey(color.a, 0f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            var psRend = go.GetComponent<ParticleSystemRenderer>();
+            psRend.renderMode = ParticleSystemRenderMode.Billboard;
+            psRend.sharedMaterial = AFVfxMaterialProvider.GetAlphaParticleMaterial(AFVfxMaterialProvider.DustPuffTexture);
+            psRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psRend.receiveShadows = false;
+
+            ps.Play(false);
+            mgr.RegisterTransientCleanup(go, duration * 1.15f + 0.08f);
+        }
+
+        private static void OrientToMainCamera(Transform t)
+        {
+            if (t == null || Camera.main == null) return;
+            Vector3 toCam = Camera.main.transform.position - t.position;
+            if (toCam.sqrMagnitude > 0.0001f)
+            {
+                t.rotation = Quaternion.LookRotation(toCam.normalized, Vector3.up);
+            }
+        }
+
+        private void RegisterTransientCleanup(GameObject go, float duration)
+        {
+            _vfxList.Add(new TransientVfxEntry
+            {
+                Go = go,
+                Renderer = null,
+                Age = 0f,
+                Duration = Mathf.Max(0.05f, duration),
+                StartScale = go.transform.localScale,
+                EndScale = go.transform.localScale,
+                BaseColor = Color.white
+            });
         }
 
         private void RegisterVfx(
@@ -462,7 +758,8 @@ namespace AF.Client.Combat
             float startYaw = 0f,
             float endYaw = 0f,
             Vector3 velocity = default,
-            float gravity = 0f)
+            float gravity = 0f,
+            bool faceCamera = false)
         {
             go.transform.localScale = startScale;
             if (r != null)
@@ -484,6 +781,7 @@ namespace AF.Client.Combat
                 }
 
                 var mat = r.material;
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
                 if (mat.HasProperty("_EmissionColor"))
                 {
@@ -505,7 +803,8 @@ namespace AF.Client.Combat
                 EndYaw = endYaw,
                 Velocity = velocity,
                 Gravity = gravity,
-                BaseColor = color
+                BaseColor = color,
+                FaceCamera = faceCamera
             });
         }
 
@@ -605,11 +904,17 @@ namespace AF.Client.Combat
                     }
                 }
 
+                if (v.FaceCamera)
+                {
+                    OrientToMainCamera(v.Go.transform);
+                }
+
                 if (v.Renderer != null)
                 {
                     Color c = v.BaseColor;
                     c.a = Mathf.Lerp(v.BaseColor.a, 0f, t);
                     var mat = v.Renderer.material;
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
                     if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
                     mat.color = c;
                 }

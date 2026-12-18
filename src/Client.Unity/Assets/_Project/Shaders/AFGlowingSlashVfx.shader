@@ -69,13 +69,18 @@ Shader "AF/GlowingSlashVfx"
                 float2 scrollUv = input.uv + _Time.y * _ScrollSpeed.xy;
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, scrollUv);
 
-                half edgeX = sin(saturate(input.uv.x) * 3.14159265h);
+                half tailFade = smoothstep(0.0h, 0.14h, saturate(input.uv.x)) * smoothstep(1.0h, 0.84h, saturate(input.uv.x));
                 half edgeY = sin(saturate(input.uv.y) * 3.14159265h);
-                half feather = saturate(edgeX * pow(edgeY, 0.55h));
+                half feather = saturate(tailFade * pow(max(edgeY, 0.001h), 0.55h));
 
+                half coreBand = smoothstep(0.68h, 0.96h, saturate(input.uv.y)) * tailFade;
                 half4 baseCol = _Color * input.color;
-                half alpha = saturate(baseCol.a * feather * (0.45h + 0.75h * tex.a));
-                half3 rgb = baseCol.rgb * lerp(half3(0.75h, 0.75h, 0.75h), tex.rgb * 1.4h, 0.65h) * _GlowIntensity;
+                half energyMod = lerp(0.55h, 1.25h, tex.a);
+                half alpha = saturate(baseCol.a * (feather * energyMod + coreBand * 0.45h));
+
+                half3 mainRgb = baseCol.rgb * lerp(half3(0.75h, 0.75h, 0.75h), tex.rgb * 1.4h, 0.65h);
+                half3 litRgb = lerp(mainRgb, half3(1.25h, 1.25h, 1.25h) * max(baseCol.a, 0.25h), coreBand * 0.68h);
+                half3 rgb = litRgb * _GlowIntensity;
                 return half4(rgb, alpha);
             }
             ENDHLSL

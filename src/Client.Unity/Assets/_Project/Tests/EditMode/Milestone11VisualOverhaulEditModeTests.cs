@@ -766,5 +766,108 @@ namespace AF.Client.Tests.EditMode
                 Assert.IsTrue(enKeys.Contains(k), $"Missing EN localization for {k}");
             }
         }
+
+        [Test]
+        public void AudioBank_AllCombatFootstepLifeUiAndAmbientClips_ArePopulated()
+        {
+            var bank = Resources.Load<AF.Client.Core.AFAudioBank>("AFAudioBank");
+            Assert.IsNotNull(bank, "AFAudioBank.asset must exist under Assets/_Project/Resources/AFAudioBank.asset.");
+
+            static void AssertClipArrayValid(AudioClip[] clips, int minCount, string label)
+            {
+                Assert.IsNotNull(clips, $"AudioBank array '{label}' is null.");
+                Assert.GreaterOrEqual(clips.Length, minCount, $"AudioBank array '{label}' expected >= {minCount} clips (was {clips.Length}).");
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    Assert.IsNotNull(clips[i], $"AudioBank array '{label}[{i}]' is null.");
+                }
+            }
+
+            AssertClipArrayValid(bank.swordSwings, 3, "swordSwings");
+            AssertClipArrayValid(bank.heavySwings, 2, "heavySwings");
+            AssertClipArrayValid(bank.hitLight, 2, "hitLight");
+            AssertClipArrayValid(bank.hitHeavy, 2, "hitHeavy");
+            AssertClipArrayValid(bank.riposteImpacts, 2, "riposteImpacts");
+            AssertClipArrayValid(bank.parryClangs, 3, "parryClangs");
+            AssertClipArrayValid(bank.shieldBlocks, 3, "shieldBlocks");
+            AssertClipArrayValid(bank.guardBreaks, 2, "guardBreaks");
+            AssertClipArrayValid(bank.chargeStarts, 1, "chargeStarts");
+            AssertClipArrayValid(bank.chargeReadyChimes, 1, "chargeReadyChimes");
+            AssertClipArrayValid(bank.chargedSlashes, 2, "chargedSlashes");
+            AssertClipArrayValid(bank.dodgeWhooshes, 2, "dodgeWhooshes");
+            AssertClipArrayValid(bank.weaponSwaps, 3, "weaponSwaps");
+            AssertClipArrayValid(bank.flaskDrinks, 1, "flaskDrinks");
+            AssertClipArrayValid(bank.flaskHeals, 1, "flaskHeals");
+            AssertClipArrayValid(bank.enemyDeaths, 1, "enemyDeaths");
+            AssertClipArrayValid(bank.playerHurts, 2, "playerHurts");
+
+            AssertClipArrayValid(bank.bowDraws, 1, "bowDraws");
+            AssertClipArrayValid(bank.bowShots, 2, "bowShots");
+            AssertClipArrayValid(bank.bowImpacts, 3, "bowImpacts");
+            AssertClipArrayValid(bank.spellCastLight, 2, "spellCastLight");
+            AssertClipArrayValid(bank.spellCastMedium, 2, "spellCastMedium");
+            AssertClipArrayValid(bank.spellCastHeavy, 2, "spellCastHeavy");
+            AssertClipArrayValid(bank.spellImpacts, 3, "spellImpacts");
+
+            AssertClipArrayValid(bank.bossRoars, 2, "bossRoars");
+            AssertClipArrayValid(bank.bossSlams, 2, "bossSlams");
+
+            AssertClipArrayValid(bank.footstepGrassWalk, 6, "footstepGrassWalk");
+            AssertClipArrayValid(bank.footstepGrassRun, 6, "footstepGrassRun");
+            AssertClipArrayValid(bank.footstepDirtWalk, 6, "footstepDirtWalk");
+            AssertClipArrayValid(bank.footstepDirtRun, 6, "footstepDirtRun");
+            AssertClipArrayValid(bank.footstepStoneWalk, 6, "footstepStoneWalk");
+            AssertClipArrayValid(bank.footstepStoneRun, 6, "footstepStoneRun");
+            AssertClipArrayValid(bank.footstepWoodWalk, 6, "footstepWoodWalk");
+            AssertClipArrayValid(bank.footstepWoodRun, 6, "footstepWoodRun");
+            AssertClipArrayValid(bank.footstepChainWalk, 6, "footstepChainWalk");
+            AssertClipArrayValid(bank.footstepChainRun, 6, "footstepChainRun");
+
+            AssertClipArrayValid(bank.mineHits, 5, "mineHits");
+            AssertClipArrayValid(bank.woodChops, 4, "woodChops");
+            AssertClipArrayValid(bank.chestOpens, 2, "chestOpens");
+            AssertClipArrayValid(bank.teleports, 1, "teleports");
+            AssertClipArrayValid(bank.waterSplashes, 2, "waterSplashes");
+
+            AssertClipArrayValid(bank.uiClicks, 1, "uiClicks");
+            AssertClipArrayValid(bank.uiConfirms, 1, "uiConfirms");
+            AssertClipArrayValid(bank.uiDeclines, 2, "uiDeclines");
+            AssertClipArrayValid(bank.uiEquips, 2, "uiEquips");
+            AssertClipArrayValid(bank.uiBuySells, 1, "uiBuySells");
+
+            Assert.IsNotNull(bank.ambientForestDay, "Missing ambientForestDay");
+            Assert.IsNotNull(bank.ambientForestDayRain, "Missing ambientForestDayRain");
+            Assert.IsNotNull(bank.ambientForestNight, "Missing ambientForestNight");
+            Assert.IsNotNull(bank.ambientForestNightRain, "Missing ambientForestNightRain");
+            Assert.IsNotNull(bank.ambientArenaCave, "Missing ambientArenaCave");
+        }
+
+        [Test]
+        public void CombatVfx_UrpShadersAndResourceMaterials_AreValid()
+        {
+            Shader shSlash = Shader.Find("AF/GlowingSlashVfx");
+            Shader shAdd = Shader.Find("AF/CombatParticleAdditive");
+            Shader shAlpha = Shader.Find("AF/CombatParticleAlpha");
+
+            Assert.IsNotNull(shSlash, "Missing shader AF/GlowingSlashVfx.");
+            Assert.IsNotNull(shAdd, "Missing shader AF/CombatParticleAdditive.");
+            Assert.IsNotNull(shAlpha, "Missing shader AF/CombatParticleAlpha.");
+
+            Assert.IsTrue(shSlash.isSupported, "AF/GlowingSlashVfx must be supported on current URP target.");
+            Assert.IsTrue(shAdd.isSupported, "AF/CombatParticleAdditive must be supported on current URP target.");
+            Assert.IsTrue(shAlpha.isSupported, "AF/CombatParticleAlpha must be supported on current URP target.");
+
+            var matSlash = Resources.Load<Material>(AF.Client.Visuals.AFVfxMaterialProvider.GlowingSlashResourcePath);
+            var matAdd = Resources.Load<Material>(AF.Client.Visuals.AFVfxMaterialProvider.ParticleAdditiveResourcePath);
+            var matAlpha = Resources.Load<Material>(AF.Client.Visuals.AFVfxMaterialProvider.ParticleAlphaResourcePath);
+
+            Assert.IsNotNull(matSlash, "Missing Resources/AFVfx/Mat_AFVfx_GlowingSlash.mat.");
+            Assert.IsNotNull(matAdd, "Missing Resources/AFVfx/Mat_AFVfx_ParticleAdditive.mat.");
+            Assert.IsNotNull(matAlpha, "Missing Resources/AFVfx/Mat_AFVfx_ParticleAlpha.mat.");
+
+            Assert.AreSame(shSlash, matSlash.shader);
+            Assert.AreSame(shAdd, matAdd.shader);
+            Assert.AreSame(shAlpha, matAlpha.shader);
+        }
     }
 }

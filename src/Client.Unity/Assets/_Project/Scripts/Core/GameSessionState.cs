@@ -42,6 +42,7 @@ namespace AF.Client.Core
 
         public EquippedSlotKind ActiveWeaponSlot { get; private set; } = EquippedSlotKind.PrimaryWeapon;
         public string SelectedFarmItemId { get; private set; } = "seed_wheat";
+        public bool IsShieldEquipped { get; private set; } = true;
 
         public string LastStatusMessage { get; private set; } = "Ready";
 
@@ -55,6 +56,7 @@ namespace AF.Client.Core
         public event Action SelectedFarmItemChanged;
         public event Action FarmEndingTriggered;
         public event Action ModularArmorChanged;
+        public event Action ShieldEquippedChanged;
 
         public bool IsAuthenticated => !string.IsNullOrEmpty(JwtToken) && Profile != null && Profile.Id != Guid.Empty;
 
@@ -158,6 +160,19 @@ namespace AF.Client.Core
             if (_equippedModularArmorSlots.Count == 0) return;
             _equippedModularArmorSlots.Clear();
             ModularArmorChanged?.Invoke();
+        }
+
+        public void SetShieldEquipped(bool equipped)
+        {
+            if (IsShieldEquipped == equipped) return;
+            IsShieldEquipped = equipped;
+            ShieldEquippedChanged?.Invoke();
+        }
+
+        public bool ToggleShieldEquipped()
+        {
+            SetShieldEquipped(!IsShieldEquipped);
+            return IsShieldEquipped;
         }
 
         public void NotifyBuildModeChanged(bool active)

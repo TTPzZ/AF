@@ -20,17 +20,19 @@ namespace AF.Client.Core
 
         [Header("Target & Elden Ring Orbit Framing")]
         [SerializeField] private Transform target;
-        [SerializeField] private float defaultDistance = 4.0f;
+        [SerializeField] private float defaultDistance = 4.5f;
         [SerializeField] private float minDistance = 2.2f;
         [SerializeField] private float maxDistance = 20.0f;
-        [SerializeField] private float defaultPitch = 12f;
+        [SerializeField] private float defaultPitch = 14f;
         [SerializeField] private float minPitch = -78f;
         [SerializeField] private float maxPitch = 82f;
-        [SerializeField] private float closeFov = 58f;
-        [SerializeField] private float farFov = 42f;
-        [SerializeField] private float closePivotHeight = 0.22f;
-        [SerializeField] private float farPivotHeight = -0.30f;
-        [SerializeField] private float shoulderOffsetX = 0.22f;
+        [SerializeField] private float closeFov = 62f;
+        [SerializeField] private float farFov = 46f;
+        [SerializeField] private float closePivotHeight = 0.82f;
+        [SerializeField] private float farPivotHeight = 0.10f;
+        [SerializeField] private float shoulderOffsetX = 0.42f;
+        [SerializeField] private float bowAimExtraShoulderX = 0.20f;
+        [SerializeField] private float bowAimZoomOffset = 0.55f;
 
         [Header("First-Person Mode")]
         [SerializeField] private float firstPersonFov = 68f;
@@ -76,8 +78,10 @@ namespace AF.Client.Core
         private float _nextReticlePulse;
 
         private bool _isFirstPerson;
-        private float _preFirstPersonDistance = 4.0f;
+        private float _preFirstPersonDistance = 4.5f;
         private Animator _cachedTargetAnimator;
+        private PlayerCombatController _cachedTargetCombat;
+        private float _bowAimBlend;
         private readonly HashSet<Renderer> _fpHiddenRenderers = new HashSet<Renderer>();
         private readonly List<Renderer> _fpTempRenderers = new List<Renderer>();
 
@@ -356,6 +360,13 @@ namespace AF.Client.Core
                 _cam.fieldOfView = Mathf.Lerp(closeFov, farFov, zoomT);
             }
 
+            if (_cachedTargetCombat == null || _cachedTargetCombat.transform != target)
+            {
+                target.TryGetComponent(out _cachedTargetCombat);
+            }
+            bool bowAiming = _cachedTargetCombat != null && _cachedTargetCombat.IsDrawingBow;
+            _bowAimBlend = Mathf.Lerp(_bowAimBlend, bowAiming ? 1f : 0f, Mathf.Clamp01(dt * 10f));
+
             Vector3 desiredFocusOffset = Vector3.zero;
             float effectiveDist = _currentDistance;
 
@@ -384,14 +395,15 @@ namespace AF.Client.Core
             }
 
             float pivotHeight = Mathf.Lerp(closePivotHeight, farPivotHeight, zoomT);
+            float dynamicShoulderX = (shoulderOffsetX + bowAimExtraShoulderX * _bowAimBlend) * (1f - zoomT);
             Vector3 shoulderVec = _fishingFocusActive
                 ? Vector3.zero
-                : (Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right) * (shoulderOffsetX * (1f - zoomT));
+                : (Quaternion.Euler(0f, _currentYaw, 0f) * Vector3.right) * dynamicShoulderX;
             Vector3 focusPoint = target.position + Vector3.up * pivotHeight + shoulderVec + _smoothedFocusOffset;
             Quaternion orbitRot = Quaternion.Euler(_currentPitch, _currentYaw, 0f);
             Vector3 dirFromFocus = orbitRot * Vector3.back;
 
-            float desiredDist = Mathf.Clamp(effectiveDist - zoomDelta, minDistance, maxDistance + 2f);
+            float desiredDist = Mathf.Clamp(effectiveDist - bowAimZoomOffset * _bowAimBlend - zoomDelta, minDistance, maxDistance + 2f);
             float safeDist = ResolveCollisionDistance(focusPoint, dirFromFocus, desiredDist);
 
             float minCameraY = target.position.y - 0.75f;

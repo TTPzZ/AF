@@ -153,7 +153,7 @@ namespace AF.Shared.Math
         public const float RiposteDamageMultiplier = 1.85f;
         public const float RiposteBossMaxHpPercent = 0.085f;
         public const float ParryReflectBossMaxHpPercent = 0.025f;
-        public const float GreatswordChargeThresholdSec = 0.35f;
+        public const float GreatswordChargeThresholdSec = 0.70f;
         public const float GreatswordChargeDamageMultiplier = 1.95f;
         public const float GreatswordChargeStaminaCost = 32f;
         public const float ArmorMitigationFactor = 0.65f;

@@ -635,6 +635,8 @@ namespace AF.Client.Editor
             cc.height = 2f;
             cc.radius = 0.5f;
             cc.center = Vector3.zero;
+            cc.skinWidth = 0.08f;
+            cc.minMoveDistance = 0f;
 
             root.AddComponent<NetworkObject>();
             var combat = root.AddComponent<PlayerCombatController>();
@@ -729,13 +731,34 @@ namespace AF.Client.Editor
             var customGreatSwordTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.GreatSwordTexture);
             haonAvatar.ConfigureGreatSwordAsset(customGreatSword, customGreatSwordTex);
 
-            var customBow = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.KevinArcherBowPrefab);
-            haonAvatar.ConfigureBowAsset(customBow);
+            var customShield = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.ShieldFbx);
+            var customShieldTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.ShieldTexture);
+            haonAvatar.ConfigureShieldAsset(customShield, customShieldTex);
+
+            var customStaff = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.StaffFbx);
+            var customStaffTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.StaffTexture);
+            haonAvatar.ConfigureStaffAsset(customStaff, customStaffTex);
+
+            if (AssetImporter.GetAtPath(AFAssetPaths.BowFbx) is ModelImporter bowImporter && !bowImporter.isReadable)
+            {
+                bowImporter.isReadable = true;
+                bowImporter.SaveAndReimport();
+            }
+
+            var customBow = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.BowFbx);
+            var fallbackBow = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.KevinArcherBowPrefab);
+            var customBowArrowTex = AssetDatabase.LoadAssetAtPath<Texture2D>(AFAssetPaths.BowArrowTexture);
+            var customArrow = AssetDatabase.LoadAssetAtPath<GameObject>(AFAssetPaths.ArrowFbx);
+            haonAvatar.ConfigureBowAsset(
+                customBow ?? fallbackBow,
+                customBow != null ? customBowArrowTex : null,
+                customArrow,
+                customBowArrowTex);
 
             // ModelSlot (Transform only — NO Animator on ModelSlot itself for Mixamo drag-and-drop)
             var modelSlot = new GameObject("ModelSlot");
             modelSlot.transform.SetParent(root.transform, false);
-            modelSlot.transform.localPosition = new Vector3(0f, -1.0f, 0f);
+            modelSlot.transform.localPosition = new Vector3(0f, -(cc.height * 0.5f + cc.skinWidth), 0f);
 
             // ProceduralHeroRig (default child with HumanoidCombatController)
             var rig = new GameObject("ProceduralHeroRig");
@@ -977,7 +1000,7 @@ namespace AF.Client.Editor
             camObj.tag = "MainCamera";
             var cam = camObj.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.Skybox;
-            cam.fieldOfView = 36f;
+            cam.fieldOfView = 62f;
             camObj.AddComponent<AudioListener>();
             var urpCam = camObj.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
@@ -1298,7 +1321,7 @@ namespace AF.Client.Editor
             CreateMiningNode("Quarry_Geode_Crystal", new Vector3(27.5f, 0f, 21.5f), "geode_crystal", meshes["Mesh_GeodeNode"], matOreGeode, useMiningV2: true);
 
             // PlayerSpawnPoint outside [-20, +20]
-            var spawnPos = new Vector3(0f, 1.0f, -22f);
+            var spawnPos = new Vector3(0f, 1.08f, -22f);
             var spawnPoint = new GameObject("PlayerSpawnPoint");
             spawnPoint.transform.position = spawnPos;
             coopManager.ConfigureSoloSpawn(playerPrefab, spawnPos);
@@ -1442,7 +1465,7 @@ namespace AF.Client.Editor
             CreateMeshPart("ArenaPine_1", null, meshes["Mesh_PineTree"], matPineFoliage, new Vector3(30f, 0f, 4f));
 
             // Runtime offline solo avatar spawn point
-            var spawnPos = new Vector3(0f, 1.0f, -12f);
+            var spawnPos = new Vector3(0f, 1.08f, -12f);
             var spawnPoint = new GameObject("PlayerSpawnPoint");
             spawnPoint.transform.position = spawnPos;
             coopManager.ConfigureSoloSpawn(playerPrefab, spawnPos);

@@ -12,6 +12,9 @@ namespace AF.Client.Editor
         public const string HaonPackRoot = ThirdPartyRoot + "/Haons SD series Pack";
         public const string HaonPrefabRoot = HaonPackRoot + "/Prefab";
         public const string HaonAnimRoot = HaonPackRoot + "/Animation";
+        public const string HaonWtdWalkFrontFbx = HaonAnimRoot + "/WeaponMaster Twin dagger(WTD)/WTD_Walk_Front.FBX";
+        public const string HaonWtdRunFrontFbx = HaonAnimRoot + "/WeaponMaster Twin dagger(WTD)/WTD_Run_Front.FBX";
+        public const string HaonWgsRunFrontFbx = HaonAnimRoot + "/WeaponMaster Greatsword(WGS)/WGS_Run_Front.FBX";
 
         // Characters
         public const string MainMaleDir = CharactersRoot + "/Main_Male";
@@ -41,7 +44,14 @@ namespace AF.Client.Editor
         public const string GreatSwordFbx = WeaponsGreatWeaponDir + "/GreatSword.fbx";
         public const string GreatSwordTexture = WeaponsGreatWeaponDir + "/Tex_GreatSword.png";
         public const string WeaponsRangedStaffDir = WeaponsToolsRoot + "/RangedStaff";
+        public const string StaffFbx = WeaponsRangedStaffDir + "/Staff.fbx";
+        public const string StaffTexture = WeaponsRangedStaffDir + "/Tex_Staff.png";
+        public const string BowFbx = WeaponsRangedStaffDir + "/Bow.fbx";
+        public const string ArrowFbx = WeaponsRangedStaffDir + "/Arrow.fbx";
+        public const string BowArrowTexture = WeaponsRangedStaffDir + "/Tex_BowArrow.png";
         public const string WeaponsShieldsDir = WeaponsToolsRoot + "/Shields";
+        public const string ShieldFbx = WeaponsShieldsDir + "/Shield.fbx";
+        public const string ShieldTexture = WeaponsShieldsDir + "/Tex_Shield.png";
         public const string WeaponsLifeToolsDir = WeaponsToolsRoot + "/LifeTools";
 
         // Shared Humanoid Animations (Mixamo)
@@ -71,6 +81,8 @@ namespace AF.Client.Editor
         public const string AnimChibiGuard2HClip = AnimCombatDir + "/Anim_ChibiGuard_2H.anim";
         public const string AnimChibiBlockImpact2HClip = AnimCombatDir + "/Anim_ChibiBlockImpact_2H.anim";
         public const string AnimChibiFingerGripClip = AnimCombatDir + "/Anim_ChibiFingerGrip.anim";
+        public const string AnimGreatswordChargeWindupClip = AnimCombatDir + "/Anim_GreatswordChargeWindup.anim";
+        public const string AnimGreatswordChargeHoldClip = AnimCombatDir + "/Anim_GreatswordChargeHold.anim";
         public const string AnimGreatswordChargedFbx = AnimCombatDir + "/Anim_Greatsword_Charged.fbx";
         public const string AnimBowShootFbx = AnimCombatDir + "/Anim_Bow_Shoot.fbx";
         public const string AnimCastSpellComboFbx = AnimCombatDir + "/Anim_CastSpell_Combo.fbx";
@@ -152,5 +164,16 @@ namespace AF.Client.Editor
         public const string KayKitMovementBasicFbx = KayKitRigMediumDir + "/Rig_Medium_MovementBasic.fbx";
         public const string KayKitMovementAdvancedFbx = KayKitRigMediumDir + "/Rig_Medium_MovementAdvanced.fbx";
         public const string KayKitToolsFbx = KayKitRigMediumDir + "/Rig_Medium_Tools.fbx";
+
+        // Universal Animation Library 2 [Standard] (Quaternius CC0)
+        public const string Ual2Root = "Assets/Universal Animation Library 2[Standard]/Universal Animation Library 2[Standard]";
+        public const string Ual2StandardFbx = Ual2Root + "/Unity/UAL2_Standard.fbx";
+
+        // Rokoko Free Mocap Curated Clips (Assets/Art/04_Animations/Rokoko/)
+        public const string AnimRokokoDir = AnimationsRoot + "/Rokoko";
+        public const string RokokoWandSpellsFbx = AnimRokokoDir + "/Rokoko_WandSpells.fbx";
+        public const string RokokoFireballsFbx = AnimRokokoDir + "/Rokoko_Fireballs.fbx";
+        public const string RokokoGiantEnergyBlastFbx = AnimRokokoDir + "/Rokoko_GiantEnergyBlast.fbx";
+        public const string RokokoHawkeyeArcheryFbx = AnimRokokoDir + "/Rokoko_HawkeyeArchery.fbx";
     }
 }

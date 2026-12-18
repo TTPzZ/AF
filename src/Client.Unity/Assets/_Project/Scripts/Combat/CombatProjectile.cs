@@ -18,6 +18,7 @@ namespace AF.Client.Combat
         private BossTelegraphAI _sourceBoss;
         private readonly Collider[] _hitBuffer = new Collider[12];
         private float _age;
+        private bool _useCustomMesh;
 
         public bool FromPlayer => _fromPlayer;
         public Vector3 Direction => _direction;
@@ -34,28 +35,90 @@ namespace AF.Client.Combat
             float lifetime = 2.6f,
             bool hasAuthority = true,
             PlayerCombatController ownerPlayer = null,
-            BossTelegraphAI sourceBoss = null)
+            BossTelegraphAI sourceBoss = null,
+            GameObject visualPrefab = null,
+            Texture2D visualBaseMap = null,
+            float visualWorldLength = 0.78f)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = fromPlayer ? "PlayerProjectile" : "BossEnergyOrb";
-            go.transform.position = origin;
-            go.transform.localScale = Vector3.one * scale;
-
-            var col = go.GetComponent<Collider>();
-            if (col != null)
+            GameObject go;
+            bool useCustomMesh = visualPrefab != null;
+            if (useCustomMesh)
             {
-                Destroy(col);
-            }
+                go = new GameObject(fromPlayer ? "PlayerArrowProjectile" : "BossProjectile");
+                go.transform.position = origin;
 
-            var renderer = go.GetComponent<Renderer>();
-            if (renderer != null)
-            {
-                var mat = renderer.material;
-                if (mat.HasProperty("_BaseColor"))
+                var visualWrapper = new GameObject("VisualWrapper");
+                visualWrapper.transform.SetParent(go.transform, false);
+                visualWrapper.transform.localPosition = Vector3.zero;
+                visualWrapper.transform.localRotation = Quaternion.identity;
+                visualWrapper.transform.localScale = Vector3.one;
+
+                var visual = Instantiate(visualPrefab, visualWrapper.transform, false);
+                visual.transform.localPosition = Vector3.zero;
+
+                var anims = visual.GetComponentsInChildren<Animator>(true);
+                for (int i = 0; i < anims.Length; i++)
                 {
-                    mat.SetColor("_BaseColor", color);
+                    if (anims[i] != null) Destroy(anims[i]);
                 }
-                mat.color = color;
+                var vCols = visual.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < vCols.Length; i++)
+                {
+                    if (vCols[i] != null) Destroy(vCols[i]);
+                }
+
+                AF.Client.Visuals.HaonAvatarController.UpgradeCustomMaterialsToUrp(visual, visualBaseMap);
+
+                var mr = visual.GetComponentInChildren<Renderer>(true);
+                if (mr != null)
+                {
+                    float curLen = Mathf.Max(mr.bounds.size.x, Mathf.Max(mr.bounds.size.y, mr.bounds.size.z));
+                    if (curLen > 0.0001f)
+                    {
+                        float s = Mathf.Clamp(visualWorldLength / curLen, 0.01f, 200f);
+                        visualWrapper.transform.localScale = Vector3.one * s;
+                    }
+                }
+
+                var trail = go.AddComponent<TrailRenderer>();
+                trail.time = 0.14f;
+                trail.startWidth = 0.04f;
+                trail.endWidth = 0f;
+                trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                trail.receiveShadows = false;
+                var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                if (unlit != null)
+                {
+                    var tMat = new Material(unlit);
+                    Color tCol = new Color(color.r, color.g, color.b, 0.72f);
+                    if (tMat.HasProperty("_BaseColor")) tMat.SetColor("_BaseColor", tCol);
+                    tMat.color = tCol;
+                    trail.material = tMat;
+                }
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = fromPlayer ? "PlayerProjectile" : "BossEnergyOrb";
+                go.transform.position = origin;
+                go.transform.localScale = Vector3.one * scale;
+
+                var col = go.GetComponent<Collider>();
+                if (col != null)
+                {
+                    Destroy(col);
+                }
+
+                var renderer = go.GetComponent<Renderer>();
+                if (renderer != null)
+                {
+                    var mat = renderer.material;
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        mat.SetColor("_BaseColor", color);
+                    }
+                    mat.color = color;
+                }
             }
 
             var proj = go.AddComponent<CombatProjectile>();
@@ -69,6 +132,7 @@ namespace AF.Client.Combat
             proj._hasAuthority = hasAuthority;
             proj._ownerPlayer = ownerPlayer;
             proj._sourceBoss = sourceBoss;
+            proj._useCustomMesh = useCustomMesh;
             go.transform.forward = proj._direction;
             return proj;
         }
@@ -97,8 +161,11 @@ namespace AF.Client.Combat
             }
 
             transform.position += _direction * (_speed * dt);
-            float pulse = 1f + Mathf.Sin(_age * 18f) * 0.12f;
-            transform.localScale = Vector3.one * ((_fromPlayer ? 0.34f : 0.44f) * pulse);
+            if (!_useCustomMesh)
+            {
+                float pulse = 1f + Mathf.Sin(_age * 18f) * 0.12f;
+                transform.localScale = Vector3.one * ((_fromPlayer ? 0.34f : 0.44f) * pulse);
+            }
 
             if (transform.position.y <= 0.05f && _direction.y < -0.05f)
             {

@@ -77,7 +77,9 @@ namespace AF.Client.Tests.EditMode
             Assert.IsNotNull(heavySet.fallbackBaseMap, "HeavyArmor fallbackBaseMap must be assigned.");
             Assert.AreEqual(5, heavySet.pieces.Count, "HeavyArmor set must expose all 5 armor slots.");
             Assert.IsTrue(haon.HasCustomLightSword, "PlayerNetworkPrefab must bind custom LightSword.fbx.");
-            Assert.IsTrue(haon.HasCustomBow, "PlayerNetworkPrefab must bind Kevin Iglesias HumanArcher_Bow.prefab.");
+            Assert.IsTrue(haon.HasCustomShield, "PlayerNetworkPrefab must bind custom Shield.fbx.");
+            Assert.IsTrue(haon.HasCustomStaff, "PlayerNetworkPrefab must bind custom Staff.fbx.");
+            Assert.IsTrue(haon.HasCustomBow, "PlayerNetworkPrefab must bind custom Bow.fbx.");
 
             var heavyImp = AssetImporter.GetAtPath(AFAssetPaths.HeavyArmorSetFbx) as ModelImporter;
             Assert.IsNotNull(heavyImp, $"Missing ModelImporter for {AFAssetPaths.HeavyArmorSetFbx}");
@@ -256,6 +258,7 @@ namespace AF.Client.Tests.EditMode
 
             var dodgeBackImp = AssetImporter.GetAtPath(AFAssetPaths.AnimDodgeBackwardFbx) as ModelImporter;
             Assert.IsNotNull(dodgeBackImp);
+            Assert.GreaterOrEqual(dodgeBackImp.clipAnimations[0].firstFrame, 3.5f, "Standing Dodge Backward initial crouch windup must be trimmed.");
             Assert.LessOrEqual(dodgeBackImp.clipAnimations[0].lastFrame, 30f, "Standing Dodge Backward trailing idle frames must be trimmed.");
             Assert.IsTrue(dodgeBackImp.clipAnimations[0].lockRootPositionXZ);
 
@@ -303,6 +306,31 @@ namespace AF.Client.Tests.EditMode
             foreach (var expected in new[] { "IdleVariant", "Run", "DodgeBack", "AttackLight0", "AttackLight1", "AttackLight2", "AttackLightRecover", "AttackHeavyCharged", "AttackCast0", "AttackCast1", "AttackCast2", "AttackBow" })
             {
                 Assert.IsTrue(states.ContainsKey(expected), $"Missing Animator state: {expected}");
+            }
+
+            foreach (var comboFinisherName in new[] { "AttackLight2", "AttackHeavy2" })
+            {
+                Assert.IsTrue(states.ContainsKey(comboFinisherName), $"Missing Animator state: {comboFinisherName}");
+                bool hasImmediateRunExit = false;
+                foreach (var tr in states[comboFinisherName].transitions)
+                {
+                    if (tr.destinationState == states["Run"] && !tr.hasExitTime)
+                    {
+                        bool checksNotAttacking = false;
+                        bool checksMoveSpeed = false;
+                        foreach (var c in tr.conditions)
+                        {
+                            if (c.parameter == "IsAttacking" && c.mode == AnimatorConditionMode.IfNot) checksNotAttacking = true;
+                            if (c.parameter == "MoveSpeed" && c.mode == AnimatorConditionMode.Greater && c.threshold <= 0.2f) checksMoveSpeed = true;
+                        }
+                        if (checksNotAttacking && checksMoveSpeed)
+                        {
+                            hasImmediateRunExit = true;
+                            break;
+                        }
+                    }
+                }
+                Assert.IsTrue(hasImmediateRunExit, $"{comboFinisherName} must have an immediate (!hasExitTime, !IsAttacking && MoveSpeed > 0.1) transition to Run to prevent post-attack sliding.");
             }
 
             var runTree = states["Run"].motion as BlendTree;
@@ -450,6 +478,9 @@ namespace AF.Client.Tests.EditMode
             Assert.IsTrue(paramNames.Contains("HitFlinch"));
             Assert.IsTrue(paramNames.Contains("DodgeLeft"));
             Assert.IsTrue(paramNames.Contains("DodgeRight"));
+            Assert.IsTrue(paramNames.Contains("IsCharging"));
+            Assert.IsTrue(paramNames.Contains("ChargeProgress"));
+            Assert.IsTrue(paramNames.Contains("IsChargeReady"));
 
             Assert.AreEqual(4, controller.layers.Length, "HumanoidCombatController must expose Base Layer, ArmsHold, UpperBody, and HandsGrip.");
             Assert.IsNotNull(controller.layers[1].avatarMask, "ArmsHold layer must assign ArmsHoldMask.");
@@ -480,10 +511,53 @@ namespace AF.Client.Tests.EditMode
 
             var upperStates = new System.Collections.Generic.HashSet<string>();
             foreach (var child in controller.layers[2].stateMachine.states) upperStates.Add(child.state.name);
-            foreach (var upperSt in new[] { "Parry", "ParryHeavy", "BlockHoldHeavy", "BlockHoldLight", "BlockImpact", "BlockImpactLight", "BowMoveLoad", "BowMoveHold", "BowMoveShoot", "HitFlinch" })
+            foreach (var upperSt in new[] { "Parry", "ParryHeavy", "BlockHoldHeavy", "BlockHoldLight", "BlockImpact", "BlockImpactLight", "BowMoveLoad", "BowMoveHold", "BowMoveShoot", "HitFlinch", "ChargeWindupHeavy", "ChargeHoldHeavy" })
             {
                 Assert.IsTrue(upperStates.Contains(upperSt), $"UpperBody layer must contain '{upperSt}'.");
             }
+
+            Assert.IsTrue(states["ChargeWindupHeavy"].timeParameterActive, "ChargeWindupHeavy must scrub normalized time via ChargeProgress parameter.");
+            Assert.AreEqual("ChargeProgress", states["ChargeWindupHeavy"].timeParameter);
+
+            var chargeWindupClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(AFAssetPaths.AnimGreatswordChargeWindupClip);
+            var chargeHoldClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(AFAssetPaths.AnimGreatswordChargeHoldClip);
+            Assert.IsNotNull(chargeWindupClip, "Missing Anim_GreatswordChargeWindup.anim.");
+            Assert.IsNotNull(chargeHoldClip, "Missing Anim_GreatswordChargeHold.anim.");
+            var windupBindings = AnimationUtility.GetCurveBindings(chargeWindupClip);
+            Assert.GreaterOrEqual(windupBindings.Length, 20, "ChargeWindupHeavy clip must author upper-body Humanoid muscle curves.");
+            var holdBindings = AnimationUtility.GetCurveBindings(chargeHoldClip);
+            Assert.GreaterOrEqual(holdBindings.Length, 20, "ChargeHoldHeavy clip must author upper-body Humanoid muscle curves.");
+
+            bool foundTremorOscillation = false;
+            foreach (var b in holdBindings)
+            {
+                if (b.propertyName == "Right Arm Front-Back")
+                {
+                    var curve = AnimationUtility.GetEditorCurve(chargeHoldClip, b);
+                    Assert.IsNotNull(curve);
+                    float minV = float.MaxValue, maxV = float.MinValue;
+                    for (int k = 0; k < curve.keys.Length; k++)
+                    {
+                        minV = Mathf.Min(minV, curve.keys[k].value);
+                        maxV = Mathf.Max(maxV, curve.keys[k].value);
+                    }
+                    float delta = maxV - minV;
+                    Assert.IsTrue(delta >= 0.012f && delta <= 0.030f, $"Anim_GreatswordChargeHold Right Arm Front-Back must tremble gently without shaking violently (delta={delta:F4}).");
+                    foundTremorOscillation = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(foundTremorOscillation, "Missing Right Arm Front-Back curve in Anim_GreatswordChargeHold.");
+
+            float maxWindupPoseDelta = 0f;
+            foreach (var b in windupBindings)
+            {
+                var curve = AnimationUtility.GetEditorCurve(chargeWindupClip, b);
+                if (curve == null || curve.keys.Length < 2) continue;
+                float d = Mathf.Abs(curve.Evaluate(chargeWindupClip.length) - curve.Evaluate(0f));
+                if (d > maxWindupPoseDelta) maxWindupPoseDelta = d;
+            }
+            Assert.GreaterOrEqual(maxWindupPoseDelta, 0.15f, $"Anim_GreatswordChargeWindup must coil deeply into coiled Sword_Dash charge pose (maxMuscleDelta={maxWindupPoseDelta:F3}).");
 
             var handsStates = new System.Collections.Generic.HashSet<string>();
             foreach (var child in controller.layers[3].stateMachine.states) handsStates.Add(child.state.name);
@@ -492,12 +566,15 @@ namespace AF.Client.Tests.EditMode
             string[] requiredStates =
             {
                 "Idle", "IdleGreatSword", "IdleMage", "IdleBow", "StrafeRun",
+                "AttackLightRecover", "AttackLightRecoverB",
                 "AttackHeavy0", "AttackHeavy1", "AttackHeavy2", "AttackHeavyRecover", "AttackHeavyCharged",
                 "AttackCast0", "AttackCast1", "AttackCast2", "HoldGreatSword2H", "HoldBowRun",
                 "Parry", "ParryHeavy", "BlockHoldHeavy", "BlockHoldLight", "BlockImpact", "BlockImpactLight",
                 "BowLoad", "BowHold", "AttackBow", "BowMoveLoad", "BowMoveHold", "BowMoveShoot", "HitFlinch",
+                "ChargeWindupHeavy", "ChargeHoldHeavy",
                 "Dodge", "DodgeBack", "DodgeLeft", "DodgeRight",
-                "FishingCast", "FishingIdle", "FishingReel", "FishingCatch", "LifePick", "LifeMineChop", "LifeMinePickaxe",
+                "FishingCast", "FishingIdle", "FishingReel", "FishingCatch",
+                "LifeFarmPlant", "LifeFarmWater", "LifeFarmHarvest", "LifeMineChop", "LifeMinePickaxe", "LifeChestOpen", "LifePick",
                 "HandsWeaponGrip",
                 "Stunned", "FallingDown", "GettingUp", "Death"
             };
@@ -549,52 +626,121 @@ namespace AF.Client.Tests.EditMode
                 }
             }
 
+            var ual2Avatar = HumanoidControllerBuilder.LoadHumanoidAvatar(AFAssetPaths.Ual2StandardFbx);
+            Assert.IsNotNull(ual2Avatar, "UAL2_Standard.fbx must produce a valid Humanoid Avatar.");
+            var ual2Imp = AssetImporter.GetAtPath(AFAssetPaths.Ual2StandardFbx) as ModelImporter;
+            Assert.IsNotNull(ual2Imp, $"Missing ModelImporter for {AFAssetPaths.Ual2StandardFbx}");
+            Assert.IsTrue(ual2Imp.bakeAxisConversion, "UAL2_Standard.fbx must enable bakeAxisConversion per Unity_Setup.png.");
+            foreach (var sk in ual2Imp.humanDescription.skeleton)
+            {
+                if (string.Equals(sk.name, "Armature", System.StringComparison.Ordinal))
+                {
+                    Assert.LessOrEqual(Quaternion.Angle(sk.rotation, Quaternion.identity), 5f, "UAL2 Armature must have baked upright axis (no stale -90deg X pitch).");
+                }
+                if (string.Equals(sk.name, "pelvis", System.StringComparison.Ordinal))
+                {
+                    Assert.LessOrEqual(Mathf.Abs(sk.position.z), 0.4f, "UAL2 pelvis must use +Y up after bakeAxisConversion (no stale +Z height).");
+                }
+            }
+            Assert.AreEqual(ModelImporterAnimationCompression.Off, ual2Imp.animationCompression, "UAL2_Standard.fbx must disable animationCompression.");
+            Assert.IsTrue(ual2Imp.clipAnimations != null && ual2Imp.clipAnimations.Length >= 40, "UAL2_Standard.fbx must configure all animation clips.");
+            foreach (var c in ual2Imp.clipAnimations)
+            {
+                if (c.lastFrame > c.firstFrame + 0.01f)
+                {
+                    Assert.IsTrue(c.heightFromFeet, $"{c.name} in UAL2_Standard.fbx must ground to feet.");
+                    Assert.IsTrue(c.keepOriginalOrientation, $"{c.name} in UAL2_Standard.fbx must keep original orientation so combo slices preserve shared forward axis.");
+                }
+            }
+
+            string[] rokokoFbxPaths =
+            {
+                AFAssetPaths.RokokoWandSpellsFbx,
+                AFAssetPaths.RokokoFireballsFbx,
+                AFAssetPaths.RokokoGiantEnergyBlastFbx,
+                AFAssetPaths.RokokoHawkeyeArcheryFbx
+            };
+            foreach (var rPath in rokokoFbxPaths)
+            {
+                var rImp = AssetImporter.GetAtPath(rPath) as ModelImporter;
+                Assert.IsNotNull(rImp, $"Missing ModelImporter for {rPath}");
+                Assert.AreEqual(ModelImporterAnimationType.Human, rImp.animationType, $"{rPath} must use Humanoid animationType.");
+                Assert.AreEqual(ModelImporterAnimationCompression.Off, rImp.animationCompression, $"{rPath} must disable animationCompression.");
+                Avatar rAvatar = HumanoidControllerBuilder.LoadHumanoidAvatar(rPath);
+                Assert.IsNotNull(rAvatar, $"{rPath} must produce a valid Humanoid Avatar.");
+                Assert.IsTrue(rAvatar.isHuman && rAvatar.isValid, $"{rPath} Humanoid Avatar must be valid.");
+                Assert.IsTrue(rImp.clipAnimations != null && rImp.clipAnimations.Length > 0, $"{rPath} must configure sliced clipAnimations.");
+                foreach (var c in rImp.clipAnimations)
+                {
+                    Assert.IsTrue(c.heightFromFeet, $"{rPath}/{c.name} must ground to feet.");
+                    Assert.IsTrue(c.lockRootPositionXZ, $"{rPath}/{c.name} must lockRootPositionXZ.");
+                    Assert.IsTrue(c.lockRootHeightY, $"{rPath}/{c.name} must lockRootHeightY.");
+                    Assert.IsTrue(c.lockRootRotation, $"{rPath}/{c.name} must lockRootRotation.");
+                    Assert.IsTrue(c.keepOriginalOrientation, $"{rPath}/{c.name} must keepOriginalOrientation.");
+                    Assert.IsFalse(c.keepOriginalPositionY, $"{rPath}/{c.name} must not use keepOriginalPositionY.");
+                }
+            }
+
+            var hawkeyeImp = AssetImporter.GetAtPath(AFAssetPaths.RokokoHawkeyeArcheryFbx) as ModelImporter;
+            Assert.IsNotNull(hawkeyeImp);
+            Assert.AreEqual(3, hawkeyeImp.clipAnimations.Length, "Hawkeye Archery must expose DrawLoad, DrawHold, and Shoot clips.");
+            Assert.LessOrEqual(hawkeyeImp.clipAnimations[0].lastFrame, 328f, "Rokoko_Hawkeye_DrawLoad must stop before finger release (frame 329).");
+            Assert.LessOrEqual(hawkeyeImp.clipAnimations[1].lastFrame, 328.5f, "Rokoko_Hawkeye_DrawHold must hold pinched draw and never release prematurely.");
+            Assert.GreaterOrEqual(hawkeyeImp.clipAnimations[2].firstFrame, 327.5f, "Rokoko_Hawkeye_Shoot must start right at release frame 328.");
+
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinCombatIdle1HFbx), states["Idle"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinIdle02Fbx), states["IdleVariant"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinCombatIdle1HFbx), states["IdleGreatSword"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinCastingIdleFbx), states["IdleMage"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinBowIdleFbx), states["IdleBow"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinCombatIdle1HFbx), states["HoldGreatSword2H"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.HaonWgsRunFrontFbx, "WGS_Run_Front@Loop"), states["HoldGreatSword2H"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitMovementAdvancedFbx, "Running_HoldingBow"), states["HoldBowRun"].motion);
             Assert.AreSame(fingerGripClip, states["HandsWeaponGrip"].motion);
 
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLOneHandAttack1Fbx, "DoubleL_LightSlash_1"), states["AttackLight0"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLOneHandAttack2Fbx, "DoubleL_LightSlash_2"), states["AttackLight1"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLOneHandAttack3Fbx, "DoubleL_LightSlash_3"), states["AttackLight2"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLOneHandAttack1Fbx, "DoubleL_LightRecover"), states["AttackLightRecover"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLHeavyAttack1Fbx, "DoubleL_HeavySlash_1"), states["AttackHeavy0"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLHeavyAttack2Fbx, "DoubleL_HeavySlash_2"), states["AttackHeavy1"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLHeavyAttack3Fbx, "DoubleL_HeavySlash_3"), states["AttackHeavy2"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLHeavyAttack1Fbx, "DoubleL_HeavyRecover"), states["AttackHeavyRecover"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.DoubleLHeavyChargedFbx), states["AttackHeavyCharged"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinMagicDirect1HRFbx), states["AttackCast0"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinMagicDirect1HLFbx), states["AttackCast1"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinMagicDirect2HFbx), states["AttackCast2"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinBowLoadFbx), states["BowLoad"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinBowHoldFbx), states["BowHold"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinBowReleaseFbx), states["AttackBow"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Regular_A"), states["AttackLight0"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Regular_B"), states["AttackLight1"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Regular_C"), states["AttackLight2"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Regular_A_Rec"), states["AttackLightRecover"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Regular_B_Rec"), states["AttackLightRecoverB"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "UAL2_HeavySlash_1"), states["AttackHeavy0"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "UAL2_HeavySlash_2"), states["AttackHeavy1"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "UAL2_HeavySlash_3"), states["AttackHeavy2"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "UAL2_HeavyRecover"), states["AttackHeavyRecover"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Sword_Dash"), states["AttackHeavyCharged"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoWandSpellsFbx, "Rokoko_Cast1_Wand"), states["AttackCast0"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoFireballsFbx, "Rokoko_Cast2_Fireball"), states["AttackCast1"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoGiantEnergyBlastFbx, "Rokoko_Cast3_EnergyBlast"), states["AttackCast2"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoHawkeyeArcheryFbx, "Rokoko_Hawkeye_DrawLoad"), states["BowLoad"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoHawkeyeArcheryFbx, "Rokoko_Hawkeye_DrawHold"), states["BowHold"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.RokokoHawkeyeArcheryFbx, "Rokoko_Hawkeye_Shoot"), states["AttackBow"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KnightSkinAndDodgeFbx), states["Dodge"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.AnimDodgeBackwardFbx), states["DodgeBack"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KnightSkinAndDodgeFbx), states["DodgeLeft"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KnightSkinAndDodgeFbx), states["DodgeRight"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "Death_A"), states["Death"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "Use_Item"), states["Drink"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.AnimFallingDownFbx), states["FallingDown"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.AnimGettingUpFbx), states["GettingUp"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Consume"), states["Drink"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "Hit_A"), states["HitFlinch"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "Hit_B"), states["Stunned"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Idle_Shield_Break"), states["Stunned"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Fishing_Cast"), states["FishingCast"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Fishing_Idle"), states["FishingIdle"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Fishing_Reeling"), states["FishingReel"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Fishing_Catch"), states["FishingCatch"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "PickUp"), states["LifePick"].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Chopping"), states["LifeMineChop"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Farm_PlantSeed"), states["LifeFarmPlant"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Farm_Watering"), states["LifeFarmWater"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Farm_Harvest"), states["LifeFarmHarvest"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "TreeChopping_Loop"), states["LifeMineChop"].motion);
             Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitToolsFbx, "Pickaxing"), states["LifeMinePickaxe"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.Ual2StandardFbx, "Chest_Open"), states["LifeChestOpen"].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitGeneralFbx, "PickUp"), states["LifePick"].motion);
             var parryClip = LoadClipFromFbx(AFAssetPaths.KevinAttackShield01Fbx);
-            var guardHoldClip = LoadClipFromFbx(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_2H_Idle");
+            var guardHoldClip = LoadClipFromFbx(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_Blocking");
             var blockHitClip = LoadClipFromFbx(AFAssetPaths.KayKitCombatMeleeFbx, "Melee_Block_Hit");
             Assert.AreSame(parryClip, states["Parry"].motion);
-            Assert.IsTrue(states["Parry"].mirror, "Parry must mirror HumanM@AttackShield01 so the right sword arm deflects forward.");
+            Assert.IsFalse(states["Parry"].mirror, "Parry must not mirror HumanM@AttackShield01 so the left shield/arm deflects forward.");
             Assert.AreSame(parryClip, states["ParryHeavy"].motion);
-            Assert.IsTrue(states["ParryHeavy"].mirror, "ParryHeavy must mirror HumanM@AttackShield01 so the right sword arm deflects forward.");
+            Assert.IsFalse(states["ParryHeavy"].mirror, "ParryHeavy must not mirror HumanM@AttackShield01 so the left shield/arm deflects forward.");
             Assert.AreSame(guardHoldClip, states["BlockHoldHeavy"].motion);
             Assert.AreSame(guardHoldClip, states["BlockHoldLight"].motion);
             Assert.AreSame(blockHitClip, states["BlockImpact"].motion);
@@ -602,9 +748,9 @@ namespace AF.Client.Tests.EditMode
 
             var runBlendTree = states["Run"].motion as BlendTree;
             Assert.IsNotNull(runBlendTree);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinWalkForwardFbx), runBlendTree.children[1].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinRunForwardFbx), runBlendTree.children[2].motion);
-            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KevinSprintForwardFbx), runBlendTree.children[3].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitMovementBasicFbx, "Walking_A"), runBlendTree.children[1].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitMovementBasicFbx, "Running_A"), runBlendTree.children[2].motion);
+            Assert.AreSame(LoadClipFromFbx(AFAssetPaths.KayKitMovementBasicFbx, "Running_B"), runBlendTree.children[3].motion);
 
             var strafeTree = states["StrafeRun"].motion as BlendTree;
             Assert.IsNotNull(strafeTree, "StrafeRun must use a 2D Freeform Directional BlendTree.");

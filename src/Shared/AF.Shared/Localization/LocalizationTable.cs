@@ -616,6 +616,8 @@ namespace AF.Shared.Localization
             Add("ui.heavy_armor_demo_title", "Giáp Nặng Modular (Mặc / Tháo từng món)", "Heavy Armor Modular (Toggle Pieces)");
             Add("ui.heavy_armor_equip_all", "Mặc Cả Bộ", "Equip Full Set");
             Add("ui.heavy_armor_unequip_all", "Tháo Giáp", "Unequip All");
+            Add("ui.shield_equipped_btn", "Khiên: Đang đeo", "Shield: Equipped");
+            Add("ui.shield_unequipped_btn", "Khiên: Đã tháo", "Shield: Unequipped");
             Add("ui.armor_slot_head", "Mũ", "Helmet");
             Add("ui.armor_slot_chest", "Áo Giáp", "Chest");
             Add("ui.armor_slot_gloves", "Găng Tay", "Gloves");

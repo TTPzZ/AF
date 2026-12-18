@@ -158,12 +158,17 @@ namespace AF.Client.Combat
         private Vector3 _currentMoveVelocity;
         private Vector3 _dashDirection = Vector3.forward;
         private float _dashElapsed;
+        private const float GreatswordTapAttackThresholdSec = 0.16f;
+
+        private bool _wasAttackingLastFrame;
+        private bool _wasInvulnerableLastFrame;
         private float _hitFlashTimer;
         private Vector3 _knockbackVelocity;
         private bool _bossCollisionsIgnored;
         private readonly List<Collider> _ignoredBossColliders = new List<Collider>();
         private AF.Client.Visuals.PlayerCosmeticController _cosmeticController;
         private bool _remotePoseInitialized;
+        private float _lifeActionLockTimer;
         private int _actionSeq;
         private int _lastAppliedActionEvent;
         private Vector3 _lastSentPos;
@@ -172,8 +177,21 @@ namespace AF.Client.Combat
 
         public Vector3 AimDirection => _facingDirection;
         public bool IsLocalControlActive => !IsSpawned || IsOwner;
+        public bool IsPerformingLifeAction => _lifeActionLockTimer > 0f;
         public bool IsDrawingBow => _isDrawingBow;
         public float BowDrawCharge01 => _isDrawingBow ? Mathf.Clamp01(_bowDrawElapsed / 0.35f) : 0f;
+
+        public void LockForLifeAction(float durationSec)
+        {
+            if (durationSec <= 0f) return;
+            _lifeActionLockTimer = Mathf.Max(_lifeActionLockTimer, durationSec);
+            _moveInput = Vector2.zero;
+            _wantsSprint = false;
+            _wantsWalk = false;
+            _currentMoveVelocity = Vector3.zero;
+            CombatModel.UpdateSprint(false, false, 0f);
+            _animDriver?.SetMovementSpeedImmediate(0f);
+        }
 
         private void Awake()
         {
@@ -182,6 +200,7 @@ namespace AF.Client.Combat
                 inputActions = Instantiate(inputActions);
             }
             _cc = GetComponent<CharacterController>();
+            if (_cc != null) _cc.minMoveDistance = 0f;
             _animDriver = GetComponent<PlayerAnimationDriver>();
             _buildModeController = FindFirstObjectByType<HomesteadBuildModeController>();
             if (GetComponent<DiegeticCombatRing>() == null)
@@ -607,6 +626,10 @@ namespace AF.Client.Combat
             {
                 _hitFlinchTimer = Mathf.Max(0f, _hitFlinchTimer - Time.deltaTime);
             }
+            if (_lifeActionLockTimer > 0f)
+            {
+                _lifeActionLockTimer = Mathf.Max(0f, _lifeActionLockTimer - Time.deltaTime);
+            }
 
             CombatModel.Tick(Time.deltaTime);
             HandlePostTickEvents();
@@ -618,10 +641,21 @@ namespace AF.Client.Combat
 
             if (_animDriver != null)
             {
-                float horizSpeed = (CombatModel.IsAttacking && !CombatModel.IsInvulnerable) ? 0f : _currentMoveVelocity.magnitude;
-                if (CombatModel.IsInvulnerable)
+                bool hasMoveInput = _moveInput.sqrMagnitude > 0.01f;
+                bool isDodgeNoMoveInput = CombatModel.IsInvulnerable && !hasMoveInput;
+                bool justEndedDodgeNoMove = _wasInvulnerableLastFrame && !CombatModel.IsInvulnerable && !hasMoveInput;
+                float horizSpeed;
+                if (_lifeActionLockTimer > 0f || (CombatModel.IsAttacking && !CombatModel.IsInvulnerable) || isDodgeNoMoveInput || justEndedDodgeNoMove)
                 {
-                    horizSpeed = dashStartSpeed;
+                    horizSpeed = 0f;
+                }
+                else if (CombatModel.IsInvulnerable)
+                {
+                    horizSpeed = moveSpeed;
+                }
+                else
+                {
+                    horizSpeed = _currentMoveVelocity.magnitude;
                 }
                 bool isBow = IsActiveWeaponBow(CombatModel.ActiveArchetype);
                 bool isLockedOn = TopDownCameraFollow.Instance != null && TopDownCameraFollow.Instance.IsLockedOn;
@@ -635,17 +669,39 @@ namespace AF.Client.Combat
                 }
 
                 _animDriver.SetActiveWeaponKind(CombatModel.ActiveArchetype, isBow);
-                _animDriver.SetMovementSpeed(horizSpeed);
+                _animDriver.SetAttacking(CombatModel.IsAttacking);
+                if (isDodgeNoMoveInput || justEndedDodgeNoMove)
+                {
+                    _animDriver.SetMovementSpeedImmediate(0f);
+                }
+                else if (_wasAttackingLastFrame && !CombatModel.IsAttacking && horizSpeed > 0.15f)
+                {
+                    _animDriver.SetMovementSpeedImmediate(horizSpeed);
+                }
+                else
+                {
+                    _animDriver.SetMovementSpeed(horizSpeed);
+                }
                 _animDriver.SetStrafeState(isLockedOn || _isDrawingBow, moveX, moveY);
                 _animDriver.SetDrawingBow(_isDrawingBow);
                 _animDriver.SetParrying(CombatModel.IsParrying);
                 _animDriver.SetBlocking(CombatModel.IsBlocking);
                 _animDriver.SetStunned(CombatModel.IsStunned);
                 _animDriver.SetKnockdownState(CombatModel.IsKnockedDown, CombatModel.IsGettingUp);
-                _animDriver.SetCharging(CombatModel.IsCharging);
+                bool showChargeStance = CombatModel.IsCharging
+                                        && !CombatModel.IsAttacking
+                                        && CombatModel.ChargeElapsed >= GreatswordTapAttackThresholdSec;
+                float chargeProgress01 = showChargeStance
+                    ? Mathf.Clamp01((CombatModel.ChargeElapsed - GreatswordTapAttackThresholdSec)
+                                    / Mathf.Max(0.05f, CombatMath.GreatswordChargeThresholdSec - GreatswordTapAttackThresholdSec))
+                    : 0f;
+                _animDriver.SetCharging(showChargeStance, chargeProgress01, CombatModel.IsChargeReady);
                 _animDriver.SetDrinkingFlask(CombatModel.IsDrinkingFlask);
                 _animDriver.SetDead(CombatModel.IsDead);
             }
+
+            _wasAttackingLastFrame = CombatModel.IsAttacking;
+            _wasInvulnerableLastFrame = CombatModel.IsInvulnerable;
 
             if (CombatModel.IsCharging && _swordVisualRenderer != null)
             {
@@ -768,7 +824,7 @@ namespace AF.Client.Combat
 
         private void HandleInputs()
         {
-            if (IsModalBlockingInput())
+            if (IsModalBlockingInput() || _lifeActionLockTimer > 0f)
             {
                 _moveInput = Vector2.zero;
                 _wantsSprint = false;
@@ -866,6 +922,7 @@ namespace AF.Client.Combat
                 {
                     _isDrawingBow = false;
                     _bowDrawElapsed = 0f;
+                    CombatModel.CancelCharge();
                     OrientFacingForDefense();
                     if (CombatModel.TryBeginGuardOrParry())
                     {
@@ -905,48 +962,75 @@ namespace AF.Client.Combat
                             CombatModel.BufferAction(BufferedCombatAction.Attack);
                         }
                     }
-                    else if (_attackAction.WasReleasedThisFrame() && CombatModel.IsCharging)
+                    else if (!CombatModel.IsCharging && _attackAction.IsPressed())
                     {
+                        CombatModel.TryBeginCharge();
+                    }
+
+                    if (CombatModel.IsCharging && (_attackAction.WasReleasedThisFrame() || !_attackAction.IsPressed()))
+                    {
+                        float heldSec = CombatModel.ChargeElapsed;
                         bool charged = CombatModel.IsChargeReady;
                         CombatModel.CancelCharge();
-                        TriggerAttack(isCharged: charged);
+                        if (charged)
+                        {
+                            TriggerAttack(isCharged: true);
+                        }
+                        else if (heldSec < GreatswordTapAttackThresholdSec)
+                        {
+                            TriggerAttack(isCharged: false);
+                        }
                     }
                 }
                 else if (isBow)
                 {
-                    if (_attackAction.WasPressedThisFrame())
+                    bool canUseBow = !CombatModel.IsDead
+                                     && !CombatModel.IsIncapacitated
+                                     && !CombatModel.IsGettingUp
+                                     && !CombatModel.IsInvulnerable
+                                     && !CombatModel.IsParrying
+                                     && !CombatModel.IsBlocking
+                                     && !CombatModel.IsDrinkingFlask;
+
+                    if (_attackAction.WasPressedThisFrame() && canUseBow)
                     {
-                        if (!CombatModel.IsDead
-                            && !CombatModel.IsIncapacitated
-                            && !CombatModel.IsGettingUp
-                            && !CombatModel.IsInvulnerable
-                            && !CombatModel.IsParrying
-                            && !CombatModel.IsBlocking
-                            && !CombatModel.IsDrinkingFlask
-                            && !CombatModel.IsAttackLocked)
+                        if (!CombatModel.IsAttackLocked && CombatModel.AttackCooldownTimer <= 0f)
                         {
                             _isDrawingBow = true;
                             _bowDrawElapsed = 0f;
                         }
+                        else
+                        {
+                            CombatModel.BufferAction(BufferedCombatAction.Attack);
+                        }
+                    }
+                    else if (!_isDrawingBow
+                             && canUseBow
+                             && _attackAction.IsPressed()
+                             && !CombatModel.IsAttackLocked
+                             && CombatModel.AttackCooldownTimer <= 0f)
+                    {
+                        _isDrawingBow = true;
+                        _bowDrawElapsed = 0f;
                     }
 
                     if (_isDrawingBow)
                     {
-                        if (_attackAction.WasReleasedThisFrame())
+                        if (!canUseBow)
+                        {
+                            _isDrawingBow = false;
+                            _bowDrawElapsed = 0f;
+                        }
+                        else if (_attackAction.WasReleasedThisFrame() || !_attackAction.IsPressed())
                         {
                             bool fullDraw = _bowDrawElapsed >= 0.35f;
                             _isDrawingBow = false;
                             _bowDrawElapsed = 0f;
                             TriggerAttack(isCharged: fullDraw);
                         }
-                        else if (_attackAction.IsPressed())
-                        {
-                            _bowDrawElapsed += Time.deltaTime;
-                        }
                         else
                         {
-                            _isDrawingBow = false;
-                            _bowDrawElapsed = 0f;
+                            _bowDrawElapsed += Time.deltaTime;
                         }
                     }
                 }
@@ -993,7 +1077,7 @@ namespace AF.Client.Combat
 
         private void UpdateAimDirection()
         {
-            if (CombatModel.IsDead || CombatModel.IsIncapacitated || CombatModel.IsGettingUp)
+            if (CombatModel.IsDead || CombatModel.IsIncapacitated || CombatModel.IsGettingUp || _lifeActionLockTimer > 0f)
             {
                 return;
             }
@@ -1088,7 +1172,7 @@ namespace AF.Client.Combat
 
                 _currentMoveVelocity = _dashDirection * dashSpd;
                 Vector3 dashVel = _currentMoveVelocity;
-                dashVel.y = _cc.isGrounded ? -1f : -9.81f;
+                dashVel.y = _cc.isGrounded ? -2f : -9.81f;
                 _cc.Move(dashVel * Time.deltaTime);
                 return;
             }
@@ -1096,6 +1180,10 @@ namespace AF.Client.Combat
             SetBossCollisionIgnored(false);
 
             Vector3 moveDir = GetCameraRelativeMoveDir();
+            if (_wasInvulnerableLastFrame && moveDir.sqrMagnitude <= 0.01f)
+            {
+                _currentMoveVelocity = Vector3.zero;
+            }
 
             if (CombatModel.IsAttacking)
             {
@@ -1113,15 +1201,17 @@ namespace AF.Client.Combat
                     _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 28f * Time.deltaTime);
                 }
 
-                attackVel.y = _cc.isGrounded ? -1f : -9.81f;
+                attackVel.y = _cc.isGrounded ? -2f : -9.81f;
                 _cc.Move(attackVel * Time.deltaTime);
                 return;
             }
 
-            if (CombatModel.IsIncapacitated || CombatModel.IsGettingUp)
+            if (CombatModel.IsIncapacitated || CombatModel.IsGettingUp || _lifeActionLockTimer > 0f)
             {
                 CombatModel.UpdateSprint(false, false, Time.deltaTime);
-                _currentMoveVelocity = Vector3.MoveTowards(_currentMoveVelocity, Vector3.zero, moveDecel * 2.5f * Time.deltaTime);
+                _currentMoveVelocity = _lifeActionLockTimer > 0f
+                    ? Vector3.zero
+                    : Vector3.MoveTowards(_currentMoveVelocity, Vector3.zero, moveDecel * 2.5f * Time.deltaTime);
 
                 Vector3 lockedVel = _currentMoveVelocity;
                 if (_knockbackVelocity.sqrMagnitude > 0.01f)
@@ -1130,7 +1220,7 @@ namespace AF.Client.Combat
                     _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 28f * Time.deltaTime);
                 }
 
-                lockedVel.y = _cc.isGrounded ? -1f : -9.81f;
+                lockedVel.y = _cc.isGrounded ? -2f : -9.81f;
                 _cc.Move(lockedVel * Time.deltaTime);
                 return;
             }
@@ -1141,7 +1231,7 @@ namespace AF.Client.Combat
             float targetMaxSpeed = (CombatModel.IsDrinkingFlask || CombatModel.IsBlocking || _isDrawingBow)
                 ? moveSpeed * 0.45f
                 : (CombatModel.IsCharging
-                    ? moveSpeed * 0.55f
+                    ? moveSpeed * 0.45f
                     : (_wantsWalk
                         ? moveSpeed * 0.42f
                         : (isSprinting ? moveSpeed * CombatMath.SprintSpeedMultiplier : moveSpeed)));
@@ -1170,7 +1260,7 @@ namespace AF.Client.Combat
                 _knockbackVelocity = Vector3.MoveTowards(_knockbackVelocity, Vector3.zero, 28f * Time.deltaTime);
             }
 
-            totalVel.y = _cc.isGrounded ? -1f : -9.81f;
+            totalVel.y = _cc.isGrounded ? -2f : -9.81f;
             _cc.Move(totalVel * Time.deltaTime);
         }
 
@@ -1266,30 +1356,23 @@ namespace AF.Client.Combat
             {
                 _hitFlinchTimer = 0f;
                 Vector3 moveDir = GetCameraRelativeMoveDir();
-                bool isBackstep = _moveInput.sqrMagnitude < 0.01f || (_moveInput.y < -0.5f && Mathf.Abs(_moveInput.x) < 0.5f);
+                bool isBackstep = _moveInput.sqrMagnitude < 0.01f;
 
                 int dodgeDir;
                 if (isBackstep)
                 {
-                    if (moveDir.sqrMagnitude > 0.01f)
-                    {
-                        _dashDirection = moveDir.normalized;
-                        _facingDirection = -_dashDirection;
-                    }
-                    else
-                    {
-                        Vector3 fwd = _facingDirection.sqrMagnitude > 0.01f ? _facingDirection.normalized : transform.forward;
-                        if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
-                        _facingDirection = fwd;
-                        _dashDirection = -fwd;
-                    }
+                    Vector3 fwd = _facingDirection.sqrMagnitude > 0.01f ? _facingDirection.normalized : transform.forward;
+                    if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+                    _facingDirection = fwd;
+                    _dashDirection = -fwd;
                     transform.forward = _facingDirection;
                     dodgeDir = 1;
+                    _animDriver?.SetMovementSpeedImmediate(0f);
                 }
                 else
                 {
-                    _dashDirection = moveDir.normalized;
-                    if (_dashDirection.sqrMagnitude < 0.01f) _dashDirection = transform.forward;
+                    _dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : transform.forward;
+                    _facingDirection = _dashDirection;
                     transform.forward = _dashDirection;
                     dodgeDir = 0;
                 }
@@ -1427,6 +1510,16 @@ namespace AF.Client.Combat
             transform.forward = _facingDirection;
             _currentMoveVelocity = Vector3.zero;
             UpdateWeaponVisual(profile.Archetype, isBow);
+            if (isBow && _animDriver != null)
+            {
+                _animDriver.SetDrawingBow(false);
+                _animDriver.SetAttacking(true);
+            }
+            else if (isCharged && _animDriver != null)
+            {
+                _animDriver.SetCharging(false, 0f, false);
+                _animDriver.SetAttacking(true);
+            }
             _animDriver?.TriggerAttack(CombatModel.LastAttackComboIndex, profile.Archetype, CombatModel.LastAttackWasCharged, isBow);
             PublishNetworkAction(1, CombatModel.LastAttackComboIndex, CombatModel.LastAttackWasCharged, isBow);
 
@@ -1468,6 +1561,7 @@ namespace AF.Client.Combat
                     ? (CombatModel.LastAttackComboIndex == 2 ? 0.56f : (CombatModel.LastAttackComboIndex == 1 ? 0.42f : 0.38f))
                     : (isCharged ? 0.38f : 0.30f);
 
+                var rangedAvatar = ResolveHaonAvatar();
                 CombatProjectile.Spawn(
                     spawnOrigin,
                     shotDir3D,
@@ -1479,7 +1573,10 @@ namespace AF.Client.Combat
                     hitRadius: 0.75f,
                     lifetime: 2.2f,
                     hasAuthority: true,
-                    ownerPlayer: this);
+                    ownerPlayer: this,
+                    visualPrefab: isBow && rangedAvatar != null ? rangedAvatar.CustomArrowPrefab : null,
+                    visualBaseMap: isBow && rangedAvatar != null ? rangedAvatar.CustomArrowTexture : null,
+                    visualWorldLength: 0.78f);
                 return true;
             }
 
@@ -1961,6 +2058,7 @@ namespace AF.Client.Combat
         {
             var hits = Physics.OverlapSphere(transform.position, interactRange);
             IInteractable closest = null;
+            Transform closestTarget = null;
             float bestDist = float.MaxValue;
 
             for (int i = 0; i < hits.Length; i++)
@@ -1972,11 +2070,22 @@ namespace AF.Client.Combat
                 {
                     bestDist = dist;
                     closest = interactable;
+                    closestTarget = interactable is Component comp ? comp.transform : hits[i].transform;
                 }
             }
 
             if (closest != null)
             {
+                if (closestTarget != null)
+                {
+                    Vector3 toTarget = closestTarget.position - transform.position;
+                    toTarget.y = 0f;
+                    if (toTarget.sqrMagnitude > 0.0025f)
+                    {
+                        _facingDirection = toTarget.normalized;
+                        transform.forward = _facingDirection;
+                    }
+                }
                 closest.Interact(gameObject);
             }
         }

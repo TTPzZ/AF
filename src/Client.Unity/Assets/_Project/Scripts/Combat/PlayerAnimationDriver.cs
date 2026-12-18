@@ -34,6 +34,9 @@ namespace AF.Client.Combat
         private static readonly int LocomotionSpeedMultHash = Animator.StringToHash("LocomotionSpeedMult");
         private static readonly int IsAttackingHash = Animator.StringToHash("IsAttacking");
         private static readonly int HitFlinchHash = Animator.StringToHash("HitFlinch");
+        private static readonly int IsChargingHash = Animator.StringToHash("IsCharging");
+        private static readonly int ChargeProgressHash = Animator.StringToHash("ChargeProgress");
+        private static readonly int IsChargeReadyHash = Animator.StringToHash("IsChargeReady");
 
         public const float IdleVariantInitialDelaySec = 5.0f;
         public const float IdleVariantRestIntervalSec = 10.0f;
@@ -62,6 +65,8 @@ namespace AF.Client.Combat
         private bool _isDrawingBow;
         private bool _isDrinkingFlask;
         private float _attackTimer;
+        private bool _hasExternalAttackState;
+        private bool _externalIsAttacking;
         private float _attackDuration = 0.28f;
         private int _comboIndex;
         private WeaponArchetype _attackArchetype = WeaponArchetype.LightSword;
@@ -131,11 +136,11 @@ namespace AF.Client.Combat
             if (_animator != null)
             {
                 float naturalSpeed = _moveSpeed <= 2.2f
-                    ? 1.75f
+                    ? 2.20f
                     : (_moveSpeed <= 5.2f
-                        ? Mathf.Lerp(1.75f, 3.50f, (_moveSpeed - 2.2f) / 3.0f)
-                        : Mathf.Lerp(3.50f, 4.88f, Mathf.Clamp01((_moveSpeed - 5.2f) / 2.4f)));
-                float speedMult = _moveSpeed > 0.15f ? Mathf.Clamp(_moveSpeed / naturalSpeed, 0.72f, 1.62f) : 1.0f;
+                        ? Mathf.Lerp(2.20f, 4.65f, (_moveSpeed - 2.2f) / 3.0f)
+                        : Mathf.Lerp(4.65f, 5.85f, Mathf.Clamp01((_moveSpeed - 5.2f) / 2.4f)));
+                float speedMult = _moveSpeed > 0.15f ? Mathf.Clamp(_moveSpeed / naturalSpeed, 0.75f, 1.38f) : 1.0f;
                 _animator.SetFloat(LocomotionSpeedMultHash, speedMult);
 
                 if (Application.isPlaying && Time.deltaTime > 0f)
@@ -146,6 +151,17 @@ namespace AF.Client.Combat
                 {
                     _animator.SetFloat(MoveSpeedHash, _moveSpeed);
                 }
+            }
+        }
+
+        public void SetMovementSpeedImmediate(float speed)
+        {
+            _moveSpeed = Mathf.Max(0f, speed);
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetFloat(LocomotionSpeedMultHash, 1.0f);
+                _animator.SetFloat(MoveSpeedHash, _moveSpeed);
             }
         }
 
@@ -178,6 +194,7 @@ namespace AF.Client.Combat
                 ? (isCharged ? 0.82f : 0.68f)
                 : (archetype == WeaponArchetype.RangedBowStaff ? 0.32f : 0.42f);
             _attackTimer = _attackDuration;
+            _externalIsAttacking = true;
             ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
@@ -193,10 +210,37 @@ namespace AF.Client.Combat
             }
         }
 
+        public void SetAttacking(bool isAttacking)
+        {
+            _hasExternalAttackState = true;
+            _externalIsAttacking = isAttacking;
+            if (!isAttacking)
+            {
+                _attackTimer = 0f;
+            }
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsAttackingHash, isAttacking);
+            }
+        }
+
         public void SetCharging(bool isCharging)
+        {
+            SetCharging(isCharging, isCharging ? 1f : 0f, false);
+        }
+
+        public void SetCharging(bool isCharging, float chargeProgress01, bool isChargeReady)
         {
             _isCharging = isCharging;
             if (isCharging) ResetIdleVariantCycle();
+            EnsureResolved();
+            if (_animator != null)
+            {
+                _animator.SetBool(IsChargingHash, isCharging);
+                _animator.SetFloat(ChargeProgressHash, Mathf.Clamp01(chargeProgress01));
+                _animator.SetBool(IsChargeReadyHash, isCharging && isChargeReady);
+            }
         }
 
         public void SetDrinkingFlask(bool isDrinking)
@@ -343,6 +387,7 @@ namespace AF.Client.Combat
         {
             _dodgeTimer = 0.35f;
             _attackTimer = 0f;
+            _externalIsAttacking = false;
             ResetIdleVariantCycle();
             EnsureResolved();
             if (_animator != null)
@@ -361,28 +406,39 @@ namespace AF.Client.Combat
 
         public void TriggerFarmAction(int actionType)
         {
-            _farmActionType = Mathf.Clamp(actionType, 0, 4);
-            _farmActionDuration = _farmActionType == 1 ? 0.36f : 0.28f;
+            // 0=Plant, 1=Water, 2=Harvest, 3=Chop, 4=Pickaxe, 5=ChestOpen, 6=GenericPick
+            _farmActionType = Mathf.Clamp(actionType, 0, 6);
+            float lockDuration = _farmActionType switch
+            {
+                0 => 2.00f,
+                1 => 2.55f,
+                2 => 1.80f,
+                3 => 0.85f,
+                4 => 0.85f,
+                5 => 0.65f,
+                _ => 0.85f
+            };
+            _farmActionDuration = lockDuration;
             _farmActionTimer = _farmActionDuration;
             ResetIdleVariantCycle();
-            EnsureResolved();
+            SetMovementSpeedImmediate(0f);
+
+            if (TryGetComponent<PlayerCombatController>(out var combat))
+            {
+                combat.LockForLifeAction(lockDuration);
+            }
 
             if (_animator != null)
             {
-                int lifeKind = _farmActionType == 3 ? 1 : (_farmActionType == 4 ? 2 : 0);
-                _animator.SetInteger(LifeActionKindHash, lifeKind);
+                _animator.SetInteger(LifeActionKindHash, _farmActionType);
                 _animator.SetTrigger(FarmActionHash);
             }
 
             if (TryGetComponent<HaonAvatarController>(out var haon))
             {
-                HaonToolKind tool = _farmActionType switch
-                {
-                    3 => HaonToolKind.Axe,
-                    4 => HaonToolKind.Pickaxe,
-                    _ => HaonToolKind.Shovel
-                };
-                haon.ShowTemporaryTool(tool, 0.70f);
+                if (_farmActionType == 0) haon.ShowTemporaryTool(HaonToolKind.Shovel, lockDuration);
+                else if (_farmActionType == 3) haon.ShowTemporaryTool(HaonToolKind.Axe, lockDuration);
+                else if (_farmActionType == 4) haon.ShowTemporaryTool(HaonToolKind.Pickaxe, lockDuration);
             }
         }
 
@@ -472,7 +528,8 @@ namespace AF.Client.Combat
             if (_attackTimer > 0f) _attackTimer = Mathf.Max(0f, _attackTimer - Time.deltaTime);
             if (_animator != null)
             {
-                _animator.SetBool(IsAttackingHash, _attackTimer > 0f);
+                bool isAttackingNow = _hasExternalAttackState ? _externalIsAttacking : (_attackTimer > 0f);
+                _animator.SetBool(IsAttackingHash, isAttackingNow);
             }
             if (_dodgeTimer > 0f) _dodgeTimer = Mathf.Max(0f, _dodgeTimer - Time.deltaTime);
             if (_farmActionTimer > 0f) _farmActionTimer = Mathf.Max(0f, _farmActionTimer - Time.deltaTime);

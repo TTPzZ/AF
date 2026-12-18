@@ -95,7 +95,7 @@ CharacterController:
   m_SlopeLimit: 45
   m_StepOffset: 0.3
   m_SkinWidth: 0.08
-  m_MinMoveDistance: 0.001
+  m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &1525577601860673044
 MonoBehaviour:
@@ -260,7 +260,14 @@ MonoBehaviour:
   customLightSwordTexture: {fileID: 2800000, guid: 23330cd6cd5a6f641b3ea7886d796a38, type: 3}
   customGreatSwordPrefab: {fileID: 919132149155446097, guid: 05a72b94274269c49904d9a30e1fb7fb, type: 3}
   customGreatSwordTexture: {fileID: 2800000, guid: c095f438cc047c043bb61660c5d00e8e, type: 3}
-  customBowPrefab: {fileID: 7279236981667502247, guid: e11ae5680dc07ca44a361f44196086a0, type: 3}
+  customShieldPrefab: {fileID: 919132149155446097, guid: 06a594be8704ce345a5f23ad16bd7e66, type: 3}
+  customShieldTexture: {fileID: 2800000, guid: 8f30c787bacb32e4283fe1d34c58a2d9, type: 3}
+  customStaffPrefab: {fileID: 919132149155446097, guid: d2293852e67a56e4e9f054c2e406a948, type: 3}
+  customStaffTexture: {fileID: 2800000, guid: 69e5544490ca01c44a0cebeb3ebf4633, type: 3}
+  customBowPrefab: {fileID: 919132149155446097, guid: 1a691add631e8644aa05c83bcf55d7bf, type: 3}
+  customBowTexture: {fileID: 2800000, guid: 53ada2a4afecc1f458bb403aa09bb0ad, type: 3}
+  customArrowPrefab: {fileID: 919132149155446097, guid: dafee8407516f2c4c96ecb0019f06eb1, type: 3}
+  customArrowTexture: {fileID: 2800000, guid: 53ada2a4afecc1f458bb403aa09bb0ad, type: 3}
   humanoidController: {fileID: 9100000, guid: 84125f58d90d0df4ab816185bb891f60, type: 2}
   blobShadowMaterial: {fileID: 2100000, guid: 8b935218d2742bb4a80c230a89b9b188, type: 2}
   avatarScale: 1.32
@@ -375,7 +382,7 @@ Transform:
   m_GameObject: {fileID: 3314749631982752917}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -1, z: 0}
+  m_LocalPosition: {x: 0, y: -1.08, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

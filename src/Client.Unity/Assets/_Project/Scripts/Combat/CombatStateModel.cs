@@ -256,7 +256,7 @@ namespace AF.Client.Combat
         public bool TryBeginCharge()
         {
             var profile = CombatMath.GetWeaponProfile(ActiveArchetype);
-            if (!profile.SupportsCharge || IsDead || IsInvulnerable || IsParrying || IsBlocking || IsDrinkingFlask || IsIncapacitated || IsGettingUp)
+            if (!profile.SupportsCharge || IsDead || IsInvulnerable || IsParrying || IsBlocking || IsDrinkingFlask || IsIncapacitated || IsGettingUp || AttackLockTimer > 0f || AttackCooldownTimer > 0f)
             {
                 return false;
             }

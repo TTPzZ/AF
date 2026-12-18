@@ -39,6 +39,9 @@ namespace AF.Client.UI
         private GameObject _modalRoot;
         private TextMeshProUGUI _titleText;
         private TextMeshProUGUI _hintText;
+        private Button _shieldToggleBtn;
+        private TextMeshProUGUI _shieldToggleLabel;
+        private Image _shieldToggleBg;
         private TextMeshProUGUI _closeBtnLabel;
         private RectTransform _listContent;
         private GameObject _modularDemoSection;
@@ -75,6 +78,7 @@ namespace AF.Client.UI
                 GameSessionState.Instance.ProfileUpdated += OnProfileUpdated;
                 GameSessionState.Instance.HomesteadUpdated += OnProfileUpdated;
                 GameSessionState.Instance.ModularArmorChanged += OnModularArmorChanged;
+                GameSessionState.Instance.ShieldEquippedChanged += OnShieldEquippedChanged;
             }
         }
 
@@ -87,17 +91,27 @@ namespace AF.Client.UI
                 GameSessionState.Instance.ProfileUpdated -= OnProfileUpdated;
                 GameSessionState.Instance.HomesteadUpdated -= OnProfileUpdated;
                 GameSessionState.Instance.ModularArmorChanged -= OnModularArmorChanged;
+                GameSessionState.Instance.ShieldEquippedChanged -= OnShieldEquippedChanged;
             }
         }
 
         private void OnAvatarApplied(HaonAvatarController _)
         {
-            if (IsOpen) RefreshModularDemoSection();
+            if (IsOpen)
+            {
+                RefreshModularDemoSection();
+                RefreshShieldToggleVisual();
+            }
         }
 
         private void OnModularArmorChanged()
         {
             if (IsOpen) RefreshModularDemoSection();
+        }
+
+        private void OnShieldEquippedChanged()
+        {
+            if (IsOpen) RefreshShieldToggleVisual();
         }
 
         private void OnDestroy()
@@ -143,11 +157,14 @@ namespace AF.Client.UI
             {
                 _modalRoot = existing;
                 _titleText = existing.transform.Find("Window/Header/Title")?.GetComponent<TextMeshProUGUI>();
+                _shieldToggleBtn = existing.transform.Find("Window/Header/ShieldToggleBtn")?.GetComponent<Button>();
+                _shieldToggleLabel = existing.transform.Find("Window/Header/ShieldToggleBtn/Label")?.GetComponent<TextMeshProUGUI>();
+                _shieldToggleBg = existing.transform.Find("Window/Header/ShieldToggleBtn")?.GetComponent<Image>();
                 _hintText = existing.transform.Find("Window/HintLabel")?.GetComponent<TextMeshProUGUI>();
                 _closeBtnLabel = existing.transform.Find("Window/Header/CloseBtn/Label")?.GetComponent<TextMeshProUGUI>();
                 _listContent = existing.transform.Find("Window/SkinScroll/Viewport/Content") as RectTransform;
                 _modularDemoSection = existing.transform.Find("Window/ModularDemoSection")?.gameObject;
-                if (_listContent != null && _modularDemoSection != null && _modularButtons.Count == 7 && _armorButtons.Count == 5) return;
+                if (_listContent != null && _modularDemoSection != null && _shieldToggleBtn != null && _modularButtons.Count == 7 && _armorButtons.Count == 5) return;
                 Destroy(existing);
             }
 
@@ -179,6 +196,8 @@ namespace AF.Client.UI
 
             _titleText = AFUiTheme.CreateText(header, "Title", "Characters & Skins", 19f, true, AFUiTheme.TextGold);
             _titleText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            (_shieldToggleBtn, _shieldToggleLabel, _shieldToggleBg) = AFUiTheme.CreateButton(header, "ShieldToggleBtn", string.Empty, AFUiTheme.ButtonSuccess, OnShieldToggleClicked, width: 156f, height: 34f, fontSize: 12f);
 
             (_, _closeBtnLabel, _) = AFUiTheme.CreateButton(header, "CloseBtn", "Close", AFUiTheme.ButtonDanger, () => SetOpen(false), width: 100f, height: 34f, fontSize: 13f);
 
@@ -361,6 +380,7 @@ namespace AF.Client.UI
             haon.ToggleModularArmorPiece(slot);
             AudioSettingsManager.PlayClick();
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
         }
 
         private void OnEquipFullHeavyClicked()
@@ -370,6 +390,7 @@ namespace AF.Client.UI
             haon.EquipFullModularArmorSet();
             AudioSettingsManager.PlayClick();
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
         }
 
         private void OnUnequipAllHeavyClicked()
@@ -379,6 +400,7 @@ namespace AF.Client.UI
             haon.UnequipAllModularArmor();
             AudioSettingsManager.PlayClick();
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
         }
 
         private void OnModularSlotClicked(ModularBodySlot slot)
@@ -388,6 +410,39 @@ namespace AF.Client.UI
             rig.SetSlotVisible(slot, !rig.IsSlotVisible(slot));
             AudioSettingsManager.PlayClick();
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
+        }
+
+        private void OnShieldToggleClicked()
+        {
+            var haon = FindActiveLocalHaonAvatar();
+            if (haon != null)
+            {
+                haon.ToggleShieldEquipped();
+            }
+            else if (GameSessionState.HasInstance)
+            {
+                GameSessionState.Instance.ToggleShieldEquipped();
+            }
+            AudioSettingsManager.PlayClick();
+            RefreshShieldToggleVisual();
+        }
+
+        private void RefreshShieldToggleVisual()
+        {
+            if (_shieldToggleBtn == null) return;
+            var haon = FindActiveLocalHaonAvatar();
+            bool equipped = haon != null
+                ? haon.IsShieldEquipped
+                : (!GameSessionState.HasInstance || GameSessionState.Instance.IsShieldEquipped);
+            if (_shieldToggleLabel != null)
+            {
+                _shieldToggleLabel.text = LocalizationManager.Get(equipped ? "ui.shield_equipped_btn" : "ui.shield_unequipped_btn");
+            }
+            if (_shieldToggleBg != null)
+            {
+                _shieldToggleBg.color = equipped ? AFUiTheme.ButtonSuccess : AFUiTheme.ButtonDefault;
+            }
         }
 
         private void OnResetModularClicked()
@@ -399,6 +454,7 @@ namespace AF.Client.UI
             rig.ResetAllSlotsVisible();
             AudioSettingsManager.PlayClick();
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
         }
 
         private static HaonAvatarController FindActiveLocalHaonAvatar()
@@ -462,6 +518,7 @@ namespace AF.Client.UI
             if (_modularTitleText != null) _modularTitleText.text = LocalizationManager.Get("ui.modular_demo_title");
             if (_modularResetLabel != null) _modularResetLabel.text = LocalizationManager.Get("ui.modular_reset");
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
         }
 
         public void RefreshModularDemoSection()
@@ -518,6 +575,7 @@ namespace AF.Client.UI
         {
             if (_listContent == null) return;
             RefreshModularDemoSection();
+            RefreshShieldToggleVisual();
             AFUiTheme.ClearChildren(_listContent);
 
             var session = GameSessionState.Instance;
